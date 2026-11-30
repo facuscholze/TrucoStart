@@ -123,9 +123,13 @@ ROOMS=10 ACTIONS=3 SPECTATORS_PER_ROOM=30 tsx scripts/perf/load-ws.mjs # 300 esp
   debajo del p95 sin espectadores (3,84 ms): la diferencia entre corridas es del orden del ruido y
   del GC del sandbox, no de la audiencia. El tick de snapshots es de **1 s por sala**, no por
   espectador, y el costo de emitir es proporcional a los conectados, no al retraso.
-- **La memoria sí crece con la audiencia:** ~56 KB de RSS por espectador en esta medición
-  (`(126,62 − 106,67) MB / 300`), la mayor parte buffers de socket.io y no estado nuestro. Con el
-  tope de 50 por mesa y 3 por cuenta, 300 espectadores en 10 salas es un escenario holgado.
+- **La memoria es ruidosa y no se debe citar al KB:** en esa tanda el RSS después creció de 106,67
+  a 126,62 MB al pasar de 0 a 300 espectadores (~56 KB por espectador, `(126,62 − 106,67) / 300`),
+  pero una repetición con 100 espectadores terminó en 115,77 MB **con `rssBeforeMB` de 134,57**
+  (delta negativo): el GC del sandbox domina la medición y las tres corridas no comparten línea
+  base. Lo que sí es estable es el **costo por snapshot**: 3 900 snapshots emitidos en 23 s de
+  corrida con 100 espectadores, sin mover el p95 de las acciones. El número de producción debe
+  venir de `process_resident_memory_bytes` por mesa, no de esta tabla.
 - **Los 10 fallos por corrida son del benchmark, no del servidor:** las 3 acciones por socket
   saturan la ventana de `table.ready` (10 eventos cada 10 s por socket) y el servidor responde
   `RATE_LIMITED`; el script ahora lo cuenta como no medido en vez de como fallo de latencia.

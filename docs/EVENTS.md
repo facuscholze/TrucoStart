@@ -298,3 +298,45 @@ Dos tipos nuevos, que se entregan por el mismo libro de notificaciones y respeta
 | `TOURNAMENT_MATCH_READY`   | Un cruce pasa a `READY` con sala aprovisionada   | `{ tournamentId, tournamentMatchId, bracket, round }` |
 
 `referenceId` es el `tournamentId` en ambos casos. La deduplicación usa la clave del torneo, la ronda o el cruce, así que un reintento del barrido no genera un segundo aviso. Un cruce que se resuelve por incomparecencia no genera `TOURNAMENT_MATCH_READY`.
+
+### 9.4 Ligas por temporada — M10b (entrega 2)
+
+Las ligas tampoco agregan envelopes WebSocket públicos: el ciclo vive en `apps/api` y se apoya en
+las mismas tres piezas que los torneos —barrido de mantenimiento, `match.completed` y el libro de
+notificaciones de M9a—. Lo que cambia es qué dispara cada paso.
+
+1. **Arranque.** Cuando vence la inscripción (`registration_closes_at`), el barrido pasa la liga a
+   `ACTIVE` y arma el calendario. Es el mismo camino que el arranque manual del organizador, así que
+   no hay dos implementaciones del calendario.
+2. **Apertura de jornada.** La jornada `SCHEDULED` cuyo `starts_at` llegó pasa a `OPEN` y sus
+   partidas pasan de `SCHEDULED` a `READY` en la **misma transacción**. Después del commit —y sólo
+   si el commit salió bien— se aprovisionan las salas y se avisa: si el aprovisionamiento falla, la
+   partida queda `READY` sin sala y el siguiente barrido la reintenta.
+3. **Cierre de jornada.** La jornada `OPEN` cuyo `deadline_at` venció se cierra y sus partidas sin
+   arrancar quedan `FORFEITED` con `DOUBLE_NO_SHOW`, sin ganador. El cierre manual del panel define
+   también lo que no venció: después de cerrar, esa jornada ya no se juega.
+4. **Cierre de temporada.** `leagues_to_close` incluye las ligas `ACTIVE` cuya temporada venció; el
+   cierre automático usa el mismo `closeSeason` que el panel, con la liga bloqueada y todo en una
+   transacción (ADR-035).
+5. **`match.completed`.** Si la partida es de liga, la API resuelve el cruce con el resultado de la
+   mesa y actualiza la tabla. Las partidas de liga se persisten con `is_competitive = false`: no
+   pasan por Glicko-2 ni por rankings (ADR-034).
+6. **Premios.** Al cerrar la temporada se acreditan una sola vez por posición con asiento inmutable
+   en `wallet_transactions` e `idempotencyKey = "league:<liga>:prize:<posición>:<usuario>"`. No se
+   premia a quien no jugó (`playedReal = 0`).
+
+#### Notificaciones M9a
+
+Los tres tipos ya estaban definidos en el esquema y en la migración de tipos; la entrega 2 agregó la
+emisión de `LEAGUE_MATCH_PENDING`, que faltaba.
+
+| Tipo                     | Cuándo                                        | `referenceId` | Clave de deduplicación             |
+| ------------------------ | --------------------------------------------- | ------------- | ---------------------------------- |
+| `LEAGUE_ROUND_OPEN`      | La jornada abre y sus partidas quedan `READY` | `leagueId`    | `league-round:<liga>:<jornada>`    |
+| `LEAGUE_MATCH_PENDING`   | La partida tiene sala aprovisionada           | `leagueId`    | `league-match:<partida>:<usuario>` |
+| `LEAGUE_SEASON_FINISHED` | La temporada cierra (con o sin campeón)       | `leagueId`    | `league-season:<liga>`             |
+
+El aviso de partida pendiente sale **después** de que la sala existe: avisar antes mandaría al
+jugador a una mesa que todavía no se puede abrir. Un barrido repetido no duplica ninguno de los tres
+avisos, porque `social_notifications` tiene único por `(usuario, tipo, reference_id)` y la inserción
+usa `onConflictDoNothing`.

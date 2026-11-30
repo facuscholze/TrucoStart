@@ -50,3 +50,45 @@
 - **Estado:** Abierto — requiere infraestructura.
 - **Detalle:** `scripts/smoke-staging.mjs` pasó 23/23 contra API, game-server y SPA **reales levantados localmente**, pero no contra el despliegue (necesita DNS y TLS). Del mismo modo, p95 < 150 ms y las 100 partidas simultáneas están medidos en loopback y en el sandbox, no con red real ni contra Postgres/Redis reales en staging. `docs/STATE.md` § «M8 — criterios de salida del MVP» marca exactamente qué falta.
 - **Mitigación:** Una vez desplegado, el smoke test es un comando; los escenarios de carga ya están escritos en `perf.yml` y `infra/`.
+
+### ISSUE-007: `ratings.service.spec.ts` tenía un test al filo del timeout global
+
+- **Severidad:** Baja (inestabilidad de CI, no de producto).
+- **Estado:** Mitigado; deuda de costo registrada.
+- **Detalle:** El caso «falls back to PostgreSQL when leaderboard writes fail and when Redis rankOf
+  throws or returns null» levantaba **tres** bases efímeras (una por escenario: escritura del
+  leaderboard caída, `rankOf` nulo y `rankOf` con error) y cada una corre todas las migraciones.
+  Medido en el sandbox: **5854 ms** contra el límite global de 5000 ms, y en una corrida de la
+  suite completa falló con `Test timed out in 5000ms`. En las tres corridas siguientes pasó
+  (9/9), o sea que era una falla por tiempo y no por producto: el riesgo era que un runner lento
+  lo tumbara sin que nada estuviera roto.
+- **Mitigación aplicada:** el caso declara `{ timeout: 20_000 }` con la justificación en el propio
+  test, en vez de relajar el límite global del proyecto. Se midió después del cambio: 5662 ms, con
+  margen de ~3,5×.
+- **Deuda pendiente (si se quiere bajar el costo, no sólo el límite):** compartir una sola base
+  entre los tres escenarios del test lo dejaría en ~2 s, pero cambia el aislamiento: los tres
+  caminos de respaldo dejan filas en `rating_redis_outbox` y hoy no se pisan. Antes de hacerlo hay
+  que verificar que el `onApplicationShutdown` de un escenario no afecte a los otros, o rearmar el
+  caso en tres `it` separados con su propia base cada uno (mismo costo total, mejor diagnóstico).
+
+### ISSUE-008: Torneos y ligas no están en el OpenAPI publicado
+
+- **Severidad:** Media (contrato público incompleto, no hay falla de producto).
+- **Estado:** Abierto; deuda declarada.
+- **Detalle:** `docs/openapi.v1.json` se mantiene en paridad **exacta** con lo que sirve
+  `GET /v1/openapi.json` —hay un test que compara path por path y esquema por esquema
+  (`users-authz-and-privacy.spec.ts`)—, pero el documento describe el producto hasta M9c. Los
+  caminos de torneos (M10a) y de ligas (M10b) existen, funcionan y están documentados en
+  `docs/API.md` §10 y §11, pero no figuran en el OpenAPI: hoy son **66 paths** y ninguno de los dos
+  módulos aparece.
+- **Por qué no se arregla de una**: sumarlos no es agregar rutas al JSON. Los dos módulos tienen
+  contratos derivados de zod repartidos entre `@truco/shared` y la API (cuerpos de creación, estados
+  de cuadro y de jornada, resultados de cierre, errores con `details.reason`), y el test de paridad
+  exige que el documento y el servidor coincidan **en la misma corrida**. Hacerlo bien implica elegir
+  cómo se genera (`zod-to-json-schema` sobre los contratos compartidos, o mantenerlo a mano con el
+  test como red) antes de escribir las 30 rutas faltantes.
+- **Mitigación actual:** `docs/API.md` documenta los dos módulos con ejemplos, estados y errores, y
+  el test de paridad sigue protegiendo que el documento no **mienta** sobre lo que sí declara. La
+  deuda es de cobertura, no de exactitud.
+- **Qué falta:** decidir el mecanismo de generación y sumar torneos y ligas en una sola pasada; el
+  test de paridad marca el final del trabajo.

@@ -62,6 +62,23 @@ function raiseTournamentLimitsForE2E(): void {
     process.env['TOURNAMENTS_REGISTER_PER_ACCOUNT'] ?? '200';
 }
 
+/**
+ * Lo mismo para las ligas: la suite crea y juega ligas desde la misma IP del runner en pocos
+ * minutos, y con los topes de producción (3 activas por creador, 5 altas por cuenta, 10 por IP)
+ * la segunda corrida chocaría con un `409` que no tiene nada que ver con lo que se está
+ * probando. El producto conserva sus límites; su verificación con los valores reales vive en
+ * `src/modules/competition-limits/production-limits.spec.ts`.
+ */
+function raiseLeagueLimitsForE2E(): void {
+  process.env['LEAGUES_MAX_ACTIVE_PER_CREATOR'] =
+    process.env['LEAGUES_MAX_ACTIVE_PER_CREATOR'] ?? '50';
+  process.env['LEAGUES_CREATE_PER_ACCOUNT'] = process.env['LEAGUES_CREATE_PER_ACCOUNT'] ?? '200';
+  process.env['LEAGUES_CREATE_PER_IP'] = process.env['LEAGUES_CREATE_PER_IP'] ?? '500';
+  process.env['LEAGUES_JOIN_PER_ACCOUNT'] = process.env['LEAGUES_JOIN_PER_ACCOUNT'] ?? '500';
+  process.env['LEAGUES_RESCHEDULE_PER_ACCOUNT'] =
+    process.env['LEAGUES_RESCHEDULE_PER_ACCOUNT'] ?? '200';
+}
+
 /** Siembra el admin del panel y una partida terminada con eventos (replay auditable). */
 async function seedAdminPanelFixtures(
   dbHandle: Awaited<ReturnType<typeof createAdaptiveTestDatabase>>,
@@ -199,6 +216,7 @@ async function seedAdminPanelFixtures(
 async function main() {
   // Antes de crear la app: la configuración de torneos se arma al construir el módulo.
   raiseTournamentLimitsForE2E();
+  raiseLeagueLimitsForE2E();
   const dbHandle = await createAdaptiveTestDatabase();
   const inMemoryBus = new InMemoryMatchLifecycleBus();
 

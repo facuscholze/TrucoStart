@@ -20,7 +20,8 @@
     "screenshots:m9c": "corepack pnpm --filter @truco/web build && node scripts/capture-m9c-screenshots.mjs",
     "screenshots:ux": "node scripts/capture-ux-batch-screenshots.mjs",
     "measure:ux": "node scripts/measure-ux-signals.mjs",
-    "screenshots:m10a": "corepack pnpm --filter @truco/web build && node scripts/capture-m10a-screenshots.mjs"
+    "screenshots:m10a": "corepack pnpm --filter @truco/web build && node scripts/capture-m10a-screenshots.mjs",
+    "screenshots:m10b": "corepack pnpm --filter @truco/web build && node scripts/capture-m10b-league-screenshots.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.2.0",

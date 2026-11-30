@@ -590,3 +590,90 @@ Además, en el panel: el cliente mandaba `content-type: application/json` en POS
 - Ligas y espectadores: entrega 2 de M10b.
 - Torneos de seis: el modo es social por ADR-033; los torneos siguen siendo 1v1 y 2v2.
 - Ranking y rating de `3v3`.
+
+---
+
+## M10b — Ligas por temporada (Etapa 3, entrega 2)
+
+Temporadas por división con ascensos y descensos, en modos `1v1` y `2v2`. El truco de 6 queda
+afuera (ADR-033). Reglas completas en `docs/RULES.md` §14; decisiones en ADR-034 y ADR-035;
+contrato en `docs/API.md` §11; avisos en `docs/EVENTS.md` §9.4.
+
+### Qué se entregó
+
+- **Compartido** (`packages/shared/src/competition/`): contratos de liga, calendario puro
+  (`league-schedule`) y tabla de posiciones pura con los siete desempates (`standings`). La web, el
+  cierre y los tests usan la **misma** función de tabla: no hay dos verdades sobre quién está arriba.
+- **Base de datos**: `leagues`, `league_participants`, `league_rounds`, `league_matches`,
+  `league_reschedules`, `league_closures`, `league_movements`, `league_prizes`, `league_prize_awards`
+  (migraciones `0014_m10b_leagues`, `0015_m10b_league_notification_types`), con únicos que sostienen
+  las reglas: una liga por división y temporada, un movimiento por persona y temporada, un premio por
+  posición y persona, un cierre por liga.
+- **API**: servicio, repositorio, controlador de jugador y de panel, permiso `leagues:manage`.
+  El cierre de temporada es una transacción con `FOR UPDATE`, congela la tabla, aplica movimientos,
+  paga premios por el libro mayor e Idempotente en las tres capas (bloqueo, cierre guardado,
+  `idempotencyKey`).
+- **Web**: `/ligas` y `/ligas/:id` con tabla accesible, «mi próxima partida de liga», jornadas,
+  premios y reprogramación con motivo.
+- **Panel**: vista de ligas con auditoría (cierre, movimientos, jornada abierta con su plazo),
+  iniciar liga, cerrar jornada y cerrar temporada, todo con motivo obligatorio.
+- **Notificaciones M9a**: `LEAGUE_ROUND_OPEN`, `LEAGUE_MATCH_PENDING` y `LEAGUE_SEASON_FINISHED`,
+  deduplicadas por `(usuario, tipo, referencia)`.
+
+### Defectos reales encontrados y corregidos en esta entrega
+
+Todos salieron de la verificación contra el sistema entero, no de los tests unitarios:
+
+1. **La API no arrancaba con el módulo de ligas.** `LeaguesService` inyectaba cinco dependencias sin
+   `@Inject`: Nest las resolvía por la metadata que emite `tsc` pero no `tsx`/esbuild, así que en el
+   stack E2E y en `pnpm dev` el proceso moría al construir el módulo. Las 45 pruebas del servicio no
+   lo veían porque lo construyen a mano. Ahora todos los parámetros llevan token y
+   `leagues-boot.spec.ts` levanta la app completa y comprueba que cada ruta existe.
+2. **La liga nunca pasaba a `ACTIVE` sola.** El barrido abría jornadas `SCHEDULED`, pero el
+   calendario sólo se crea al arrancar y nadie arrancaba: sin el botón del organizador, una liga con
+   fecha quedaba en inscripción para siempre.
+3. **Cerrar la jornada a mano dejaba partidas imposibles de jugar.** El cierre definía sólo lo
+   vencido; si el staff cerraba antes del plazo, esas partidas quedaban `READY` dentro de una jornada
+   cerrada. Ahora el cierre manual define todo lo pendiente.
+4. **Una liga donde todos faltaron proclamaba campeón.** `played` cuenta las definiciones por
+   ausencia, así que `played > 0` no distingue «jugó» de «fue definido por ausencia»: el primero de
+   una tabla de ceros era campeón y cobraba el premio, y `eligibleToMove` era `played >= 0`, o sea
+   siempre `true`. Se agregó `playedReal` (partidas con resultado) y con eso se deciden campeón,
+   premios, ascensos y descensos.
+5. **Abrir la jornada no marcaba las partidas `READY`** (corregido antes de esta entrega): no se
+   aprovisionaba ninguna sala.
+6. **El `CHECK` de resultados rechazaba la doble ausencia** y el error se perdía: el cierre dejaba
+   partidas sin definir con la tabla mintiendo.
+7. **`createdByNickname` era `''` e `isOrganizer` siempre `false`**; el nombre de un premio cosmético
+   siempre `null`. La pantalla no podía decir quién organiza ni nombrar un premio.
+8. **El presupuesto de JS inicial sumaba todos los chunks** (incluidas las pantallas diferidas) y
+   fallaba con 208 KB cuando el inicial real era 119,8 KB. Ahora mide el entrypoint y corre en CI
+   después del build, que es cuando `dist` existe.
+9. **`LEAGUE_MATCH_PENDING` estaba en el contrato y en la migración pero no se emitía:** el jugador
+   sólo se enteraba de su partida si entraba a mirar.
+
+### Verificación
+
+- API: **50 pruebas del módulo de ligas** (servicio sobre PostgreSQL/PGlite, arranque, límites de
+  producción) en verde; `tsc --noEmit` y ESLint sin errores.
+- Web: **97**; panel: **25**; shared: build y pruebas en verde.
+- Recorrido completo por REST contra API + game-server reales (`apps/api/scripts/verify-league-rest.mjs`):
+  alta, inscripciones, arranque automático, dos salas aprovisionadas, «mi próxima partida» de cada
+  jugador, rechazo de reprogramación sobre el plazo, cierre de jornada desde el panel con 2FA, doble
+  ausencia sin ganador y cierre de temporada idempotente → **TODO OK**.
+- E2E de Playwright en `apps/web/e2e/m10b-league.spec.ts`, con job propio `league-e2e` (20 min de
+  tope) para no pasar el umbral de 15 minutos junto al torneo y al 3v3.
+
+### CI y cierre
+
+**CI en verde**: corrida `46442580929`, 7/7 jobs, incluido el job propio `league-e2e` (4m53s) y la
+auditoría de accesibilidad de ligas (`m10b-league-a11y.spec.ts`, 360 y 1200). El detalle completo
+está en `docs/REPORTE-M10B-ENTREGA2.md`.
+
+### Pendiente de esta entrega
+
+- **Capturas 360/1200 de ligas**: el script (`screenshots:m10b`) está escrito y pasa lint, pero no
+  se ejecutó en este entorno por falta de Chromium.
+- **OpenAPI**: ni torneos ni ligas están en `docs/openapi.v1.json`, que se mantiene en paridad
+  exacta con `GET /v1/openapi.json`.
+- **Espectadores**: no se empezaron (decisión de alcance, ADR-034).

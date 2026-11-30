@@ -238,6 +238,43 @@ Puntos que la revisión profesional debe mirar:
 - **Premios y menores.** Un premio simbólico no constituye un beneficio económico,
   pero la revisión de edad mínima de la sección 4 sigue aplicando igual.
 
+### 2.8.2 Ligas por temporada — M10b (entrega 2)
+
+Las ligas tampoco agregan datos personales nuevos respecto de torneos y progresión. La diferencia
+es que una liga **acumula historial deportivo por temporada** (posición, división, ascensos y
+ausencias), así que conviene mirarla como historial competitivo, no como un evento suelto.
+
+| Tabla                                   | Qué guarda                                                                             | Dato personal implicado                                                     |
+| --------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `leagues`                               | Nombre (texto libre), división, modo, temporada, ventanas y reglas de ascenso          | El nombre lo escribe el organizador: mismo aviso que en torneos             |
+| `league_participants`                   | Quién se inscribió, cuándo, siembra y estado (activo, retirado, ascendido, descendido) | Identificador de cuenta + actividad competitiva                             |
+| `league_rounds` / `league_matches`      | Jornadas, cruces, sala, plazos, resultado y motivo de ausencia                         | Identificador de cuenta + resultado y ausencia                              |
+| `league_reschedules`                    | Quién pidió mover una partida, cuándo y con qué **motivo en texto libre**              | Texto libre escrito por el jugador (puede contener datos personales)        |
+| `league_closures` / `league_movements`  | Tabla congelada de la temporada, campeón, ascensos y descensos                         | Historial competitivo por persona, conservado como registro de la temporada |
+| `league_prizes` / `league_prize_awards` | Premio por posición y a quién se acreditó                                              | Identificador de cuenta + recompensa simbólica (misma categoría que M9c)    |
+| `audit_logs`                            | Cierres de jornada y temporada por staff, con motivo y estados anterior/nuevo          | Identificador del operador y de la liga                                     |
+
+Puntos que la revisión profesional debe mirar:
+
+- **Ninguna inscripción con costo.** No existe campo de precio en los contratos ni en las tablas del
+  producto, y la pantalla dice explícitamente «Inscripción gratuita». Los premios son cosméticos o
+  monedas virtuales sin valor económico, por el mismo libro mayor inmutable de M9c. Cobrar una
+  inscripción estaría fuera de alcance y requeriría revisión legal previa.
+- **El motivo de reprogramación es texto libre** escrito por un jugador y queda guardado en
+  `league_reschedules` (y su rastro en la auditoría). Es el primer texto libre de un jugador en un
+  flujo competitivo: conviene que la interfaz advierta no escribir datos personales y evaluar si
+  hace falta moderarlo o acortar su retención.
+- **Ausencias.** Una partida sin jugar se registra como doble ausencia, sin señalar a una persona:
+  el sistema no tiene señal de quién faltó y por eso no la imputa. Esto también es una decisión de
+  trato justo del dato: nadie queda marcado como ausente por una inferencia.
+- **Historial de divisiones.** Ascensos y descensos son historial competitivo de la persona. Si se
+  implementa borrado de cuenta, hay que decidir qué pasa con `league_closures` y `league_movements`
+  de temporadas cerradas (misma pregunta abierta que con torneos y rankings).
+- **Sin espectadores.** Las ligas no se retransmiten y no hay audiencia: no hay terceros viendo la
+  mesa ni perfil de espectador. Es una decisión de alcance (ADR-034) y también reduce exposición.
+- **Premios y menores.** Igual que en torneos: un premio simbólico no es beneficio económico, pero
+  la revisión de edad mínima de la sección 4 sigue aplicando sin cambios.
+
 ---
 
 ## 3. Mecanismos técnicos ya implementados

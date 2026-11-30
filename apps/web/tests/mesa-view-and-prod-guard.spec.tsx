@@ -210,28 +210,50 @@ describe('M5a GameTableView — Pure viewFor projection, legal-only CallTray, Re
     expect(onRematch).toHaveBeenCalledTimes(1);
   });
 
+  /**
+   * Presupuesto de **JS inicial**: lo que el navegador descarga antes del primer pintado.
+   *
+   * Antes sumaba *todos* los `.js` de `dist/assets`, incluidas las pantallas que se cargan con
+   * `lazy()` —Aprender, Lobby, Perfil, Ligas—, así que la medición no era la del JS inicial y
+   * además dependía de cuántas pantallas existieran. Con las pantallas de ligas la suma había
+   * llegado a 208 424 bytes y el test decía «el JS inicial se pasó del presupuesto» cuando el
+   * inicial real era 119 810. Ahora se mide el entrypoint y sus `modulepreload` del
+   * `dist/index.html`: exactamente lo que el HTML pide al abrir la app.
+   */
   it('excludes /dev/mesa and engine bot playground from production build and keeps initial JS < 200 KB gzip', () => {
     const currentDir = path.dirname(fileURLToPath(import.meta.url));
-    const distAssetsDir = path.resolve(currentDir, '../dist/assets');
+    const distDir = path.resolve(currentDir, '../dist');
+    const distAssetsDir = path.join(distDir, 'assets');
     if (!existsSync(distAssetsDir)) {
-      // Cuando dist aún no fue compilado en modo watch local no bloquea; en CI/build valida el artefacto real
+      // Sin build local no bloquea; en CI corre después de `pnpm build`.
       return;
     }
 
     const jsFiles = readdirSync(distAssetsDir).filter((f) => f.endsWith('.js'));
     expect(jsFiles.length).toBeGreaterThan(0);
 
-    let totalGzipBytes = 0;
+    // Ningún chunk, ni los diferidos, puede llevar el playground de desarrollo ni el bot.
     for (const file of jsFiles) {
-      const raw = readFileSync(path.join(distAssetsDir, file));
-      const text = raw.toString('utf8');
-      expect(text).not.toContain('dev-mesa-local');
-      expect(text).not.toContain('Bot Malevo');
-      totalGzipBytes += gzipSync(raw).length;
+      const text = readFileSync(path.join(distAssetsDir, file)).toString('utf8');
+      expect(text, file).not.toContain('dev-mesa-local');
+      expect(text, file).not.toContain('Bot Malevo');
     }
 
-    // Presupuesto estricto M5: JS inicial comprimido < 200 KB (204,800 bytes)
-    expect(totalGzipBytes).toBeLessThan(200 * 1024);
+    const html = readFileSync(path.join(distDir, 'index.html'), 'utf8');
+    const initial = new Set(
+      [
+        ...html.matchAll(/<script[^>]*src="(\/assets\/[^"]+\.js)"/g),
+        ...html.matchAll(/href="(\/assets\/[^"]+\.js)"/g),
+      ].map((match) => match[1]!),
+    );
+    expect(initial.size).toBeGreaterThan(0);
+
+    const initialGzipBytes = [...initial].reduce(
+      (sum, asset) => sum + gzipSync(readFileSync(path.join(distDir, asset))).length,
+      0,
+    );
+    // Presupuesto estricto M5: JS inicial comprimido < 200 KB (204,800 bytes).
+    expect(initialGzipBytes).toBeLessThan(200 * 1024);
   });
 });
 

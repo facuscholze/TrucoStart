@@ -99,6 +99,20 @@
       "when": 1795711043763,
       "tag": "0013_m10a_tournament_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795814827296,
+      "tag": "0014_m10b_leagues",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795814334327,
+      "tag": "0015_m10b_league_notification_types",
+      "breakpoints": true
     }
   ]
 }

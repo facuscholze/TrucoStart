@@ -674,8 +674,9 @@ está en `docs/REPORTE-M10B-ENTREGA2.md`.
 
 - **Capturas 360/1200 de ligas**: el script (`screenshots:m10b`) está escrito y pasa lint, pero no
   se ejecutó en este entorno por falta de Chromium.
-- **OpenAPI**: ni torneos ni ligas están en `docs/openapi.v1.json`, que se mantiene en paridad
-  exacta con `GET /v1/openapi.json`.
+- ~~**OpenAPI**: ni torneos ni ligas están en `docs/openapi.v1.json`~~ — **resuelto** en `7e4d668`
+  (ISSUE-008): 25 rutas nuevas, versión `0.8.0`, y un test de cobertura que compara el router real
+  contra el documento en los dos sentidos.
 - **Espectadores**: no se empezaron (decisión de alcance, ADR-034).
 
 ---

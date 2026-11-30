@@ -74,7 +74,16 @@
 ### ISSUE-008: Torneos y ligas no están en el OpenAPI publicado
 
 - **Severidad:** Media (contrato público incompleto, no hay falla de producto).
-- **Estado:** Abierto; deuda declarada.
+- **Estado:** **Resuelto** en `7e4d668` (M10b, entrega 2). Se deja el registro porque el problema y
+  su causa siguen siendo la explicación de por qué existe `openapi-coverage.spec.ts`.
+- **Resolución:** el documento pasó de **66 a 91 paths** (75 → 103 operaciones) de una sola pasada,
+  con los cuerpos derivados del **mismo esquema Zod que valida el servidor**
+  (`openapi-json-schema.ts`) y sólo los envoltorios del controlador escritos a mano
+  (`openapi-m10a.fragment.ts`, `openapi-m10b.fragment.ts`). La paridad ya no se pide "que el
+  documento no mienta" sino **cobertura real del router**: `openapi-coverage.spec.ts` enumera las
+  rutas registradas en Fastify y exige que cada una esté declarada, que cada declarada exista y que
+  cada excepción tenga motivo escrito y siga existiendo. Con M10c el documento va en **97 paths /
+  110 operaciones / 159 esquemas** (versión `0.9.0`).
 - **Detalle:** `docs/openapi.v1.json` se mantiene en paridad **exacta** con lo que sirve
   `GET /v1/openapi.json` —hay un test que compara path por path y esquema por esquema
   (`users-authz-and-privacy.spec.ts`)—, pero el documento describe el producto hasta M9c. Los

@@ -5,7 +5,7 @@
 `ef697b9` y `e3dc97e` sólo tocan este reporte y documentación / sin PR abierto (la entrega se
 empuja commit a commit sobre la rama de la sesión, como el resto de M10b).
 
-**CI:** corrida **`46508249582`** sobre `4de2c1b` — **7/7 jobs en verde**, la del árbol final. La
+**CI:** corrida **`46510209155`** sobre `95b0894` — **7/7 jobs en verde**, el árbol final. La
 corrida **`46506153103`** sobre el commit de código `30de0ce` también quedó **7/7**. Es la corrida más
 reciente de la rama y la que cubre el árbol actual (incluye todo M10b y M10c); la corrida
 **`46493400118`** sobre `d06a8b8` también quedó **7/7** (10 min 29 s de pared) y es la primera que

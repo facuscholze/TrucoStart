@@ -1,14 +1,14 @@
 # REPORTE DE CIERRE — M10c (espectadores)
 
-**Rama / commit final / PR:** `arena/e2f28059-trucostart` / último commit de código **`f455242`**
+**Rama / commit final / PR:** `arena/e2f28059-trucostart` / último commit de código **`30de0ce`**
 (los commits posteriores sólo tocan `docs/`) / sin PR abierto — la entrega se empuja commit a
 commit sobre la rama de la sesión, como el resto de la Etapa 3.
 
-**CI:** corrida **`46501723159`** sobre `1a5c9a8` — **7/7 jobs en verde**. Es la corrida que cubre
-el árbol final (incluye este reporte y la documentación); la corrida **`46498806784`** sobre el
-commit de código `f455242` también quedó **7/7 en verde** y en ella el paso nuevo **«Spectator
-accessibility audit (WCAG 2.2 A/AA, 360 and 1200)»** pasó dentro del job de auditorías (paso 15 de
-37, `success`).
+**CI:** corrida **`46506153103`** sobre `30de0ce` — **7/7 jobs en verde**. Antes, **`46498806784`**
+sobre `f455242` también quedó **7/7**; en ella el paso nuevo **«Spectator accessibility audit
+(WCAG 2.2 A/AA, 360 and 1200)»** pasó dentro del job de auditorías (paso 15 de 37, `success`).
+La corrida `46503730152` (commit que sólo tocaba documentación) **falló 1 job** por un test de
+torneos no determinista, ajeno a M10c y ya corregido: ver «Problemas y riesgos nuevos».
 
 | Job                                     | Resultado | Lo que prueba                                                               |
 | --------------------------------------- | --------- | --------------------------------------------------------------------------- |
@@ -106,6 +106,14 @@ accessibility audit (WCAG 2.2 A/AA, 360 and 1200)»** pasó dentro del job de au
   espectador. Los 10 fallos por corrida son del benchmark (`RATE_LIMITED` de `table.ready`) y no
   entran en la latencia. Detalle en `docs/PERF.md`.
 
+- **Corregido de paso un test de torneos no determinista** (`apps/api/src/modules/tournaments/tests/tournaments.spec.ts`,
+  `30de0ce`): el caso 2v2 afirmaba que el campeón era «Equipo 1», pero el sembrado desempata por
+  `createdAt` del equipo —que pone `defaultNow()` y no el reloj inyectado— y, con equipos creados
+  en el mismo milisegundo, cae en el UUID: el campeón cambiaba entre corridas. Pasaba en local y
+  falló en CI con `expected 'Equipo 2' to be 'Equipo 1'`. Ahora el test lee el campeón de la final
+  real y comprueba lo que el producto promete: la tabla corona al ganador de la final, con sus dos
+  integrantes y el premio por integrante. Evidencia: `vitest run
+src/modules/tournaments/tests/tournaments.spec.ts` → **22 passed (22)**, tres corridas seguidas.
 - **Suites completas con el árbol final:** API **48 archivos / 287 passed / 8 skipped**;
   `game-server` **15 archivos / 51 passed / 3 skipped**; web **18 archivos / 107 passed**;
   `tsc --noEmit` limpio en API, web y game-server.
@@ -162,6 +170,13 @@ accessibility audit (WCAG 2.2 A/AA, 360 and 1200)»** pasó dentro del job de au
   frágil del paso si el runner se pone lento.
 - **Sin historial de audiencia**, un caso de colusión que involucre a un espectador que soplaba no
   deja evidencia posterior; las señales de `competition-signals` miran resultados, no audiencia.
+- **Test de torneos no determinista, encontrado y corregido acá.** El caso 2v2 de
+  `tournaments.spec.ts` afirmaba un campeón concreto («Equipo 1») cuando el cuadro depende del
+  desempate del sembrado por `createdAt`, que pone la base y no el reloj inyectado. Falló en CI en
+  un commit que **sólo tocaba documentación** —la firma clásica de un test frágil— y el test ahora
+  verifica la propiedad real (la tabla corona a quien ganó la final). Queda anotado porque el mismo
+  patrón (afirmar un id o un nombre concreto salido de un desempate por UUID) puede repetirse en
+  otros casos de torneo.
 
 ### Próximo paso propuesto
 

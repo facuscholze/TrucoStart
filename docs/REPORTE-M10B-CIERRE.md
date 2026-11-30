@@ -5,11 +5,12 @@
 `ef697b9` y `e3dc97e` sólo tocan este reporte y documentación / sin PR abierto (la entrega se
 empuja commit a commit sobre la rama de la sesión, como el resto de M10b).
 
-**CI:** corrida **`46493400118`** sobre `d06a8b8` — **7/7 jobs en verde** (10 min 29 s de pared).
-Es la última corrida con el árbol actual (los dos commits posteriores sólo cambian `docs/`). La
-corrida `46479270701` sobre `7e4d668` —el commit de ISSUE-008— también está **7/7 en verde**, y
-`46490360869` sobre `80e248d` **falló 1 job** con el detalle que se transcribe en «Problemas y
-riesgos nuevos».
+**CI:** corrida **`46506153103`** sobre `30de0ce` — **7/7 jobs en verde**. Es la corrida más
+reciente de la rama y la que cubre el árbol actual (incluye todo M10b y M10c); la corrida
+**`46493400118`** sobre `d06a8b8` también quedó **7/7** (10 min 29 s de pared) y es la primera que
+corrió estos cinco pendientes juntos. Antes, **`46479270701`** sobre `7e4d668` —el commit de
+ISSUE-008— también quedó **7/7 en verde**, y `46490360869` sobre `80e248d` **falló 1 job** con el
+detalle que se transcribe en «Problemas y riesgos nuevos».
 
 | Job                                     | Resultado | Lo que prueba                                                                 |
 | --------------------------------------- | --------- | ----------------------------------------------------------------------------- |
@@ -65,6 +66,14 @@ src/modules/tournaments/tests/tournaments-production-limits.spec.ts` → **13 pa
   de `UNDOCUMENTED` tiene motivo escrito y sigue existiendo — → **3 passed (3)**.
   `docs/ISSUES.md` ISSUE-008 queda en estado **Resuelto** con la resolución escrita, y `docs/STATE.md`
   ya no declara la deuda.
+- **Un test de torneos que no era determinista, corregido después de este reporte** (`30de0ce`).
+  El caso 2v2 de `apps/api/src/modules/tournaments/tests/tournaments.spec.ts` afirmaba que el
+  campeón era «Equipo 1»; el sembrado desempata por `createdAt` del equipo, que pone `defaultNow()`
+  y no el reloj inyectado, así que con equipos creados en el mismo milisegundo cae en el UUID y
+  **el campeón cambia entre corridas**. Falló en CI (`46503730152`) en un commit que sólo tocaba
+  documentación; ahora el test verifica la propiedad: la tabla corona al ganador de la final, con
+  sus dos integrantes. Evidencia: `vitest run
+src/modules/tournaments/tests/tournaments.spec.ts` → **22 passed (22)**, tres corridas seguidas.
 - **Suite completa local con el árbol final:** API **48 archivos / 287 passed / 8 skipped**;
   `game-server` **15 archivos / 51 passed / 3 skipped**; web **18 archivos / 107 passed**;
   `tsc --noEmit` de la API sin salida (exit 0); documento OpenAPI `0.9.0` con **97 paths / 110

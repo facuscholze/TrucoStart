@@ -1,17 +1,17 @@
 # REPORTE DE CIERRE — M10b
 
-**Rama / commit final / PR:** `arena/e2f28059-trucostart` / último commit de código **`adf6f9c`**
-(pendientes 1–4 de M10b) y **`7e4d668`** (pendiente 5, ISSUE-008); los commits `d06a8b8`,
-`ef697b9` y `e3dc97e` sólo tocan este reporte y documentación / sin PR abierto (la entrega se
-empuja commit a commit sobre la rama de la sesión, como el resto de M10b).
+**Rama / commit final / PR:** `arena/e2f28059-trucostart` / los cinco pendientes de M10b están en
+**`adf6f9c`** (1 a 4) y **`7e4d668`** (5, ISSUE-008); todo lo posterior es documentación o la
+corrección `30de0ce` de un test de torneos / sin PR abierto (la entrega se empuja commit a commit
+sobre la rama de la sesión, como el resto de M10b).
 
-**CI:** corrida **`46510209155`** sobre `95b0894` — **7/7 jobs en verde**, el árbol final. La
-corrida **`46506153103`** sobre el commit de código `30de0ce` también quedó **7/7**. Es la corrida más
-reciente de la rama y la que cubre el árbol actual (incluye todo M10b y M10c); la corrida
-**`46493400118`** sobre `d06a8b8` también quedó **7/7** (10 min 29 s de pared) y es la primera que
-corrió estos cinco pendientes juntos. Antes, **`46479270701`** sobre `7e4d668` —el commit de
-ISSUE-008— también quedó **7/7 en verde**, y `46490360869` sobre `80e248d` **falló 1 job** con el
-detalle que se transcribe en «Problemas y riesgos nuevos».
+**CI:** el último commit que toca código es **`30de0ce`** (corrección del test de torneos, ajena a
+los cinco pendientes de M10b) y su corrida es **`46506153103`** — **7/7 jobs en verde**. La corrida
+**`46493400118`** sobre `d06a8b8` también quedó **7/7** y es la primera que corrió los cinco
+pendientes juntos; **`46479270701`** sobre `7e4d668` —el commit de ISSUE-008— también, y
+`46490360869` sobre `80e248d` **falló 1 job** con el detalle que se transcribe en «Problemas y
+riesgos nuevos». Las corridas posteriores sobre commits que sólo tocan documentación
+(`46508249582`, `46510209155`, `46512174688`) están igualmente en verde.
 
 | Job                                     | Resultado | Lo que prueba                                                                 |
 | --------------------------------------- | --------- | ----------------------------------------------------------------------------- |

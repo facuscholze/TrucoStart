@@ -4,11 +4,13 @@
 (los commits posteriores sólo tocan `docs/`) / sin PR abierto — la entrega se empuja commit a
 commit sobre la rama de la sesión, como el resto de la Etapa 3.
 
-**CI:** corrida **`46510209155`** sobre `95b0894` — **7/7 jobs en verde** (el árbol final, con este
-reporte incluido). La corrida **`46506153103`** sobre el commit de código `30de0ce` también quedó
-**7/7 en verde**. Antes, **`46498806784`**
-sobre `f455242` también quedó **7/7**; en ella el paso nuevo **«Spectator accessibility audit
-(WCAG 2.2 A/AA, 360 and 1200)»** pasó dentro del job de auditorías (paso 15 de 37, `success`).
+**CI:** el código de esta entrega es **`30de0ce`**, y su corrida es **`46506153103`** — **7/7 jobs en
+verde**. Las corridas posteriores sobre commits que **sólo tocan este reporte y la documentación**
+(`46508249582` sobre `4de2c1b`, `46510209155` sobre `95b0894`, `46512174688` sobre `59fa943`) también
+quedaron **7/7**. Ningún commit posterior cambia código: lo que se verifica es el código.
+Antes, **`46498806784`** sobre `f455242` también quedó **7/7** y en ella el paso nuevo
+**«Spectator accessibility audit (WCAG 2.2 A/AA, 360 and 1200)»** pasó dentro del job de auditorías
+(paso 15 de 37, `success`).
 La corrida `46503730152` (commit que sólo tocaba documentación) **falló 1 job** por un test de
 torneos no determinista, ajeno a M10c y ya corregido: ver «Problemas y riesgos nuevos».
 

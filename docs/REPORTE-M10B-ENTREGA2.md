@@ -1,13 +1,12 @@
 # REPORTE DE CIERRE — M10b entrega 2 (ligas por temporada)
 
-**Rama / commit final / PR:** `arena/9cbd368f-trucostart` / último commit de código **`cf2a8b4`**
+**Rama / commit final / PR:** `arena/9cbd368f-trucostart` / último commit de código **`7c99504`**
 (los commits posteriores sólo tocan este reporte y `STATE.md`) / sin PR abierto (la
 entrega se empuja commit a commit sobre la rama de la sesión, como el resto de M10b).
 
-**CI:** corrida **`46450923267`** sobre el commit de código **`cf2a8b4`** — **7/7 jobs en verde**
-(14 min de pared, 10 min 48 s de cómputo). Es la última corrida del código de producto de esta
-entrega; las tres anteriores (`46442580929`, `46445465870`) también están enteras en verde con el
-mismo código. Un commit que sólo cambia este reporte no puede citarse a sí mismo: lo que se
+**CI:** corrida **`46459209010`** sobre el commit de código **`7c99504`** — **7/7 jobs en verde**
+(14 min de pared, 10 min 21 s de cómputo). Es la última corrida del código de esta entrega; las
+anteriores (`46442580929`, `46445465870`, `46450923267`) también están enteras en verde. Un commit que sólo cambia este reporte no puede citarse a sí mismo: lo que se
 verifica es el código, y ese SHA es el que hay que mirar.
 
 | Job                                     | Resultado | Lo que prueba                                                                                         |
@@ -61,7 +60,7 @@ verifica es el código, y ese SHA es el que hay que mirar.
 ## Hecho pero NO verificado
 
 - **E2E local**: no hay navegador en este entorno (`playwright install` falla con `ECONNRESET`).
-  Todo lo de navegador se verificó **sólo en CI** (corrida `46450923267`), que es donde corre.
+  Todo lo de navegador se verificó **sólo en CI** (corrida `46459209010`), que es donde corre.
 - **Escenas de axe de la mesa de seis** (`/dev/mesa?mode=3v3`): siguen requiriendo
   `VITE_DEV_MESA=1` en el build **y** `E2E_DEV_MESA=1`; el job de auditorías no las pide, así que
   hoy sólo corre el resto del spec.
@@ -107,9 +106,14 @@ Seis defectos reales aparecieron **sólo** al correr el sistema entero. Todos co
 Riesgos abiertos (sin acción en esta entrega):
 
 - **El E2E de ligas mide invariantes, no números.** Tres rojos seguidos fueron aserciones que
-  fijaban cuántos ascienden/descienden o qué etiqueta exacta sale, cosas que dependen de cómo
+  fijaban cuántos ascienden/descenden o qué etiqueta exacta sale, cosas que dependen de cómo
   cayeron los marcadores. La versión final afirma reglas (banda del corte, nadie en las dos listas,
   auditoría = ascensos + descensos).
+- **El «listo» de la mesa no es idempotente desde el cliente.** El botón cambia de etiqueta al
+  apretarlo y la confirmación depende del servidor; el E2E tuvo que buscarlo por posición, esperar
+  a que quede deshabilitado y reintentar la entrada si la mano no llega. El producto funciona, pero
+  es una fragilidad de la interfaz de espera que conviene revisar con un estado explícito de
+  «listo» (y su reintento) cuando se toque la mesa.
 - **La notificación de partida pendiente sale cuando el barrido asigna la sala**; si el
   aprovisionamiento falla, el aviso se posterga al barrido siguiente (documentado en `EVENTS.md`).
 

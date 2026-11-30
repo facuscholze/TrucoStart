@@ -681,6 +681,16 @@ está en `docs/REPORTE-M10B-ENTREGA2.md`.
 
 ---
 
+## Cierres de la Etapa 3
+
+- **M10b**: `docs/REPORTE-M10B-CIERRE.md` — los cinco pendientes (topes de producción,
+  equivalencia de respondedor en 2v2, el «listo» en la interfaz, espera del E2E de ligas e
+  ISSUE-008), con CI en verde y lo que quedó sin verificar dicho como tal.
+- **M10c**: `docs/REPORTE-M10C-CIERRE.md` — espectadores, señales de colusión, accesibilidad
+  medida en CI y el costo de la audiencia medido.
+
+---
+
 ## Etapa 3 · M10c — Espectadores (2026-11-30)
 
 Último módulo de la Etapa 3. Cierra el alcance que ADR-034 había pospuesto y **no** abre la Etapa 4.

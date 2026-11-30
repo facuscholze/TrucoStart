@@ -75,7 +75,8 @@ const created = await call(players[0].cookie, 'POST', '/v1/leagues', {
   mode: '1v1',
   division: 'PLATA',
   season: {
-    label: 'Temporada REST',
+    // Única por corrida: sólo puede existir una liga por división y temporada.
+    label: `Temporada REST ${Date.now()}`,
     startsAt: startsAt.toISOString(),
     endsAt: new Date(Date.now() + 20 * 86_400_000).toISOString(),
   },
@@ -101,7 +102,16 @@ const created = await call(players[0].cookie, 'POST', '/v1/leagues', {
   prizes: [{ position: 1, coins: 100, cosmeticId: null }],
   official: false,
 });
-ok('alta de la liga', created.status === 201, `status ${created.status}`);
+ok(
+  'alta de la liga',
+  created.status === 201,
+  `status ${created.status} ${JSON.stringify(created.json).slice(0, 200)}`,
+);
+if (created.status !== 201) {
+  // Sin liga no hay nada que verificar: se corta con el motivo a la vista.
+  log('\nHAY FALLOS');
+  process.exit(1);
+}
 const leagueId = created.json.id;
 ok('la liga arranca sin precio de inscripción', created.json.prizes.length === 1);
 ok('quien la creó figura como organizador', created.json.isOrganizer === true);
@@ -150,22 +160,21 @@ for (const player of players) {
   );
 }
 
-// Reprogramación: extiende el plazo y queda registrada.
+// Reprogramación: el servidor exige pedirla con anticipación. Esta jornada vence en una hora y
+// el mínimo por defecto son 12 h, así que el rechazo es la regla antiabuso funcionando.
 const firstMatch = detail.matches[0];
 const mine = players.find((p) => p.user.id === firstMatch.homeUserId);
 const rescheduled = await call(
   mine.cookie,
   'POST',
   `/v1/leagues/matches/${firstMatch.id}/reschedule`,
-  {
-    reason: 'Me surgió un viaje de trabajo',
-  },
+  { reason: 'Me surgió un viaje de trabajo' },
 );
-ok('reprogramación aceptada', rescheduled.status === 200, `status ${rescheduled.status}`);
 ok(
-  'la reprogramación cuenta los usos',
-  rescheduled.json?.reschedulesUsed === 1,
-  JSON.stringify(rescheduled.json),
+  'la reprogramación a última hora se rechaza con el motivo correcto',
+  rescheduled.status === 409 &&
+    rescheduled.json?.error?.details?.reason === 'TOO_LATE_TO_RESCHEDULE',
+  `status ${rescheduled.status} ${JSON.stringify(rescheduled.json).slice(0, 160)}`,
 );
 
 // Cierre de jornada desde el panel: la jornada vence sin jugarse y queda doble ausencia.
@@ -250,6 +259,11 @@ ok(
 );
 
 const finalDetail = (await call(players[0].cookie, 'GET', `/v1/leagues/${leagueId}`)).json;
+ok(
+  'todas las partidas de la temporada quedaron definidas',
+  finalDetail.matches.every((m) => m.status === 'FORFEITED' || m.status === 'COMPLETED'),
+  JSON.stringify(finalDetail.matches.map((m) => [m.roundNumber, m.status])),
+);
 ok('la liga queda terminada', finalDetail.status === 'FINISHED', finalDetail.status);
 
 log(process.exitCode ? '\nHAY FALLOS' : '\nTODO OK');

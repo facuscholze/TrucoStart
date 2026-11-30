@@ -4,9 +4,11 @@
 (los commits posteriores sólo tocan `docs/`) / sin PR abierto — la entrega se empuja commit a
 commit sobre la rama de la sesión, como el resto de la Etapa 3.
 
-**CI:** corrida **`46498806784`** sobre `f455242` — **7/7 jobs en verde**. Es la última corrida con
-el árbol de código actual; el paso nuevo **«Spectator accessibility audit (WCAG 2.2 A/AA, 360 and
-1200)»** pasó dentro del job de auditorías (paso 15 de 37, `success`).
+**CI:** corrida **`46501723159`** sobre `1a5c9a8` — **7/7 jobs en verde**. Es la corrida que cubre
+el árbol final (incluye este reporte y la documentación); la corrida **`46498806784`** sobre el
+commit de código `f455242` también quedó **7/7 en verde** y en ella el paso nuevo **«Spectator
+accessibility audit (WCAG 2.2 A/AA, 360 and 1200)»** pasó dentro del job de auditorías (paso 15 de
+37, `success`).
 
 | Job                                     | Resultado | Lo que prueba                                                               |
 | --------------------------------------- | --------- | --------------------------------------------------------------------------- |
@@ -73,7 +75,7 @@ el árbol de código actual; el paso nuevo **«Spectator accessibility audit (WC
   tercer invitado (que no ocupa asiento: se verifica que `occupiedSeats` siga en 2) y audita axe
   WCAG 2.2 A/AA a **360 y 1200 px**, con chequeo de desborde horizontal a 360 y de tres invariantes
   en el DOM (retraso con texto, única carta nombrada = carta jugada, chat sin campo libre). Corrió
-  en CI como paso propio: **`success`**, 0 infracciones y 0 desborde.
+  en CI como paso propio en las dos corridas citadas: **`success`**, 0 infracciones y 0 desborde.
 - **Colusión: señales ampliadas a torneos y ligas, con revisión humana y sin sanciones.**
   `REPEATED_TOURNAMENT_PAIR`, `REPEATED_LEAGUE_PAIR`, `BENEFITS_THIRD_PARTY` (severidad `HIGH`) y
   `ANOMALOUS_PERFORMANCE` entran a la misma cola del panel (`GET /v1/admin/competitive-reviews`) por

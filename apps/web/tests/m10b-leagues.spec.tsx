@@ -55,6 +55,7 @@ function standing(overrides: Partial<LeagueStandingRow> = {}): LeagueStandingRow
     nickname: 'Ana',
     status: 'ACTIVE',
     played: 3,
+    playedReal: 3,
     wins: 3,
     losses: 0,
     noShows: 0,

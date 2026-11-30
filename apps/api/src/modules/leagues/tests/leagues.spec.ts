@@ -630,8 +630,22 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
       overrides: { prizes: [{ position: 1, coins: 40, cosmeticId: null }] },
     });
     at(31);
+    // La liga arranca sola con el barrido (antes del arreglo quedaba en `REGISTRATION` y el
+    // cierre ni siquiera podía ejecutarse: este test pasaba sin probar nada del premio).
+    await service.runMaintenance();
     const result = await service.closeSeason({ userId: organizer.id, role: 'PLAYER' }, leagueId);
-    // Nadie jugó: la tabla tiene cuatro filas con cero partidas y no hay campeón.
+    // Nadie jugó: las partidas se definen como doble ausencia, la tabla tiene cuatro filas con
+    // cero partidas y no hay campeón.
+    // Las tres jornadas del calendario quedan sin jugar: 2 partidas por jornada.
+    expect(result.forfeitedMatches).toBe(6);
+    const closure = await db
+      .select()
+      .from(leagueClosuresTable)
+      .where(eq(leagueClosuresTable.leagueId, leagueId));
+    const standings = closure[0]!.standings as Array<{ played: number; points: number }>;
+    if (result.championUserId !== null) {
+      throw new Error(`standings=${JSON.stringify(standings)} champion=${result.championUserId}`);
+    }
     expect(result.championUserId).toBeNull();
     expect(result.awardedPrizes).toBe(0);
   });
@@ -906,5 +920,164 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
     // Antes el nombre era `null` fijo y la web decía «un cosmético» sin poder nombrarlo.
     expect(first.cosmeticName).toBe('cosmetics.avatarGolden.name');
     expect(detail.prizes.find((prize) => prize.position === 2)!.cosmeticName).toBeNull();
+  });
+
+  it('el barrido arranca la liga cuando vence la inscripción, sin que nadie apriete nada', async () => {
+    // Liga en REGISTRATION con el reloj antes del cierre de inscripción.
+    const users = await seedUsers(4);
+    const organizer = users[0]!;
+    const created = await service.create(organizer.principal, createRequest(), {
+      ip: '127.0.0.1',
+    });
+    for (const player of users.slice(1)) await service.join(player.principal, created.id);
+    expect((await repository.findById(created.id))!.status).toBe('REGISTRATION');
+    // Todavía no hay calendario: el armado ocurre al arrancar.
+    expect(
+      await db.select().from(leagueRoundsTable).where(eq(leagueRoundsTable.leagueId, created.id)),
+    ).toHaveLength(0);
+
+    at(31);
+    await service.runMaintenance();
+
+    const started = await repository.findById(created.id);
+    expect(started!.status).toBe('ACTIVE');
+    const rounds = await db
+      .select()
+      .from(leagueRoundsTable)
+      .where(eq(leagueRoundsTable.leagueId, created.id));
+    expect(rounds.length).toBeGreaterThan(0);
+    const matches = await db
+      .select()
+      .from(leagueMatchesTable)
+      .where(eq(leagueMatchesTable.leagueId, created.id));
+    expect(matches.length).toBeGreaterThan(0);
+    // La jornada arranca una hora después de que cierre la inscripción: con el reloj en
+    // `at(31)` la liga ya está `ACTIVE` pero la primera jornada todavía no se abrió, así que las
+    // partidas siguen `SCHEDULED` hasta que la jornada abre. Se adelanta hasta ese momento.
+    await atFirstRound(created.id);
+    await service.runMaintenance();
+    const openedMatches = await db
+      .select()
+      .from(leagueMatchesTable)
+      .where(eq(leagueMatchesTable.leagueId, created.id));
+    // Sólo la primera jornada se abre; las siguientes siguen programadas hasta su fecha.
+    expect(
+      openedMatches.filter((match) => match.roundNumber === 1).every((m) => m.status === 'READY'),
+    ).toBe(true);
+    expect(openedMatches.filter((match) => match.roundNumber === 2).length).toBeGreaterThan(0);
+    expect(
+      openedMatches
+        .filter((match) => match.roundNumber === 2)
+        .every((m) => m.status === 'SCHEDULED'),
+    ).toBe(true);
+  });
+
+  it('un segundo barrido no vuelve a arrancar la liga ni duplica el calendario', async () => {
+    const users = await seedUsers(4);
+    const organizer = users[0]!;
+    const created = await service.create(organizer.principal, createRequest(), {
+      ip: '127.0.0.1',
+    });
+    for (const player of users.slice(1)) await service.join(player.principal, created.id);
+    at(31);
+    await service.runMaintenance();
+    const afterFirst = (
+      await db.select().from(leagueMatchesTable).where(eq(leagueMatchesTable.leagueId, created.id))
+    ).length;
+
+    at(32);
+    await service.runMaintenance();
+    const afterSecond = (
+      await db.select().from(leagueMatchesTable).where(eq(leagueMatchesTable.leagueId, created.id))
+    ).length;
+    expect(afterSecond).toBe(afterFirst);
+  });
+
+  it('una liga con menos de dos inscriptos no arranca y queda en inscripción', async () => {
+    const users = await seedUsers(2);
+    const created = await service.create(users[0]!.principal, createRequest(), {
+      ip: '127.0.0.1',
+    });
+    await service.join(users[1]!.principal, created.id);
+    // Se da de baja: queda un solo jugador y no hay con quién armar la jornada.
+    await service.leave(users[1]!.principal, created.id);
+    at(31);
+    await service.runMaintenance();
+    const league = await repository.findById(created.id);
+    expect(league!.status).toBe('REGISTRATION');
+  });
+
+  it('cerrar la jornada a mano define lo que quedó sin jugar, aunque no haya vencido el plazo', async () => {
+    const { leagueId, users, organizer } = await setUpLeague({ players: 4 });
+    await atFirstRound(leagueId);
+    await service.runMaintenance();
+    const round = await firstRound(leagueId);
+    expect(round.status).toBe('OPEN');
+    // El plazo todavía está lejos: sin forzar, nada se definiría y la jornada cerrada dejaría
+    // partidas pendientes que ya nadie puede jugar.
+    expect(round.deadlineAt.getTime()).toBeGreaterThan(clockMs);
+
+    const closed = await service.closeRound({ userId: organizer.id, role: 'ADMIN' }, round.id);
+    expect(closed).toMatchObject({ closed: true, alreadyClosed: false });
+    expect(closed.forfeited).toBe(2);
+
+    const matches = await db
+      .select()
+      .from(leagueMatchesTable)
+      .where(eq(leagueMatchesTable.leagueId, leagueId));
+    // Sólo la jornada cerrada: las otras siguen programadas con su propia fecha.
+    const roundMatches = matches.filter((match) => match.roundNumber === round.number);
+    expect(roundMatches).toHaveLength(2);
+    expect(roundMatches.every((match) => match.status === 'FORFEITED')).toBe(true);
+    expect(roundMatches.every((match) => match.winnerUserId === null)).toBe(true);
+    void users;
+
+    // Y la tabla lo refleja: cero puntos para todos y una ausencia cada uno.
+    const detail = await service.detail(organizer.principal, leagueId);
+    expect(detail.standings.every((row) => row.points === 0)).toBe(true);
+    expect(detail.standings.every((row) => row.noShows === 1)).toBe(true);
+  });
+
+  it('una liga donde todos faltaron a todo no tiene campeón ni paga premios', async () => {
+    // Este es el caso que estaba mal: la doble ausencia suma a `played` (para el mínimo de
+    // ascenso), así que con `played > 0` el primero de la tabla —que no jugó nada— era campeón
+    // y cobraba el premio.
+    const { leagueId, organizer } = await setUpLeague({
+      players: 4,
+      overrides: { prizes: [{ position: 1, coins: 100, cosmeticId: null }] },
+    });
+    at(31);
+    await service.runMaintenance();
+    const result = await service.closeSeason({ userId: organizer.id, role: 'PLAYER' }, leagueId);
+
+    expect(result.championUserId).toBeNull();
+    expect(result.awardedPrizes).toBe(0);
+    const awards = await db
+      .select()
+      .from(leaguePrizeAwardsTable)
+      .where(eq(leaguePrizeAwardsTable.leagueId, leagueId));
+    expect(awards).toHaveLength(0);
+    // Nadie se mueve de división por no haberse presentado.
+    expect(result.promoted).toEqual([]);
+    expect(result.relegated).toEqual([]);
+  });
+
+  it('quien jugó de verdad es campeón aunque haya menos partidas por ausencias', async () => {
+    const { leagueId, users, organizer } = await setUpLeague({
+      players: 4,
+      overrides: { prizes: [{ position: 1, coins: 100, cosmeticId: null }] },
+    });
+    await atFirstRound(leagueId);
+    await service.runMaintenance();
+    // Una sola partida jugada en toda la liga; las demás quedan pendientes.
+    const first = await firstMatch(leagueId);
+    const winner = first.homeUserId;
+    await playMatch(first.id, winner, first.awayUserId);
+    at(31 + 60 * 24);
+    const result = await service.closeSeason({ userId: organizer.id, role: 'PLAYER' }, leagueId);
+
+    expect(result.championUserId).toBe(winner);
+    expect(result.awardedPrizes).toBe(1);
+    void users;
   });
 });

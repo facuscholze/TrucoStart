@@ -58,6 +58,15 @@ interface Accumulator {
   scoreAgainst: number;
   /** Resultado directo contra cada rival, para el desempate `HEAD_TO_HEAD`. */
   readonly headToHead: Map<string, number>;
+  /**
+   * Partidas que se jugaron de verdad (hubo ganador o, al menos, se disputó la mesa).
+   *
+   * Es distinto de `played`: `played` incluye las definidas sin jugar, y sirve para el mínimo de
+   * ascenso —quien no se presentó no puede ascender «por no jugar»—, pero **no** sirve para
+   * decidir si alguien jugó. Antes el campeón se elegía con `played > 0`, así que en una liga
+   * donde todos faltaron a todo el «campeón» era quien había sido definido por ausencia.
+   */
+  playedReal: number;
 }
 
 function emptyAccumulator(participant: LeagueParticipant): Accumulator {
@@ -74,6 +83,7 @@ function emptyAccumulator(participant: LeagueParticipant): Accumulator {
     scoreFor: 0,
     scoreAgainst: 0,
     headToHead: new Map(),
+    playedReal: 0,
   };
 }
 
@@ -98,6 +108,8 @@ function accumulate(
 ): void {
   acc.played += 1;
   if (isNoShow) acc.noShows += 1;
+  // Sin ganador no hubo juego: no suma a `playedReal`.
+  if (won !== null) acc.playedReal += 1;
   if (won === null) {
     // Sin ganador no hay victoria, ni derrota, ni puntos, ni desempate directo. La partida
     // cuenta como jugada para el mínimo de ascenso: quien no se presentó jugó su partida.
@@ -245,6 +257,7 @@ export function buildLeagueStandings(input: {
       nickname: row.nickname,
       status: row.status as LeagueStandingRow['status'],
       played: row.played,
+      playedReal: row.playedReal,
       wins: row.wins,
       losses: row.losses,
       noShows: row.noShows,
@@ -256,7 +269,9 @@ export function buildLeagueStandings(input: {
       decidedBy,
       // El movimiento se completa en `resolveMovements`, que necesita la división.
       movement: 'NONE',
-      eligibleToMove: row.played >= 0,
+      // Refleja el mínimo de partidas jugadas de verdad: es lo que la pantalla muestra como
+      // «sin partidas para mover». Antes era `played >= 0`, es decir, siempre `true`.
+      eligibleToMove: row.playedReal > 0,
     };
   });
 }
@@ -293,7 +308,15 @@ export function resolveMovements(input: {
   const movements: LeagueMovement[] = [];
   if (standings.length === 0) return movements;
 
-  const eligible = (row: LeagueStandingRow) => row.played >= promotion.minMatchesToMove;
+  /**
+   * Inactivo: el que no jugó de verdad o no llegó al mínimo de partidas jugadas.
+   *
+   * La cuenta va por `playedReal` y no por `played`: una definición por ausencia suma a `played`
+   * (para que quien no se presenta cuente su partida), y usarla acá dejaba que alguien que faltó
+   * a todo ascendiera o descendiera por haber quedado arriba en una tabla de ceros.
+   */
+  const eligible = (row: LeagueStandingRow) =>
+    row.playedReal > 0 && row.playedReal >= promotion.minMatchesToMove;
   /** Ya movido: nadie asciende y desciende en la misma temporada. */
   const taken = new Set<string>();
 

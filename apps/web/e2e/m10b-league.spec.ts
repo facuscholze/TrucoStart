@@ -202,7 +202,8 @@ test.describe('M10b — liga real de 4 jugadores', () => {
           daysBetweenRounds: 1,
           roundWindowHours: 1,
           maxReschedulesPerMatch: 2,
-          rescheduleMinHoursBeforeDeadline: 0,
+          // Mínimo 1 h antes del plazo: la ventana de la jornada es de 1 h, así que siempre se puede.
+          rescheduleMinHoursBeforeDeadline: 1,
           rescheduleExtensionHours: 1,
         },
         promotion: { promotions: 1, relegations: 1, minMatchesToMove: 1 },

@@ -289,6 +289,11 @@ export const LeagueStandingRowSchema = z
     nickname: z.string(),
     status: LeagueParticipantStatusSchema,
     played: z.number().int(),
+    /**
+     * Partidas jugadas de verdad, sin contar las definidas por ausencia. `played` cuenta ambas
+     * porque define el mínimo de ascenso; ésta decide si alguien jugó (campeón, premios).
+     */
+    playedReal: z.number().int(),
     wins: z.number().int(),
     losses: z.number().int(),
     noShows: z.number().int(),

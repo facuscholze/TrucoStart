@@ -420,6 +420,24 @@ export class LeaguesRepository {
   }
 
   /** Jornadas que ya deberían estar abiertas y todavía no. */
+  /**
+   * Ligas cuya inscripción ya venció y todavía no arrancaron.
+   *
+   * El barrido las usa para pasar de `REGISTRATION` a `ACTIVE` y armar el calendario. Sin este
+   * paso la liga se quedaba en inscripción para siempre: `roundsToOpen` nunca encontraba una
+   * jornada `SCHEDULED` porque el calendario sólo se crea al arrancar, y el `start` manual del
+   * organizador era el único camino. Una liga con fecha de inicio y nadie mirando no empezaba.
+   */
+  async leaguesToStart(now: Date): Promise<LeagueRow[]> {
+    return (await this.db
+      .select()
+      .from(leaguesTable)
+      .where(
+        and(eq(leaguesTable.status, 'REGISTRATION'), lte(leaguesTable.registrationClosesAt, now)),
+      )
+      .orderBy(asc(leaguesTable.registrationClosesAt))) as LeagueRow[];
+  }
+
   async roundsToOpen(now: Date): Promise<LeagueRoundRow[]> {
     return (await this.db
       .select()
@@ -535,6 +553,34 @@ export class LeaguesRepository {
           eq(leagueMatchesTable.leagueId, leagueId),
           inArray(leagueMatchesTable.status, ['SCHEDULED', 'READY']),
           or(isNull(leagueMatchesTable.deadlineAt), lte(leagueMatchesTable.deadlineAt, now)),
+        ),
+      )) as LeagueMatchRow[];
+  }
+
+  /**
+   * Partidas pendientes de una liga o de una jornada, **sin mirar el plazo**.
+   *
+   * Se usa cuando alguien cierra a mano: si el staff cierra la jornada antes de que venza, las
+   * partidas que quedaron sin jugar no se pueden dejar pendientes para siempre. En el barrido
+   * programado, en cambio, se usa `pendingMatchesPastDeadline`: ahí sólo se define lo vencido.
+   */
+  async pendingMatches(
+    leagueId: string,
+    roundId: string | null,
+    tx?: AppTransaction,
+  ): Promise<LeagueMatchRow[]> {
+    const roundClause =
+      roundId === null
+        ? isNull(leagueMatchesTable.roundId)
+        : eq(leagueMatchesTable.roundId, roundId);
+    return (await this.exec(tx)
+      .select()
+      .from(leagueMatchesTable)
+      .where(
+        and(
+          eq(leagueMatchesTable.leagueId, leagueId),
+          roundClause,
+          inArray(leagueMatchesTable.status, ['SCHEDULED', 'READY']),
         ),
       )) as LeagueMatchRow[];
   }

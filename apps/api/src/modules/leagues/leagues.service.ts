@@ -739,7 +739,11 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
         // Ya cerrada: no se vuelve a definir nada. Es la idempotencia del cierre de jornada.
         return { alreadyClosed: true, forfeited: 0 };
       }
-      const forfeited = await this.forfeitExpiredMatchesInRound(tx, league, locked.id, now);
+      // Cierre manual: se define lo que quedó sin jugar, venza o no el plazo. Si no, la jornada
+      // cerrada dejaría partidas pendientes que nadie va a poder jugar.
+      const forfeited = await this.forfeitExpiredMatchesInRound(tx, league, locked.id, now, {
+        force: true,
+      });
       await this.repository.updateRound(tx, roundId, { status: 'CLOSED', closedAt: now });
       return { alreadyClosed: false, forfeited };
     });
@@ -811,17 +815,24 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
       let forfeitedMatches = 0;
       for (const round of rounds) {
         if (round.status === 'CLOSED' || round.status === 'CANCELLED') continue;
-        forfeitedMatches += await this.forfeitExpiredMatchesInRound(tx, locked, round.id, now);
+        forfeitedMatches += await this.forfeitExpiredMatchesInRound(tx, locked, round.id, now, {
+          force: true,
+        });
         await this.repository.updateRound(tx, round.id, { status: 'CLOSED', closedAt: now });
       }
       // Partidas sin jornada (formato `WINDOW`).
-      forfeitedMatches += await this.forfeitExpiredMatchesInRound(tx, locked, null, now);
+      forfeitedMatches += await this.forfeitExpiredMatchesInRound(tx, locked, null, now, {
+        force: true,
+      });
 
       // 2. Tabla congelada desde las partidas definitivas.
       const participants = await this.repository.listParticipants(leagueId, tx);
       const matches = await this.repository.listMatches(leagueId, tx);
       const standings = this.standingsFor(locked, participants, matches);
-      const championUserId = standings[0]?.played ? standings[0].userId : null;
+      // Campeón: el primero de la tabla **que jugó de verdad**. Con `played` bastaba una
+      // definición por ausencia, así que una liga en la que todos faltaron a todo proclamaba
+      // campeón a alguien que no ganó una sola partida.
+      const championUserId = standings[0]?.playedReal ? standings[0].userId : null;
 
       // 3. Ascensos y descensos.
       const movements = resolveMovements({
@@ -870,8 +881,10 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
       for (const prize of prizes) {
         const winner = standings[prize.position - 1];
         if (!winner) continue;
-        // Un premio no se paga a quien no jugó la liga: la tabla tiene filas con cero partidas.
-        if (winner.played === 0) continue;
+        // Un premio no se paga a quien no jugó la liga de verdad. Con `played` bastaba una
+        // definición por ausencia (que suma a `played` para el mínimo de ascenso), así que en una
+        // liga donde todos faltaron a todo el primer puesto cobraba igual.
+        if (winner.playedReal === 0) continue;
         const credited = await this.awardPrize(tx, {
           league: locked,
           userId: winner.userId,
@@ -952,6 +965,15 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
    */
   async runMaintenance(): Promise<void> {
     const now = this.now();
+
+    // Primero, las ligas cuya inscripción venció: arrancan y arman el calendario. Es idempotente
+    // por la transición de estado (sólo una pasada encuentra la liga en `REGISTRATION`) y usa el
+    // mismo camino que el `start` manual, no una segunda implementación.
+    for (const league of await this.repository.leaguesToStart(now)) {
+      await this.start({ userId: league.createdBy, role: 'SYSTEM' }, league.id).catch(
+        () => undefined,
+      );
+    }
 
     for (const round of await this.repository.roundsToOpen(now)) {
       const opened = await this.repository.transaction(async (tx) => {
@@ -1168,10 +1190,17 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
     league: LeagueRow,
     roundId: string | null,
     now: Date,
+    options: { readonly force?: boolean } = {},
   ): Promise<number> {
-    const pending = (await this.repository.pendingMatchesPastDeadline(league.id, now, tx)).filter(
-      (match) => (roundId === null ? match.roundId === null : match.roundId === roundId),
-    );
+    // `force` define todo lo pendiente aunque el plazo no haya vencido: es lo correcto cuando una
+    // persona cierra la jornada a mano, porque después de cerrarla esas partidas ya no se pueden
+    // jugar (la jornada no está abierta) y dejarlas pendientes para siempre descuadra la tabla.
+    // El barrido programado no fuerza: espera al plazo.
+    const pending = options.force
+      ? await this.repository.pendingMatches(league.id, roundId, tx)
+      : (await this.repository.pendingMatchesPastDeadline(league.id, now, tx)).filter((match) =>
+          roundId === null ? match.roundId === null : match.roundId === roundId,
+        );
     let defined = 0;
     for (const match of pending) {
       // Una partida que llegó a jugarse no se define por ausencia acá: la cierra el resultado

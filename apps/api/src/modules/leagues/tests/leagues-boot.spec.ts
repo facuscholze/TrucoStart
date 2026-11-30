@@ -1,6 +1,7 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp } from '../../../bootstrap.js';
+import { MatchCompletionBridge } from '../../lobby/ports/match-completion-bridge.js';
 
 /**
  * La API **arranca** con el módulo de ligas y sirve sus rutas.
@@ -44,6 +45,62 @@ describe('M10b ligas: el módulo se resuelve y la API sirve sus rutas', () => {
     ] as const) {
       const response = await app.inject({ method, url });
       expect(response.statusCode, `${method} ${url}`).toBe(401);
+    }
+  });
+
+  /**
+   * El puente de resultados lo comparten torneos y ligas.
+   *
+   * Este test existe porque el puente guardaba **un solo** manejador: el módulo que se
+   * registraba último dejaba al otro sin enterarse de nada, y una partida de liga jugada de
+   * punta a punta no movía la tabla. El E2E de ligas en CI lo destapó; acá se fija el cableado
+   * sin necesitar un navegador.
+   */
+  it('torneos y ligas escuchan los resultados de partida a la vez', () => {
+    const bridge = app.get(MatchCompletionBridge);
+    expect(bridge.listenerCount, 'dos módulos de competencia escuchando').toBeGreaterThanOrEqual(2);
+
+    // Un segundo registro del mismo manejador no duplica el aviso.
+    const before = bridge.listenerCount;
+    const handler = async () => false;
+    bridge.register(handler);
+    bridge.register(handler);
+    expect(bridge.listenerCount).toBe(before + 1);
+    bridge.unregister(handler);
+    expect(bridge.listenerCount).toBe(before);
+  });
+
+  it('avisa a todos los manejadores y sobrevive al que falla', async () => {
+    const bridge = app.get(MatchCompletionBridge);
+    const calls: string[] = [];
+    const first = async () => {
+      calls.push('primero');
+      return true;
+    };
+    const failing = async () => {
+      calls.push('falla');
+      throw new Error('manejador roto');
+    };
+    const last = async () => {
+      calls.push('ultimo');
+      return false;
+    };
+    bridge.register(first);
+    bridge.register(failing);
+    bridge.register(last);
+    try {
+      const handled = await bridge.complete({
+        roomId: '019a7e40-0000-7000-8000-0000000000e1',
+        matchId: '019a7e40-0000-7000-8000-0000000000e2',
+        winnerTeam: 0,
+        endedAt: new Date(),
+      });
+      expect(handled, 'alguno se hizo cargo de la sala').toBe(true);
+      expect(calls, 'el que falla no corta al resto').toEqual(['primero', 'falla', 'ultimo']);
+    } finally {
+      bridge.unregister(first);
+      bridge.unregister(failing);
+      bridge.unregister(last);
     }
   });
 

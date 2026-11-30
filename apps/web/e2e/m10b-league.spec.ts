@@ -457,7 +457,10 @@ test.describe('M10b — liga real de 4 jugadores', () => {
       await expect(organizer.page.getByText(/Terminada/).first()).toBeVisible({
         timeout: 30_000,
       });
-      await expect(organizer.page.getByText('Asciende').first()).toBeVisible();
+      // La pantalla marca el corte con la etiqueta que corresponde al tipo de movimiento: si el
+      // empate decidió el ascenso dice «Empate en el corte», no «Asciende». Afirmar sólo
+      // «Asciende» fue el tercer rojo de esta prueba por mirar un caso particular.
+      await expect(organizer.page.getByText(/Asciende|Empate en el corte/).first()).toBeVisible();
     } finally {
       await Promise.all(players.map((player) => player.context.close().catch(() => undefined)));
       await browser.close();

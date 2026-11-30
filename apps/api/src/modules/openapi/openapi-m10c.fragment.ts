@@ -8,6 +8,7 @@ import {
   WsTicketResponseSchema,
 } from '@truco/shared';
 import {
+  ADMIN_SECURITY,
   errorResponse,
   inlineObject,
   jsonBody,
@@ -32,7 +33,14 @@ export const OPENAPI_M10C_SCHEMAS: Record<string, unknown> = {
   SpectatorPresence: jsonSchemaOf(SpectatorPresenceSchema, 'output'),
   SpectatorLink: jsonSchemaOf(SpectatorLinkResponseSchema, 'output'),
   CreateSpectatorLink: jsonSchemaOf(CreateSpectatorLinkRequestSchema, 'input'),
+  CompetitionSweepRequest: inlineObject({
+    sinceHours: { type: 'integer', minimum: 1, maximum: 720, default: 72 },
+  }),
   SpectatorWsTicket: jsonSchemaOf(WsTicketResponseSchema, 'output'),
+  CompetitionSweepResult: inlineObject({
+    matchesScanned: { type: 'integer', minimum: 0 },
+    signalsFound: { type: 'integer', minimum: 0 },
+  }),
   /** Retraso y tope vigentes del producto (no dependen de la mesa). */
   SpectatorDefaults: inlineObject({
     delaySeconds: { type: 'integer', minimum: 30, maximum: 300, example: 60 },
@@ -128,6 +136,25 @@ export const OPENAPI_M10C_PATHS: Record<string, unknown> = {
         201: jsonResponse('Política aplicada', 'SpectatorPolicy'),
         403: errorResponse('Sólo el dueño'),
         404: errorResponse('La mesa no existe para quien llama'),
+      },
+    },
+  },
+  /**
+   * Barrido de colusión (M10c). No sanciona: abre casos en la cola de revisión humana que ya
+   * consume `/admin/competitive-reviews`.
+   */
+  '/admin/competitive-reviews/sweep': {
+    post: {
+      tags: ['Admin · Revisión competitiva'],
+      summary: 'Analizar cruces de torneo y partidas de liga recientes y abrir casos de revisión',
+      description:
+        'Sólo genera señales para revisión humana (cruces repetidos, resultados que favorecen a ' +
+        'un tercero, desempeño anómalo). No aplica sanciones ni altera resultados.',
+      security: ADMIN_SECURITY,
+      requestBody: jsonBody('CompetitionSweepRequest', false),
+      responses: {
+        200: jsonResponse('Partidas analizadas y señales encontradas', 'CompetitionSweepResult'),
+        403: errorResponse('Sin permiso `competitive:review`'),
       },
     },
   },

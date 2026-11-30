@@ -6630,6 +6630,19 @@
         },
         "additionalProperties": false
       },
+      "CompetitionSweepRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sinceHours"],
+        "properties": {
+          "sinceHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720,
+            "default": 72
+          }
+        }
+      },
       "SpectatorWsTicket": {
         "type": "object",
         "properties": {
@@ -6645,6 +6658,21 @@
         },
         "required": ["ticket", "expiresAt"],
         "additionalProperties": false
+      },
+      "CompetitionSweepResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["matchesScanned", "signalsFound"],
+        "properties": {
+          "matchesScanned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "signalsFound": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       },
       "SpectatorDefaults": {
         "type": "object",
@@ -13427,6 +13455,50 @@
           },
           "404": {
             "description": "La mesa no existe para quien llama",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/competitive-reviews/sweep": {
+      "post": {
+        "tags": ["Admin · Revisión competitiva"],
+        "summary": "Analizar cruces de torneo y partidas de liga recientes y abrir casos de revisión",
+        "description": "Sólo genera señales para revisión humana (cruces repetidos, resultados que favorecen a un tercero, desempeño anómalo). No aplica sanciones ni altera resultados.",
+        "security": [
+          {
+            "adminAccessCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompetitionSweepRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Partidas analizadas y señales encontradas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionSweepResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso `competitive:review`",
             "content": {
               "application/json": {
                 "schema": {

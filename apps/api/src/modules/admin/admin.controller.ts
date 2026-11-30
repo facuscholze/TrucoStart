@@ -42,6 +42,7 @@ import { CurrentAdmin } from './guards/current-admin.decorator.js';
 import { AdminAuthGuard, RequirePermission } from './guards/admin-auth.guard.js';
 import { AdminQueries } from './admin.queries.js';
 import { ProgressionService } from '../progression/progression.service.js';
+import { CompetitionSignalsService } from '../competition-signals/competition-signals.service.js';
 import { RatingsService } from '../ratings/ratings.service.js';
 
 const CompetitiveReviewQuerySchema = z
@@ -61,6 +62,8 @@ export class AdminController {
     @Inject(AdminAuthService) private readonly authService: AdminAuthService,
     @Inject(RatingsService) private readonly ratingsService: RatingsService,
     @Inject(ProgressionService) private readonly progressionService: ProgressionService,
+    @Inject(CompetitionSignalsService)
+    private readonly competitionSignals: CompetitionSignalsService,
   ) {}
 
   @Get('dashboard')
@@ -173,6 +176,25 @@ export class AdminController {
       limit: query.limit ?? this.ratingsService.getCompetitiveReviewPageSize(),
       status: query.status ?? null,
     });
+  }
+
+  /**
+   * Barrido de la competencia reciente (M10c).
+   *
+   * Analiza cruces de torneo y partidas de liga terminados en la ventana y **abre casos de
+   * revisión** para que una persona los mire. No sanciona a nadie: sólo llena la cola.
+   */
+  @Post('competitive-reviews/sweep')
+  @RequirePermission('competitive:review')
+  @HttpCode(HttpStatus.OK)
+  async sweepCompetitionReviews(
+    @Body() rawBody: unknown,
+  ): Promise<{ matchesScanned: number; signalsFound: number }> {
+    const body = parseWithZod(
+      z.object({ sinceHours: z.number().int().min(1).max(720).default(72) }),
+      rawBody ?? {},
+    );
+    return this.competitionSignals.sweepRecentCompetition({ sinceHours: body.sinceHours });
   }
 
   @Post('competitive-reviews/:caseId/claim')

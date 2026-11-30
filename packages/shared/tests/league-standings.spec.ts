@@ -149,18 +149,44 @@ describe('Ligas — tabla de posiciones', () => {
   });
 
   it('nadie asciende y desciende en la misma temporada aunque las bandas se solapen', () => {
-    // Liga de cuatro, todos empatados: ascendidos 3 y descendidos 3 se pisarían.
-    const standings = buildLeagueStandings({ participants: participants(4), results: [] });
+    // Liga de cuatro que jugaron de verdad: ascendidos 3 y descendidos 3 se pisarían.
+    const results = [
+      played('u0', 'u1', 'HOME', [30, 5]),
+      played('u0', 'u2', 'HOME', [30, 5]),
+      played('u3', 'u0', 'HOME', [30, 20]),
+      played('u1', 'u2', 'HOME', [30, 10]),
+      played('u3', 'u1', 'HOME', [30, 15]),
+      played('u2', 'u3', 'AWAY', [15, 30]),
+    ];
+    const standings = buildLeagueStandings({ participants: participants(4), results });
     const movements = resolveMovements({
       standings,
       division: 'PLATA',
-      promotion: { promotions: 3, relegations: 3, minMatchesToMove: 0 },
+      promotion: { promotions: 3, relegations: 3, minMatchesToMove: 1 },
       hasDivisionAbove: true,
       hasDivisionBelow: true,
     });
     const ids = movements.map((m) => m.userId);
-    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(ids).size, 'nadie aparece dos veces').toBe(ids.length);
+    // Cada uno de los cuatro se mueve exactamente una vez: la banda que se solapa se recorta.
     expect(ids).toHaveLength(4);
+  });
+
+  it('quien no jugó no asciende ni desciende aunque quede arriba en la tabla', () => {
+    // u0 y u1 jugaron y ganaron; u2 y u3 no jugaron ninguna partida (tabla de ceros por siembra).
+    const results = [played('u0', 'u1', 'HOME', [30, 10])];
+    const standings = buildLeagueStandings({ participants: participants(4), results });
+    const movements = resolveMovements({
+      standings,
+      division: 'BRONCE',
+      promotion: { promotions: 2, relegations: 0, minMatchesToMove: 1 },
+      hasDivisionAbove: true,
+      hasDivisionBelow: false,
+    });
+    const moved = movements.map((movement) => movement.userId);
+    expect(moved, 'sólo se mueve quien jugó de verdad').toEqual(['u0']);
+    expect(moved).not.toContain('u2');
+    expect(moved).not.toContain('u3');
   });
 
   it('el último desempate es el número de inscripción y la fila lo informa', () => {
@@ -171,15 +197,24 @@ describe('Ligas — tabla de posiciones', () => {
   });
 
   it('el empate en el corte de ascenso sube a los dos y se marca TIE_AT_CUT', () => {
-    // Cuatro jugadores idénticos (sin partidas): la tabla los ordena sólo por inscripción.
-    const standings = buildLeagueStandings({ participants: participants(4), results: [] });
+    // Cuatro jugadores que jugaron lo mismo y empataron todo: la tabla los ordena sólo por
+    // inscripción, así que el corte de ascenso no puede decidirse por ese número.
+    const results = [
+      // u0 y u2 empatan en victorias y en diferencia; u1 y u3 también.
+      played('u0', 'u1', 'HOME', [30, 20]),
+      played('u2', 'u3', 'HOME', [30, 20]),
+      played('u1', 'u2', 'HOME', [30, 20]),
+      played('u3', 'u0', 'HOME', [30, 20]),
+    ];
+    const standings = buildLeagueStandings({ participants: participants(4), results });
     const movements = resolveMovements({
       standings,
       division: 'BRONCE',
-      promotion: { promotions: 2, relegations: 0, minMatchesToMove: 0 },
+      promotion: { promotions: 2, relegations: 0, minMatchesToMove: 1 },
       hasDivisionAbove: true,
       hasDivisionBelow: false,
     });
+    // Ascienden los dos primeros y también el tercero, que empata el corte.
     expect(movements.map((m) => m.userId).sort()).toEqual(['u0', 'u1', 'u2']);
     expect(movements.every((m) => m.kind === 'TIE_AT_CUT')).toBe(true);
   });

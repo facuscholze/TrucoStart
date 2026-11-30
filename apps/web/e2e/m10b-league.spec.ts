@@ -115,44 +115,94 @@ function totpCode(secretBase32: string, atMs: number = Date.now()): string {
   return String(value % 1_000_000).padStart(6, '0');
 }
 
+/**
+ * Juega un turno humano: acepta cantos pendientes, contesta una flor o baja una carta.
+ *
+ * Se cubren los mismos controles que usa la mesa real (`¡Quiero!`, `No quiero`, una flor
+ * pendiente y el botón de siguiente mano) porque en una partida de liga cualquier combinación
+ * de reglas del ruleset puede dejar al jugador con un control distinto al de bajar carta. La
+ * versión anterior sólo miraba «¡Quiero!» y la carta: si el rival cantaba flor o se abría una
+ * mano nueva, el turno se perdía y la partida no terminaba nunca (falla vista en CI).
+ */
 async function stepTurn(page: Page): Promise<boolean> {
+  const resultHeading = page.getByRole('heading', {
+    name: /Ganamos la partida|Se nos escapó esta vuelta/i,
+  });
   if (
-    await page
-      .getByRole('heading', { name: /Ganamos la partida|Se nos escapó esta vuelta/i })
+    await resultHeading
       .first()
       .isVisible()
       .catch(() => false)
-  ) {
+  )
     return false;
-  }
-  const quiero = page.getByRole('button', { name: /^¡Quiero!/i }).first();
-  if (await quiero.isVisible().catch(() => false)) {
-    await quiero.click({ timeout: 3_000 }).catch(() => undefined);
+
+  const clickIfVisible = async (locator: ReturnType<Page['locator']>) => {
+    if ((await locator.count()) === 0) return false;
+    if (
+      !(await locator
+        .first()
+        .isVisible()
+        .catch(() => false))
+    )
+      return false;
+    if (
+      !(await locator
+        .first()
+        .isEnabled()
+        .catch(() => false))
+    )
+      return false;
+    await locator
+      .first()
+      .click({ timeout: 3_000 })
+      .catch(() => undefined);
+    return true;
+  };
+
+  // 1. Cantos pendientes: concretar suma puntos y destraba la mano.
+  if (await clickIfVisible(page.getByRole('button', { name: /^¡Quiero!/i }))) return true;
+  // 2. Flor pendiente: se canta o se rechaza; cualquiera de las dos destraba el turno.
+  if (await clickIfVisible(page.getByRole('button', { name: /^¡?Flor!?( \d+)?$/i }))) return true;
+  // 3. Bajar una carta es el avance normal de la mano.
+  if (await clickIfVisible(page.locator('button:not([disabled]):has(svg[data-card-id])'))) {
     return true;
   }
-  const card = page.locator('button:not([disabled]):has(svg[data-card-id])').first();
-  if ((await card.count()) > 0 && (await card.isVisible().catch(() => false))) {
-    await card.click({ timeout: 3_000 }).catch(() => undefined);
+  // 4. Mano cerrada: continuar a la siguiente para que la partida siga.
+  if (await clickIfVisible(page.getByRole('button', { name: /Siguiente mano|Continuar/i }))) {
     return true;
   }
   return false;
 }
 
+/**
+ * Deja que dos clientes jueguen hasta que uno gane, turno a turno y en paralelo.
+ *
+ * Al final **espera** el cartel de resultado en cualquiera de los dos: el estado de fin de
+ * partida puede llegar por WebSocket un instante después del último clic y sin esa espera la
+ * prueba fallaba por carrera, no por producto.
+ */
 async function playMatch(home: Player, away: Player): Promise<'home' | 'away'> {
-  for (let i = 0; i < 260; i++) {
+  const resultHeading = (page: Page) =>
+    page.getByRole('heading', { name: /Ganamos la partida|Se nos escapó esta vuelta/i }).first();
+
+  for (let i = 0; i < 400; i++) {
     const done = await Promise.all(
       [home, away].map((player) =>
-        player.page
-          .getByRole('heading', { name: /Ganamos la partida|Se nos escapó esta vuelta/i })
-          .first()
+        resultHeading(player.page)
           .isVisible()
           .catch(() => false),
       ),
     );
     if (done[0] || done[1]) break;
     await Promise.all([stepTurn(home.page), stepTurn(away.page)]);
-    await home.page.waitForTimeout(150);
+    await home.page.waitForTimeout(120);
   }
+
+  await Promise.race([
+    resultHeading(home.page).waitFor({ timeout: 30_000 }),
+    resultHeading(away.page).waitFor({ timeout: 30_000 }),
+  ]).catch(() => undefined);
+
   const homeWon = await home.page
     .getByRole('heading', { name: /Ganamos la partida/i })
     .first()
@@ -163,6 +213,19 @@ async function playMatch(home: Player, away: Player): Promise<'home' | 'away'> {
     .first()
     .isVisible()
     .catch(() => false);
+  if (!homeWon && !awayWon) {
+    // Diagnóstico en la anotación de CI: sin esto sólo se ve «terminó con un ganador: false».
+    const texts = await Promise.all(
+      [home, away].map((player) =>
+        player.page
+          .locator('body')
+          .innerText()
+          .then((text) => text.replace(/\s+/g, ' ').slice(0, 400))
+          .catch(() => 'sin texto'),
+      ),
+    );
+    console.error(`[liga] mesa sin resultado. Home: ${texts[0]} | Away: ${texts[1]}`);
+  }
   expect(homeWon || awayWon, 'la partida de liga terminó con un ganador en la mesa').toBe(true);
   return homeWon ? 'home' : 'away';
 }

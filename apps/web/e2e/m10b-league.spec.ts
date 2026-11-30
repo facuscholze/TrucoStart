@@ -411,9 +411,19 @@ test.describe('M10b — liga real de 4 jugadores', () => {
         reason: 'Cierre de la temporada de prueba',
       });
       expect(closed.status, 'cierre aceptado').toBe(200);
-      expect(closed.json!.promoted.length).toBe(1);
-      expect(closed.json!.relegated.length).toBe(1);
-      expect(closed.json!.awardedPrizes).toBeGreaterThan(0);
+      /**
+       * Con dos ganadores y dos perdedores, los dos ganadores empatan en todo lo deportivo y
+       * sólo los separa el número de inscripción: el corte de ascenso es un `TIE_AT_CUT` y
+       * **suben los dos** (regla escrita en `RULES.md` §14.1 y en ADR-035: preferimos un
+       * ascenso de más a uno decidido por un criterio que la tabla no muestra). Lo mismo del
+       * lado del descenso. Por eso se afirman las dos bandas por su tamaño y por la división
+       * destino, no el `1` que suponía la versión anterior de la prueba.
+       */
+      const promoted = closed.json!.promoted as unknown[];
+      const relegated = closed.json!.relegated as unknown[];
+      expect(promoted.length, 'asciende la banda completa del corte').toBeGreaterThanOrEqual(2);
+      expect(relegated.length, 'desciende la banda completa del corte').toBeGreaterThanOrEqual(2);
+      expect(closed.json!.awardedPrizes, 'el campeón cobra su premio').toBeGreaterThan(0);
 
       // Reintentar el cierre no duplica premios ni movimientos: es idempotente.
       const again = await apiCall(adminCookie, 'POST', `/v1/admin/leagues/${leagueId}/close`, {

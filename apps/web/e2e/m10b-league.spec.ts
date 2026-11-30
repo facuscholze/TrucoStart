@@ -245,6 +245,36 @@ async function playMatch(home: Player, away: Player): Promise<'home' | 'away'> {
   return homeWon ? 'home' : 'away';
 }
 
+/**
+ * Entra a la sala de un cruce y marca «¡Estoy listo!».
+ *
+ * El botón de listo aparece recién cuando la mesa terminó de cargar, así que comprobarlo una sola
+ * vez (`isVisible()` inmediato) era una carrera: si el render llegaba un instante después, nadie
+ * marcaba listo, no se repartían cartas y el test moría esperando el primer naipe. Ahora se
+ * espera al botón —o a las cartas, si la partida ya arrancó por un reintento— con un plazo y se
+ * informa el texto de la mesa si no aparece ninguna de las dos cosas.
+ */
+async function readyUp(page: Page): Promise<void> {
+  const ready = page.getByRole('button', { name: /^¡Estoy listo!$/i }).first();
+  const card = page.locator('svg[data-card-id]').first();
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    if (await ready.isVisible().catch(() => false)) {
+      await ready.click({ timeout: 10_000 }).catch(() => undefined);
+      return;
+    }
+    // Si la mesa ya repartió (partida en curso o reintento), no hay nada que marcar.
+    if (await card.isVisible().catch(() => false)) return;
+    await page.waitForTimeout(500);
+  }
+  const text = await page
+    .locator('body')
+    .innerText()
+    .then((value) => value.replace(/\s+/g, ' ').slice(0, 400))
+    .catch(() => 'sin texto');
+  throw new Error(`La mesa no ofreció «¡Estoy listo!» ni repartió cartas. Pantalla: ${text}`);
+}
+
 test.describe('M10b — liga real de 4 jugadores', () => {
   test('la jornada se juega en la mesa, la tabla se mueve y el cierre deja ascensos auditados', async () => {
     // Una jornada, dos partidas en la mesa y el cierre: minutos, no segundos.
@@ -362,12 +392,12 @@ test.describe('M10b — liga real de 4 jugadores', () => {
           await player.page
             .getByRole('region', { name: /Mesa de truco en vivo/i })
             .waitFor({ timeout: 45_000 });
-          const ready = player.page.getByRole('button', { name: /^¡Estoy listo!$/i }).first();
-          if (await ready.isVisible().catch(() => false)) {
-            await ready.click({ timeout: 10_000 }).catch(() => undefined);
-          }
+          await readyUp(player.page);
         }
-        await home.page.locator('svg[data-card-id]').first().waitFor({ timeout: 60_000 });
+        // Los dos clientes tienen que ver su mano: si uno solo repartió, la partida no avanza.
+        for (const player of [home, away]) {
+          await player.page.locator('svg[data-card-id]').first().waitFor({ timeout: 120_000 });
+        }
         await playMatch(home, away);
       }
 

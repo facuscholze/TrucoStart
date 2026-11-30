@@ -337,3 +337,87 @@ no admite cola competitiva (se rechaza con `COMPETITIVE_MODE_NOT_ALLOWED`), no t
 ADR-033. Las estadísticas del perfil **sí** registran el modo (`byMode['3v3']`).
 
 ---
+
+## 14. Ligas por temporada con divisiones
+
+Una liga es una **temporada** de una **división** en un **modo**: `1v1` o `2v2`. El truco de 6
+queda afuera igual que en el ranking (ADR-033). Cada jugador tiene **una sola división por modo y
+temporada**: no puede estar en dos ligas de la misma división a la vez ni competir en dos divisiones
+del mismo modo en la misma temporada. La pantalla no tiene campo de precio porque la inscripción
+nunca se paga; los premios son cosméticos o monedas virtuales sin valor económico (regla 13).
+
+### 14.1 Divisiones y movimientos
+
+| Nivel | División | Asciende a | Desciende a |
+| ----- | -------- | ---------- | ----------- |
+| 0     | BRONCE   | PLATA      | —           |
+| 1     | PLATA    | ORO        | BRONCE      |
+| 2     | ORO      | PLATINO    | PLATA       |
+| 3     | PLATINO  | —          | ORO         |
+
+- La liga define cuántos ascienden (`promotions`) y cuántos descienden (`relegations`). Una liga de
+  PLATINO no puede declarar ascensos y una de BRONCE no puede declarar descensos: el servidor
+  rechaza la creación con `INVALID_PROMOTION_RULES`.
+- **Nadie se mueve dos veces** en la misma temporada.
+- **Inactivo no se mueve.** Se exige un mínimo de partidas jugadas de verdad (`minMatchesToMove`)
+  y al menos una partida jugada: quien faltó a todo no asciende ni desciende. La cuenta usa
+  `playedReal` (partidas con resultado), no `played` (que incluye las definidas por ausencia).
+- **Empate en el corte:** si el último que asciende y el primero que no asciende están empatados en
+  todo lo deportivo y sólo los separa el número de inscripción, **suben (o bajan) los dos** y el
+  movimiento se registra como `TIE_AT_CUT`. Preferimos un ascenso de más a un ascenso decidido por
+  un criterio que la tabla no muestra.
+
+### 14.2 Puntos y desempates
+
+Victoria 3, derrota 0, doble ausencia 0 para los dos. Una partida `VOID` no cuenta para nadie.
+El orden de la tabla se decide, en este orden, hasta que algo desempate:
+
+1. `POINTS` — puntos.
+2. `HEAD_TO_HEAD` — resultado directo entre los empatados (diferencia de victorias contra el grupo).
+3. `WINS` — partidas ganadas.
+4. `SCORE_DIFFERENCE` — tantos a favor menos en contra.
+5. `SCORE_FOR` — tantos a favor.
+6. `FEWER_NO_SHOWS` — menos ausencias.
+7. `SEED` — número de inscripción.
+
+La tabla muestra **por qué** se decidió cada posición (`decidedBy`) cuando hubo desempate: una tabla
+de liga se discute y sin esa línea no hay forma de explicarla. El cálculo vive en
+`packages/shared/src/competition/standings.ts` como función pura, así la web y el cierre usan
+exactamente la misma tabla.
+
+### 14.3 Calendario
+
+- **`ROUNDS`**: jornadas numeradas. Método del círculo: con `n` jugadores la vuelta completa son
+  `n-1` jornadas (o `n` si es impar, con un descanso rotativo por jornada). La localía se balancea
+  (diferencia máxima entre local y visitante ≤ 1 desde 3 jugadores).
+- **`WINDOW`**: una sola jornada larga donde cada uno concierta sus partidas; sin revancha y sin
+  pasarse de `endsAt`.
+- Con menos de dos inscriptos no se puede armar el calendario (`NOT_ENOUGH_PARTICIPANTS`).
+- Abrir una jornada pone sus partidas en `READY` y **aprovisiona las salas con el mismo mecanismo
+  del lobby** que usan los torneos: sala privada, `isCompetitive = false` y nunca contra bots.
+
+### 14.4 Ausencias, reprogramación y plazos
+
+- Los plazos son configurables por liga: ventana de cada jornada, días entre jornadas, máximo de
+  reprogramaciones por partida y anticipación mínima para pedirla.
+- La reprogramación pide un motivo (queda auditado) y extiende el vencimiento de la sala; no puede
+  pedirse sobre el plazo (`TOO_LATE_TO_RESCHEDULE`) ni más veces que el máximo.
+- Una partida que vence **sin arrancar** se define como `FORFEITED` con motivo `DOUBLE_NO_SHOW`,
+  **sin ganador y sin ausente**: el sistema no tiene señal de quién faltó e inventarlo sería
+  inventar un resultado. Nadie suma puntos y la ausencia queda contada para desempates.
+- Cerrar una jornada a mano define también lo que quedó sin jugar antes del plazo: después de
+  cerrarla esas partidas ya no se pueden jugar.
+
+### 14.5 Cierre de temporada
+
+Es **una transacción** con la liga bloqueada (`FOR UPDATE`):
+
+1. Define por ausencia lo pendiente de cada jornada y la cierra.
+2. Congela la tabla en `league_closures`.
+3. Aplica ascensos y descensos (`league_movements`).
+4. Acredita los premios por el **libro mayor inmutable** (`wallet_transactions`), con
+   `idempotencyKey = league:<liga>:prize:<posición>:<usuario>`, y no premia a quien no jugó.
+5. Marca la liga `FINISHED`.
+
+Si falla a mitad no queda nada escrito; reintentar cierra limpio; dos cierres simultáneos se
+serializan y el segundo devuelve el resultado guardado con `awardedPrizes: 0`.

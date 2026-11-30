@@ -664,3 +664,94 @@ El detalle de staff incluye los torneos privados aunque el operador no participe
 | Tope de torneos por cuenta o IP | `429 RATE_LIMITED`                                           |
 
 Los límites de creación por cuenta e IP son configurables; cada creación consume la ventana correspondiente antes de validar el cuerpo del torneo.
+
+## 11. Ligas por temporada — M10b (entrega 2)
+
+Una liga es una temporada de una división (`BRONCE`, `PLATA`, `ORO`, `PLATINO`) en un modo (`1v1`
+o `2v2`). Las partidas usan el aprovisionamiento de salas del lobby, son privadas, **no mueven el
+rating** (`isCompetitive = false`) y nunca son contra bots. La inscripción es gratuita: no hay
+cuerpo con precio en ningún contrato. Reglas completas en `docs/RULES.md` §14 y decisiones en los
+ADR-034 y ADR-035.
+
+### Jugador
+
+| Método | Ruta                                      | Cuerpo                                    | Resultado                                                   |
+| ------ | ----------------------------------------- | ----------------------------------------- | ----------------------------------------------------------- |
+| `GET`  | `/v1/leagues`                             | — (`mode`, `division`, `status`, `limit`) | Listado con cupo, jornada actual y premios.                 |
+| `POST` | `/v1/leagues`                             | `CreateLeagueRequest`                     | Crea la liga en `REGISTRATION`.                             |
+| `GET`  | `/v1/leagues/:id`                         | —                                         | Detalle con tabla, jornadas, partidas y `myNextMatch`.      |
+| `POST` | `/v1/leagues/:id/join`                    | `{}`                                      | Inscribe al jugador. Sin precio.                            |
+| `POST` | `/v1/leagues/:id/leave`                   | `{}`                                      | Da de baja antes de que la liga arranque.                   |
+| `POST` | `/v1/leagues/:id/start`                   | `{}`                                      | Arranca la liga y arma el calendario (organizador o staff). |
+| `POST` | `/v1/leagues/matches/:matchId/reschedule` | `{ "reason": "5–300 caracteres" }`        | Reprograma la partida y extiende el plazo de la sala.       |
+
+El calendario pide la temporada completa al crear (`season.label`, `startsAt`, `endsAt`), las
+reglas de juego (las mismas del torneo), los plazos y las reglas de ascenso. `prizes` sólo admite
+monedas virtuales y cosméticos; `official` lo resuelve el servidor según quién llama.
+
+### Panel
+
+Sesión `truco_admin_access`, permiso `leagues:manage` (MODERATOR y ADMIN) y motivo obligatorio en
+cada acción. El cierre de temporada desde el panel es **el mismo camino** que el automático:
+idempotente y transaccional, sin una segunda implementación.
+
+| Método | Ruta                                      | Cuerpo                | Resultado                                                   |
+| ------ | ----------------------------------------- | --------------------- | ----------------------------------------------------------- |
+| `GET`  | `/v1/admin/leagues`                       | — (`status`)          | Listado con organizador y contadores.                       |
+| `GET`  | `/v1/admin/leagues/:id/audit`             | —                     | Cierre, movimientos y jornada abierta (`currentRound`).     |
+| `POST` | `/v1/admin/leagues/:id/start`             | `{}`                  | Arranca la liga; queda auditado.                            |
+| `POST` | `/v1/admin/leagues/rounds/:roundId/close` | `{ "reason": "..." }` | Cierra la jornada y define lo que quedó sin jugar.          |
+| `POST` | `/v1/admin/leagues/:id/close`             | `{ "reason": "..." }` | Cierra la temporada: tabla congelada, movimientos, premios. |
+
+`GET /admin/leagues/:id/audit` devuelve `currentRound` con su `deadlineAt` porque es lo que el panel
+necesita para cerrar la jornada correcta; sin ese dato tendría que adivinarla.
+
+### Cierre de temporada
+
+`POST /v1/leagues/:id/close` devuelve `LeagueCloseResult`:
+
+```json
+{
+  "leagueId": "…",
+  "finishedAt": "2027-03-01T12:00:00.000Z",
+  "championUserId": "…",
+  "promoted": ["…"],
+  "relegated": ["…"],
+  "awardedPrizes": 1,
+  "forfeitedMatches": 4
+}
+```
+
+- **Idempotente:** un reintento sobre una liga ya cerrada devuelve el resultado guardado con
+  `awardedPrizes: 0` y los mismos ascensos y descensos.
+- **Atómico:** si falla a mitad no queda tabla congelada, ni movimiento, ni premio; el reintento
+  parte de cero.
+- **Premios por el libro mayor inmutable:** `kind = "MISSION_REWARD"`, `referenceType = "league"`,
+  `idempotencyKey = "league:<liga>:prize:<posición>:<usuario>"`, y `league_prize_awards` tiene único
+  por `(liga, posición, usuario)`. **No se premia a quien no jugó** (`playedReal = 0`).
+- `championUserId` es el primero de la tabla **que jugó de verdad**; si nadie jugó, es `null` y no
+  se paga ningún premio.
+
+### Errores esperables
+
+| Situación                                       | Respuesta                                                            |
+| ----------------------------------------------- | -------------------------------------------------------------------- |
+| Inscripción cerrada o liga arrancada            | `409 CONFLICT`, `details.reason = "REGISTRATION_CLOSED"`             |
+| Cupo lleno                                      | `409 CONFLICT`, `details.reason = "LEAGUE_FULL"`                     |
+| Ya inscripto                                    | `409 CONFLICT`, `details.reason = "ALREADY_JOINED"`                  |
+| División ya usada en la temporada               | `409 CONFLICT`, `details.reason = "DIVISION_ALREADY_EXISTS"`         |
+| Liga en división sin escalón para subir o bajar | `400 VALIDATION_ERROR`, `details.reason = "INVALID_PROMOTION_RULES"` |
+| Menos de dos jugadores al arrancar              | `409 CONFLICT`, `details.reason = "NOT_ENOUGH_PARTICIPANTS"`         |
+| Reprogramación sobre el plazo                   | `409 CONFLICT`, `details.reason = "TOO_LATE_TO_RESCHEDULE"`          |
+| Reprogramaciones agotadas                       | `409 CONFLICT`, `details.reason = "RESCHEDULE_LIMIT_REACHED"`        |
+| Cerrar una liga que no está en juego            | `409 CONFLICT`, `details.reason = "LEAGUE_NOT_ACTIVE"`               |
+| Tope de ligas por cuenta o IP                   | `429 RATE_LIMITED`                                                   |
+
+Los topes anti-abuso (ligas activas por creador, altas por cuenta y por IP, inscripciones,
+reprogramaciones y premio total) tienen valores de producción fijados y verificados en
+`apps/api/src/modules/competition-limits/production-limits.spec.ts`; el stack E2E los eleva a
+propósito para no medir sus propios límites.
+
+> **Deuda conocida:** ni los torneos (M10a) ni las ligas (M10b) están todavía en
+> `docs/openapi.v1.json`. El documento se mantiene en paridad exacta con `GET /v1/openapi.json` y
+> sumar estos caminos es trabajo pendiente, no un olvido de esta entrega.

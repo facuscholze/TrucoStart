@@ -70,3 +70,25 @@
   caminos de respaldo dejan filas en `rating_redis_outbox` y hoy no se pisan. Antes de hacerlo hay
   que verificar que el `onApplicationShutdown` de un escenario no afecte a los otros, o rearmar el
   caso en tres `it` separados con su propia base cada uno (mismo costo total, mejor diagnóstico).
+
+### ISSUE-008: Torneos y ligas no están en el OpenAPI publicado
+
+- **Severidad:** Media (contrato público incompleto, no hay falla de producto).
+- **Estado:** Abierto; deuda declarada.
+- **Detalle:** `docs/openapi.v1.json` se mantiene en paridad **exacta** con lo que sirve
+  `GET /v1/openapi.json` —hay un test que compara path por path y esquema por esquema
+  (`users-authz-and-privacy.spec.ts`)—, pero el documento describe el producto hasta M9c. Los
+  caminos de torneos (M10a) y de ligas (M10b) existen, funcionan y están documentados en
+  `docs/API.md` §10 y §11, pero no figuran en el OpenAPI: hoy son **66 paths** y ninguno de los dos
+  módulos aparece.
+- **Por qué no se arregla de una**: sumarlos no es agregar rutas al JSON. Los dos módulos tienen
+  contratos derivados de zod repartidos entre `@truco/shared` y la API (cuerpos de creación, estados
+  de cuadro y de jornada, resultados de cierre, errores con `details.reason`), y el test de paridad
+  exige que el documento y el servidor coincidan **en la misma corrida**. Hacerlo bien implica elegir
+  cómo se genera (`zod-to-json-schema` sobre los contratos compartidos, o mantenerlo a mano con el
+  test como red) antes de escribir las 30 rutas faltantes.
+- **Mitigación actual:** `docs/API.md` documenta los dos módulos con ejemplos, estados y errores, y
+  el test de paridad sigue protegiendo que el documento no **mienta** sobre lo que sí declara. La
+  deuda es de cobertura, no de exactitud.
+- **Qué falta:** decidir el mecanismo de generación y sumar torneos y ligas en una sola pasada; el
+  test de paridad marca el final del trabajo.

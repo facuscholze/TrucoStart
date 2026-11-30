@@ -22,9 +22,19 @@ import {
   markOnboardingSeen,
 } from './lib/preferences.js';
 
-const DevMesaLazy = import.meta.env.DEV
-  ? lazy(() => import('./dev/DevMesaBotPlayground.js'))
-  : null;
+/**
+ * Playground de la mesa de desarrollo: **nunca** entra al bundle de producción.
+ *
+ * La condición es una comparación literal con `'1'` (y no `import.meta.env.DEV`) porque Vite
+ * pliega la constante en el build y elimina el `import()` dinámico: con `import.meta.env.DEV`
+ * el chunk del playground se emitía igual si el build corría sin `NODE_ENV=production` (por
+ * ejemplo `NODE_ENV=test`, que es lo que exporta el job de CI), y la guarda del bundle lo
+ * detectaba con razón. `VITE_DEV_MESA=1` es la única excepción, para las auditorías de axe de
+ * la mesa de seis en `vite preview`.
+ */
+const DEV_MESA_ENABLED = import.meta.env.VITE_DEV_MESA === '1';
+
+const DevMesaLazy = DEV_MESA_ENABLED ? lazy(() => import('./dev/DevMesaBotPlayground.js')) : null;
 
 const LiveMesaRouteLazy = lazy(() =>
   import('./features/mesa/LiveMesaRoute.js').then((m) => ({ default: m.LiveMesaRoute })),
@@ -113,7 +123,7 @@ type ParsedAppRoute =
   | { kind: 'home' };
 
 function parseRoute(pathname: string, search: string): ParsedAppRoute {
-  if (import.meta.env.DEV && pathname === '/dev/mesa') {
+  if (DEV_MESA_ENABLED && pathname === '/dev/mesa') {
     return { kind: 'dev-mesa' };
   }
 

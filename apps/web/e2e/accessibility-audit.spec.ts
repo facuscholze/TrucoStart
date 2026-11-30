@@ -29,6 +29,11 @@ const AUTHENTICATED_ROUTES = ['/lobby', '/progreso', '/perfil', '/amigos'] as co
  * navegador, así que se audita sin base de datos. Es el único lugar donde se pueden ver los
  * seis asientos, el tanteador de tres equipos y la tira extra sin depender de otros cinco
  * jugadores conectados. Las necesidades del modo se comparan con el 2v2 en la misma corrida.
+ *
+ * Para correr estas escenas hacen falta las dos banderas: el build de la web con
+ * `VITE_DEV_MESA=1` (es la única forma de que el playground entre al bundle, ver
+ * `src/vite-env.d.ts`) y `E2E_DEV_MESA=1` al lanzar Playwright. Sin las dos, el bloque se omite
+ * y el resto de la auditoría corre igual.
  */
 const DEV_SCENES = [
   { route: '/dev/mesa?mode=3v3&scene=midhand', label: 'mesa-seis' },

@@ -109,8 +109,15 @@ jobs:
 
       # El presupuesto de JS inicial necesita `apps/web/dist`, que no existe antes del build:
       # el test se saltea sin `dist` y por eso la comprobación nunca corría en CI.
+      #
+      # Se reconstruye la web con `NODE_ENV=production` explícito: el job exporta
+      # `NODE_ENV: test` para las pruebas, y Vite usa `NODE_ENV` para decidir si un build es de
+      # producción. Con `test`, el build emitía el chunk del playground de desarrollo y la
+      # guarda del bundle —que estaba mirando— no encontraba el motivo real.
       - name: Web initial-JS budget (after build)
-        run: pnpm --filter @truco/web exec vitest run tests/mesa-view-and-prod-guard.spec.tsx
+        run: |
+          NODE_ENV=production pnpm --filter @truco/web build
+          pnpm --filter @truco/web exec vitest run tests/mesa-view-and-prod-guard.spec.tsx
 
       # Verifica que el panel admin no incluya datos de ejemplo en producción (M7/M8b).
       - name: Ensure admin prod bundle contains no demo data

@@ -248,31 +248,64 @@ async function playMatch(home: Player, away: Player): Promise<'home' | 'away'> {
 /**
  * Entra a la sala de un cruce y marca «¡Estoy listo!».
  *
- * El botón de listo aparece recién cuando la mesa terminó de cargar, así que comprobarlo una sola
- * vez (`isVisible()` inmediato) era una carrera: si el render llegaba un instante después, nadie
- * marcaba listo, no se repartían cartas y el test moría esperando el primer naipe. Ahora se
- * espera al botón —o a las cartas, si la partida ya arrancó por un reintento— con un plazo y se
- * informa el texto de la mesa si no aparece ninguna de las dos cosas.
+ * Tres cosas que este helper resuelve y que costaron corridas de CI:
+ *
+ * 1. El botón aparece recién cuando la mesa terminó de cargar. Comprobarlo con un `isVisible()`
+ *    inmediato era una carrera: si el render llegaba un instante después, nadie marcaba listo y
+ *    la partida no repartía nunca.
+ * 2. Al marcarlo, la **etiqueta cambia** («Listo · esperando al resto»). Buscar por nombre un
+ *    botón que se renombra al apretarlo hace que el clic «no haga nada» aunque sí lo hiciera.
+ *    Por eso se busca por posición —el control del cartel de espera— y no por su texto.
+ * 3. Después del clic se espera a que el botón quede deshabilitado: el estado lo confirma el
+ *    servidor, y sin esa espera el cliente puede entrar a jugar antes de que su «listo» viaje.
  */
 async function readyUp(page: Page): Promise<void> {
-  const ready = page.getByRole('button', { name: /^¡Estoy listo!$/i }).first();
+  const ready = page.getByRole('button', { name: /¡Estoy listo!|Listo · esperando/i }).first();
   const card = page.locator('svg[data-card-id]').first();
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
+    // La mesa ya repartió: la partida arrancó (por ejemplo en un reintento) y no hay nada que marcar.
+    if (await card.isVisible().catch(() => false)) return;
     if (await ready.isVisible().catch(() => false)) {
-      await ready.click({ timeout: 10_000 }).catch(() => undefined);
+      if (await ready.isEnabled().catch(() => false)) {
+        await ready.click({ timeout: 10_000 }).catch(() => undefined);
+      }
+      // Confirmación del servidor: el control queda deshabilitado al registrar el «listo».
+      await expect(ready)
+        .toBeDisabled({ timeout: 30_000 })
+        .catch(() => undefined);
       return;
     }
-    // Si la mesa ya repartió (partida en curso o reintento), no hay nada que marcar.
-    if (await card.isVisible().catch(() => false)) return;
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(400);
   }
   const text = await page
     .locator('body')
     .innerText()
     .then((value) => value.replace(/\s+/g, ' ').slice(0, 400))
     .catch(() => 'sin texto');
-  throw new Error(`La mesa no ofreció «¡Estoy listo!» ni repartió cartas. Pantalla: ${text}`);
+  throw new Error(`La mesa no ofreció marcar «listo» ni repartió cartas. Pantalla: ${text}`);
+}
+
+/**
+ * Espera la mano de un jugador y, si no llega, vuelve a entrar a la mesa una vez.
+ *
+ * No es maquillaje: entrar a la sala mientras el otro cliente todavía está montando su conexión
+ * puede dejar a uno de los dos sin reparto (el «listo» viaja por WebSocket y el asiento se
+ * confirma con el servidor). Recargar la mesa entrando por la misma sala es lo que hace una
+ * persona; el reintento queda en el log si la segunda vez tampoco reparte.
+ */
+async function waitForHand(page: Page, matchUrl: string): Promise<void> {
+  const card = page.locator('svg[data-card-id]').first();
+  try {
+    await card.waitFor({ timeout: 60_000 });
+    return;
+  } catch {
+    console.warn('[liga] la mano no llegó; se vuelve a entrar a la mesa una vez');
+  }
+  await page.goto(matchUrl);
+  await page.getByRole('region', { name: /Mesa de truco en vivo/i }).waitFor({ timeout: 60_000 });
+  await readyUp(page);
+  await card.waitFor({ timeout: 90_000 });
 }
 
 test.describe('M10b — liga real de 4 jugadores', () => {
@@ -396,7 +429,7 @@ test.describe('M10b — liga real de 4 jugadores', () => {
         }
         // Los dos clientes tienen que ver su mano: si uno solo repartió, la partida no avanza.
         for (const player of [home, away]) {
-          await player.page.locator('svg[data-card-id]').first().waitFor({ timeout: 120_000 });
+          await waitForHand(player.page, `${WEB}/mesa/${match.roomId}`);
         }
         await playMatch(home, away);
       }

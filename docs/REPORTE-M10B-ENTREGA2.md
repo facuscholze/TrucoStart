@@ -1,11 +1,11 @@
 # REPORTE DE CIERRE — M10b entrega 2 (ligas por temporada)
 
-**Rama / commit final / PR:** `arena/9cbd368f-trucostart` / **`cf2a8b4`** / sin PR abierto (la
+**Rama / commit final / PR:** `arena/9cbd368f-trucostart` / **`6e4061a`** / sin PR abierto (la
 entrega se empuja commit a commit sobre la rama de la sesión, como el resto de M10b).
 
-**CI:** corrida **`46450923267`** (commit `cf2a8b4`) — **7/7 jobs en verde** (14 min de pared,
-10 min 48 s de cómputo). Hay dos corridas enteras en verde sobre el mismo código de producto:
-`46442580929` y ésta, que además trae la espera del botón de listo en el E2E.
+**CI:** corrida **`46453774026`** (commit `6e4061a`) — **7/7 jobs en verde** (13 min de pared,
+10 min 26 s de cómputo). Son cuatro corridas enteras en verde sobre el mismo código de producto
+(`46442580929`, `46445465870`, `46450923267` y ésta).
 
 | Job                                     | Resultado | Lo que prueba                                                                                         |
 | --------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------- |
@@ -58,7 +58,7 @@ entrega se empuja commit a commit sobre la rama de la sesión, como el resto de 
 ## Hecho pero NO verificado
 
 - **E2E local**: no hay navegador en este entorno (`playwright install` falla con `ECONNRESET`).
-  Todo lo de navegador se verificó **sólo en CI** (corrida `46450923267`), que es donde corre.
+  Todo lo de navegador se verificó **sólo en CI** (corrida `46453774026`), que es donde corre.
 - **Escenas de axe de la mesa de seis** (`/dev/mesa?mode=3v3`): siguen requiriendo
   `VITE_DEV_MESA=1` en el build **y** `E2E_DEV_MESA=1`; el job de auditorías no las pide, así que
   hoy sólo corre el resto del spec.

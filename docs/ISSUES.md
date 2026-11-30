@@ -101,3 +101,26 @@
   deuda es de cobertura, no de exactitud.
 - **Qué falta:** decidir el mecanismo de generación y sumar torneos y ligas en una sola pasada; el
   test de paridad marca el final del trabajo.
+
+### ISSUE-009: Un fallo de tests en CI no deja evidencia legible
+
+- **Severidad:** Media (no afecta al producto; ciega el diagnóstico cuando el CI se pone en rojo).
+- **Estado:** Mitigado; la causa de la primera ocurrencia quedó sin determinar.
+- **Detalle:** la corrida `46518318173` (commit `4643ca1`, que **sólo cambiaba documentación**) falló
+  el job «Lint, Typecheck, Fast Tests & Build» en el paso «Run automated tests». Intentar bajar el
+  log del job devuelve `EOF` de forma consistente (`gh api .../actions/jobs/<id>/logs`,
+  `gh run view --log-failed`, tres reintentos), y la anotación del check-run sólo dice
+  «Process completed with exit code 1». La misma suite, con el mismo árbol, corrió en el sandbox con
+  **48 archivos / 287 passed / 8 skipped**, y la corrida siguiente del mismo código quedó en verde.
+- **Por qué importa:** un test al filo del timeout (ver `ISSUE-007`) o un runner lento se ven igual
+  que un producto roto, y sin el nombre del test no hay forma de distinguirlos. Se descartó que el
+  cambio de documentación pudiera afectar la suite: ningún `.spec.ts` de la API lee `docs/` en
+  tiempo de ejecución salvo `openapi-coverage.spec.ts` (que compara contra el documento generado en
+  memoria, no contra el archivo), y ese test pasó en las corridas anterior y posterior.
+- **Mitigación aplicada:** el paso `Run automated tests` guarda la salida con `tee` y un paso nuevo
+  `Publish test failure details` publica las últimas 60 líneas con `FAIL`/`AssertionError` como
+  `::error` del check-run. Es el mismo patrón que ya usaban las auditorías de accesibilidad y de
+  responsive.
+- **Qué falta:** subir `/tmp/tests.log` como artefacto del job para poder reconstruir el caso
+  completo (no sólo el resumen), y decidir si la suite de la API necesita más margen por archivo en
+  el runner de CI (hoy el límite global de Vitest es 5 s por test, con `ISSUE-007` ya exceptuado).

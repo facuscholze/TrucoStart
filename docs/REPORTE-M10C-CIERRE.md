@@ -4,15 +4,20 @@
 (los commits posteriores sólo tocan `docs/`) / sin PR abierto — la entrega se empuja commit a
 commit sobre la rama de la sesión, como el resto de la Etapa 3.
 
-**CI:** el código de esta entrega es **`30de0ce`**, y su corrida es **`46506153103`** — **7/7 jobs en
-verde**. Las corridas posteriores sobre commits que **sólo tocan este reporte y la documentación**
-(`46508249582` sobre `4de2c1b`, `46510209155` sobre `95b0894`, `46512174688` sobre `59fa943`) también
-quedaron **7/7**. Ningún commit posterior cambia código: lo que se verifica es el código.
-Antes, **`46498806784`** sobre `f455242` también quedó **7/7** y en ella el paso nuevo
-**«Spectator accessibility audit (WCAG 2.2 A/AA, 360 and 1200)»** pasó dentro del job de auditorías
-(paso 15 de 37, `success`).
-La corrida `46503730152` (commit que sólo tocaba documentación) **falló 1 job** por un test de
-torneos no determinista, ajeno a M10c y ya corregido: ver «Problemas y riesgos nuevos».
+**CI:** el árbol de código de esta entrega es **`8eb2668`**, y su corrida es **`46530212890`** —
+**7/7 jobs en verde** (el único cambio de código respecto de `30de0ce` es el paso de CI que publica
+el test que falla). En `46498806784` sobre `f455242` el paso nuevo **«Spectator accessibility audit
+(WCAG 2.2 A/AA, 360 and 1200)»** pasó dentro del job de auditorías (paso 15 de 37, `success`).
+También quedaron **7/7** `46506153103` (`30de0ce`), `46508249582` (`4de2c1b`), `46510209155`
+(`95b0894`) y `46512174688` (`59fa943`).
+
+**Una corrida intermedia falló y era una inestabilidad, no el producto:** `46518318173` sobre
+`4643ca1` —un commit que **sólo cambiaba documentación**— cayó en «Run automated tests». El log de
+ese job **no se pudo leer** (`EOF` al descargarlo, tres intentos), la suite completa de la API con
+ese mismo árbol corrió en el sandbox con **48 archivos / 287 passed / 8 skipped**, y la corrida
+siguiente del mismo árbol de código quedó en verde. Se registra como fallo de infraestructura del
+runner, no como verificación: **no se sabe qué test falló**. Por eso el paso de tests ahora publica
+su propia salida como anotación del check-run (ver `docs/ISSUES.md`, ISSUE-009).
 
 | Job                                     | Resultado | Lo que prueba                                                               |
 | --------------------------------------- | --------- | --------------------------------------------------------------------------- |
@@ -174,6 +179,11 @@ src/modules/tournaments/tests/tournaments.spec.ts` → **22 passed (22)**, tres 
   frágil del paso si el runner se pone lento.
 - **Sin historial de audiencia**, un caso de colusión que involucre a un espectador que soplaba no
   deja evidencia posterior; las señales de `competition-signals` miran resultados, no audiencia.
+- **Una corrida de CI falló sin dejar evidencia legible** (`46518318173`, ver «CI»). El log del job
+  devuelve `EOF` al descargarlo, así que un fallo de tests en CI es hoy **indiagnosticable** desde
+  fuera. Se mitigó haciendo que el paso publique las líneas de `FAIL`/`AssertionError` como anotación
+  del check-run, pero la causa de esa corrida quedó sin determinar: puede ser un test al filo del
+  timeout (como `ISSUE-007`) o el propio runner. Queda anotado como `ISSUE-009`.
 - **Test de torneos no determinista, encontrado y corregido acá.** El caso 2v2 de
   `tournaments.spec.ts` afirmaba un campeón concreto («Equipo 1») cuando el cuadro depende del
   desempate del sembrado por `createdAt`, que pone la base y no el reloj inyectado. Falló en CI en

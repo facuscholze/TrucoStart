@@ -101,8 +101,20 @@ jobs:
       - name: Run TypeScript strict typecheck
         run: pnpm typecheck
 
+      # La salida se guarda y, si el paso falla, se publica como anotación del check-run: los logs
+      # del job no siempre son legibles desde fuera (descargarlos devuelve EOF), y sin esto un
+      # fallo sólo dice «Process completed with exit code 1» sin el nombre del test.
       - name: Run automated tests
-        run: pnpm test
+        run: |
+          set -o pipefail
+          pnpm test 2>&1 | tee /tmp/tests.log
+
+      - name: Publish test failure details
+        if: failure()
+        run: |
+          message=$(grep -E 'FAIL|AssertionError|Error:|❯ |Test Files|Tests ' /tmp/tests.log 2>/dev/null | tail -60 | head -c 60000 | sed ':a;N;$!ba;s/\n/%0A/g')
+          echo "::error title=Automated tests failed::${message}"
+          exit 1
 
       - name: Build all packages and applications
         run: pnpm build

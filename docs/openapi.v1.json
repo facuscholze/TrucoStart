@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Mesa de Truco — HTTP API v1",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "description": "API HTTP v1 para autenticación segura, perfiles con controles de privacidad, historial verificable de partidas, grafo social, progresión persistente con moneda virtual simbólica, matchmaking competitivo con Glicko-2, rankings públicos y revisión humana de integridad, torneos de eliminación (M10a) y ligas por temporada con divisiones (M10b). Ningún torneo ni liga tiene inscripción con costo ni premios con valor económico."
   },
   "servers": [
@@ -6395,6 +6395,272 @@
           "left": {
             "type": "boolean",
             "const": true
+          }
+        }
+      },
+      "SpectatorAccess": {
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "roomId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 64,
+            "pattern": "^[a-zA-Z0-9_-]+$"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["1v1", "2v2", "3v3"]
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["PUBLIC_TABLE", "TOURNAMENT", "LEAGUE", "OWNER_PERMISSION", "SIGNED_LINK"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "denialReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AUTHENTICATION_REQUIRED",
+                  "ROOM_NOT_FOUND",
+                  "PRIVATE_ROOM",
+                  "POLICY_NOT_OPEN",
+                  "SUSPENDED",
+                  "ROOM_FULL",
+                  "USER_LIMIT",
+                  "RATE_LIMITED",
+                  "LINK_EXPIRED",
+                  "LINK_INVALID",
+                  "SELF_SPECTATING"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delaySeconds": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "spectatorCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "maxSpectators": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "isPlayer": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allowed",
+          "roomId",
+          "mode",
+          "policy",
+          "denialReason",
+          "delaySeconds",
+          "spectatorCount",
+          "maxSpectators",
+          "isPlayer"
+        ],
+        "additionalProperties": false
+      },
+      "SpectatorPolicy": {
+        "type": "object",
+        "properties": {
+          "tableId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "openToPublic": {
+            "type": "boolean"
+          },
+          "delaySeconds": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "spectatorCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "maxSpectators": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "signedLink": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["path", "expiresAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "tableId",
+          "openToPublic",
+          "delaySeconds",
+          "spectatorCount",
+          "maxSpectators",
+          "signedLink"
+        ],
+        "additionalProperties": false
+      },
+      "SpectatorPolicyUpdate": {
+        "type": "object",
+        "properties": {
+          "openToPublic": {
+            "type": "boolean"
+          },
+          "delaySeconds": {
+            "default": 60,
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 300
+          }
+        },
+        "required": ["openToPublic"],
+        "additionalProperties": false
+      },
+      "SpectatorPresence": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 64,
+            "pattern": "^[a-zA-Z0-9_-]+$"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "maxSpectators": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "spectators": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "spectatorId": {
+                  "type": "string"
+                },
+                "nickname": {
+                  "type": ["string", "null"]
+                },
+                "joinedAt": {
+                  "type": "string"
+                },
+                "policy": {
+                  "type": "string",
+                  "enum": [
+                    "PUBLIC_TABLE",
+                    "TOURNAMENT",
+                    "LEAGUE",
+                    "OWNER_PERMISSION",
+                    "SIGNED_LINK"
+                  ]
+                }
+              },
+              "required": ["spectatorId", "nickname", "joinedAt", "policy"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["roomId", "count", "maxSpectators", "spectators"],
+        "additionalProperties": false
+      },
+      "SpectatorLink": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": ["path", "expiresAt"],
+        "additionalProperties": false
+      },
+      "CreateSpectatorLink": {
+        "type": "object",
+        "properties": {
+          "ttlMinutes": {
+            "default": 120,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          }
+        },
+        "additionalProperties": false
+      },
+      "SpectatorWsTicket": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "minLength": 20
+          },
+          "expiresAt": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["ticket", "expiresAt"],
+        "additionalProperties": false
+      },
+      "SpectatorDefaults": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["delaySeconds", "maxSpectators"],
+        "properties": {
+          "delaySeconds": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 300,
+            "example": 60
+          },
+          "maxSpectators": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 50
           }
         }
       }
@@ -12868,6 +13134,353 @@
           },
           "409": {
             "description": "La liga no está en condiciones de cerrar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tables/spectators/defaults": {
+      "get": {
+        "tags": ["Espectadores"],
+        "summary": "Retraso y tope de espectadores que aplica el producto",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Defaults de espectadores",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpectatorDefaults"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tables/{id}/spectator-access": {
+      "get": {
+        "tags": ["Espectadores"],
+        "summary": "Consultar si la mesa se puede mirar, con qué motivo y con cuánto retraso",
+        "description": "La respuesta nunca incluye cartas. Una mesa privada sin permiso responde igual que una mesa inexistente (`ROOM_NOT_FOUND`): la negativa no confirma que la mesa exista.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "required": false,
+            "description": "Vencimiento del enlace firmado, en milisegundos desde epoch.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link",
+            "in": "query",
+            "required": false,
+            "description": "Identificador del enlace firmado.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": false,
+            "description": "Firma HMAC del enlace. Sin firma válida y vigente no hay acceso.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resolución de acceso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpectatorAccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas de acceso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tables/{id}/spectator-ticket": {
+      "post": {
+        "tags": ["Espectadores"],
+        "summary": "Emitir el ticket de WebSocket de espectador (sala y motivo ya resueltos)",
+        "description": "El ticket sólo sirve para mirar: el socket que lo presenta no puede enviar acciones de juego. Al conectarse recibe snapshots con 60 s de retraso (configurable por el dueño).",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "required": false,
+            "description": "Vencimiento del enlace firmado, en milisegundos desde epoch.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link",
+            "in": "query",
+            "required": false,
+            "description": "Identificador del enlace firmado.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": false,
+            "description": "Firma HMAC del enlace. Sin firma válida y vigente no hay acceso.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Ticket de espectador",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpectatorWsTicket"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin acceso a esa mesa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiados tickets pedidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tables/{id}/spectators": {
+      "get": {
+        "tags": ["Espectadores"],
+        "summary": "Listar quién está mirando la mesa (dueño y staff)",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Espectadores presentes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpectatorPresence"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sólo el dueño y el staff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Espectadores"],
+        "summary": "El dueño abre o cierra su mesa al público y fija el retraso",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpectatorPolicyUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Política aplicada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpectatorPolicy"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sólo el dueño",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La mesa no existe para quien llama",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tables/{id}/spectators/link": {
+      "post": {
+        "tags": ["Espectadores"],
+        "summary": "Generar un enlace firmado con vencimiento para una mesa privada",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSpectatorLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Enlace firmado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpectatorLink"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sólo el dueño",
             "content": {
               "application/json": {
                 "schema": {

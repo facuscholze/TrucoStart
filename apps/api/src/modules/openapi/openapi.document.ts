@@ -6,6 +6,7 @@ import { OPENAPI_M9B_PATHS } from './openapi-m9b.fragment.js';
 import { OPENAPI_M9C_PATHS } from './openapi-m9c.fragment.js';
 import { OPENAPI_M10A_PATHS } from './openapi-m10a.fragment.js';
 import { OPENAPI_M10B_PATHS } from './openapi-m10b.fragment.js';
+import { OPENAPI_M10C_PATHS } from './openapi-m10c.fragment.js';
 import { OPENAPI_COMPONENTS_SCHEMAS } from './openapi.schemas.js';
 
 export interface OpenApiDocument {
@@ -38,7 +39,7 @@ export function buildOpenApiV1Document(): OpenApiDocument {
     openapi: '3.1.0',
     info: {
       title: 'Mesa de Truco — HTTP API v1',
-      version: '0.8.0',
+      version: '0.9.0',
       description:
         'API HTTP v1 para autenticación segura, perfiles con controles de privacidad, historial verificable de partidas, grafo social, progresión persistente con moneda virtual simbólica, matchmaking competitivo con Glicko-2, rankings públicos y revisión humana de integridad, torneos de eliminación (M10a) y ligas por temporada con divisiones (M10b). Ningún torneo ni liga tiene inscripción con costo ni premios con valor económico.',
     },
@@ -380,6 +381,7 @@ export function buildOpenApiV1Document(): OpenApiDocument {
       ...OPENAPI_M9C_PATHS,
       ...OPENAPI_M10A_PATHS,
       ...OPENAPI_M10B_PATHS,
+      ...OPENAPI_M10C_PATHS,
     },
   };
 }

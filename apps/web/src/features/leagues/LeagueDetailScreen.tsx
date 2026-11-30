@@ -20,11 +20,14 @@ export function LeagueDetailScreen({
   leagueId,
   currentUserId,
   onOpenRoom,
+  onWatchRoom,
   onBack,
 }: {
   readonly leagueId: string;
   readonly currentUserId?: string | undefined;
   readonly onOpenRoom: (roomId: string) => void;
+  /** Mirar la partida de la jornada sin jugarla (M10c). */
+  readonly onWatchRoom?: ((roomId: string) => void) | undefined;
   readonly onBack: () => void;
 }) {
   const [detail, setDetail] = useState<LeagueDetail | null>(null);
@@ -160,6 +163,9 @@ export function LeagueDetailScreen({
         <MyNextLeagueMatch
           match={detail.myNextMatch}
           onOpenRoom={onOpenRoom}
+          // Si la pantalla no recibe el manejador, «Mirar» navega igual al enlace del espectador:
+          // el enlace se arma acá y la API valida el permiso del lado del servidor.
+          onWatchRoom={(roomId) => onWatchRoom?.(roomId) ?? onOpenRoom(roomId)}
           onRescheduled={() => void load()}
         />
       ) : null}

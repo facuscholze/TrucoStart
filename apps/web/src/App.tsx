@@ -39,6 +39,9 @@ const DevMesaLazy = DEV_MESA_ENABLED ? lazy(() => import('./dev/DevMesaBotPlaygr
 const LiveMesaRouteLazy = lazy(() =>
   import('./features/mesa/LiveMesaRoute.js').then((m) => ({ default: m.LiveMesaRoute })),
 );
+const SpectatorRouteLazy = lazy(() =>
+  import('./features/espectador/SpectatorRoute.js').then((m) => ({ default: m.SpectatorRoute })),
+);
 const LobbyScreenLazy = lazy(() =>
   import('./features/lobby/LobbyScreen.js').then((m) => ({ default: m.LobbyScreen })),
 );
@@ -100,6 +103,11 @@ const TournamentDetailScreenLazy = lazy(() =>
 type ParsedAppRoute =
   | { kind: 'dev-mesa' }
   | { kind: 'live-mesa'; roomId: string; joinCode: string | null; isPractice: boolean }
+  | {
+      kind: 'spectator';
+      roomId: string;
+      link: { expires: string; link: string; sig: string } | null;
+    }
   | { kind: 'waiting-room'; tableId: string }
   | { kind: 'lobby'; inviteOrCode: string | null }
   | { kind: 'ranking' }
@@ -128,6 +136,25 @@ function parseRoute(pathname: string, search: string): ParsedAppRoute {
   }
 
   const params = new URLSearchParams(search);
+
+  /**
+   * `/mesa/:id/mirar` es la vista de espectador, y va **antes** que `/mesa/:id`: si no, el patrón
+   * de la mesa en vivo no matchea (tiene un segmento más) pero conviene que el orden lo diga.
+   *
+   * Los tres parámetros del enlace firmado (`expires`, `link`, `sig`) se conservan tal cual para
+   * mandarlos a la API: la firma se valida en el servidor, nunca en el navegador.
+   */
+  const spectatorMatch = /^\/mesa\/([a-zA-Z0-9_-]{3,64})\/mirar$/.exec(pathname);
+  if (spectatorMatch?.[1]) {
+    const expires = params.get('expires');
+    const link = params.get('link');
+    const sig = params.get('sig');
+    return {
+      kind: 'spectator',
+      roomId: spectatorMatch[1],
+      link: expires && link && sig ? { expires, link, sig } : null,
+    };
+  }
 
   const mesaMatch = /^\/mesa\/([a-zA-Z0-9_-]{3,64})$/.exec(pathname);
   if (mesaMatch?.[1]) {
@@ -327,6 +354,18 @@ export function App() {
     );
   }
 
+  if (route.kind === 'spectator') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-surface text-ivory p-6" />}>
+        <SpectatorRouteLazy
+          roomId={route.roomId}
+          link={route.link}
+          onExit={() => navigate('/lobby')}
+        />
+      </Suspense>
+    );
+  }
+
   if (route.kind === 'live-mesa') {
     return (
       <SocialRealtimeProvider enabled={currentUser !== null}>
@@ -437,6 +476,7 @@ export function App() {
               leagueId={route.leagueId}
               currentUserId={currentUser?.id ?? undefined}
               onOpenRoom={(roomId) => navigate(`/mesa/${roomId}`)}
+              onWatchRoom={(roomId) => navigate(`/mesa/${roomId}/mirar`)}
               onBack={() => navigate('/ligas')}
             />
           )}

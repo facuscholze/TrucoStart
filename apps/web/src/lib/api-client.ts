@@ -67,6 +67,7 @@ import type {
   LeagueDetail,
   LeagueListResponse,
   RescheduleLeagueMatchResponse,
+  SpectatorAccessResponse,
 } from '@truco/shared';
 
 export class WebApiError extends Error {
@@ -773,6 +774,34 @@ export function decodeSessionIdFromWsTicket(ticket: string): string | null {
  * Solicita un ticket WebSocket efímero de UN SOLO USO (`jti` único con TTL corto).
  * Debe invocarse en CADA conexión inicial y en CADA reconexión de Socket.IO.
  */
+/** ¿Puedo mirar esta mesa? Devuelve además con cuánto retraso y por qué sí o por qué no. */
+export async function getSpectatorAccessRequest(
+  tableId: string,
+  link?: { readonly expires: string; readonly link: string; readonly sig: string } | null,
+): Promise<SpectatorAccessResponse> {
+  const query = link
+    ? `?${new URLSearchParams({ expires: link.expires, link: link.link, sig: link.sig }).toString()}`
+    : '';
+  return requestJson<SpectatorAccessResponse>(
+    `/v1/tables/${encodeURIComponent(tableId)}/spectator-access${query}`,
+    { method: 'GET' },
+  );
+}
+
+/** Ticket WS de espectador: lleva sala y motivo resueltos por la API. */
+export async function mintSpectatorWsTicket(
+  tableId: string,
+  link?: { readonly expires: string; readonly link: string; readonly sig: string } | null,
+): Promise<WsTicketResponse> {
+  const query = link
+    ? `?${new URLSearchParams({ expires: link.expires, link: link.link, sig: link.sig }).toString()}`
+    : '';
+  return requestJson<WsTicketResponse>(
+    `/v1/tables/${encodeURIComponent(tableId)}/spectator-ticket${query}`,
+    { method: 'POST' },
+  );
+}
+
 export async function mintSingleUseWsTicket(): Promise<WsTicketResponse> {
   return requestJson<WsTicketResponse>('/v1/auth/ws-ticket', {
     method: 'POST',

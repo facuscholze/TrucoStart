@@ -98,6 +98,40 @@
 
 **Lectura:** en loopback sin I/O externo, el camino crítico (dispatch → actor → proyección → broadcast) se mantiene por debajo de 1 ms de p95 para 100 salas simultáneas. El p95 objetivo de 150 ms tiene un margen holgado para la adición de Redis (persistencia de tickets y salas), Postgres (login/lobby) y la latencia de red real entre cliente y servidor (sub 100 ms en una región argentina).
 
+### Costo de los espectadores — M10c (`perf:load` con `SPECTATORS_PER_ROOM`)
+
+El `game-server` sirve la audiencia desde **el mismo proceso** que la partida: si el costo por
+espectador fuera alto, se vería en el p95 de las acciones de los jugadores. Se midió con tres
+tamaños de audiencia sobre el mismo escenario y el mismo equipo (sandbox, `InMemoryGameStore`,
+retraso de 1 s para poder medirlo sin esperar 60 s):
+
+```bash
+ROOMS=10 ACTIONS=3 tsx scripts/perf/load-ws.mjs                        # sin espectadores
+ROOMS=10 ACTIONS=3 SPECTATORS_PER_ROOM=10 tsx scripts/perf/load-ws.mjs # 100 espectadores
+ROOMS=10 ACTIONS=3 SPECTATORS_PER_ROOM=30 tsx scripts/perf/load-ws.mjs # 300 espectadores
+```
+
+| Escenario                      | Sockets | Acciones OK/Total | p50     | p95         | p99     | RSS después |
+| ------------------------------ | ------- | ----------------- | ------- | ----------- | ------- | ----------- |
+| Sin espectadores               | 20      | 50/60             | 1,35 ms | **3,84 ms** | 7,24 ms | 106,67 MB   |
+| 10 espectadores por sala (100) | 120     | 50/60             | 1,03 ms | **3,05 ms** | 6,50 ms | 113,96 MB   |
+| 30 espectadores por sala (300) | 320     | 50/60             | 0,91 ms | **3,34 ms** | 5,64 ms | 126,62 MB   |
+
+**Lectura honesta:**
+
+- **La latencia de las acciones no se degrada.** El p95 con 300 espectadores (3,34 ms) está por
+  debajo del p95 sin espectadores (3,84 ms): la diferencia entre corridas es del orden del ruido y
+  del GC del sandbox, no de la audiencia. El tick de snapshots es de **1 s por sala**, no por
+  espectador, y el costo de emitir es proporcional a los conectados, no al retraso.
+- **La memoria sí crece con la audiencia:** ~56 KB de RSS por espectador en esta medición
+  (`(126,62 − 106,67) MB / 300`), la mayor parte buffers de socket.io y no estado nuestro. Con el
+  tope de 50 por mesa y 3 por cuenta, 300 espectadores en 10 salas es un escenario holgado.
+- **Los 10 fallos por corrida son del benchmark, no del servidor:** las 3 acciones por socket
+  saturan la ventana de `table.ready` (10 eventos cada 10 s por socket) y el servidor responde
+  `RATE_LIMITED`; el script ahora lo cuenta como no medido en vez de como fallo de latencia.
+- **No incluye latencia de red ni servicios reales.** Es una cota inferior de CPU en loopback. El
+  job `perf.yml` con Redis y PostgreSQL reales queda pendiente de correr con este escenario.
+
 ### Memoria y CPU por sala (cota inferior sandbox)
 
 - **Sockets:** ~400 KB RSS por conexión WebSocket al estabilizar (la mayor parte es el engine de socket.io y buffers del TCP loopback; en prod con clientes reales será similar sin el loopback).

@@ -270,8 +270,20 @@ Puntos que la revisión profesional debe mirar:
 - **Historial de divisiones.** Ascensos y descensos son historial competitivo de la persona. Si se
   implementa borrado de cuenta, hay que decidir qué pasa con `league_closures` y `league_movements`
   de temporadas cerradas (misma pregunta abierta que con torneos y rankings).
-- **Sin espectadores.** Las ligas no se retransmiten y no hay audiencia: no hay terceros viendo la
-  mesa ni perfil de espectador. Es una decisión de alcance (ADR-034) y también reduce exposición.
+- **[M10c] Espectadores.** Desde ADR-036 una mesa pública, un cruce de torneo oficial y una partida
+  de liga oficial se pueden mirar. Datos personales que se exponen a un tercero, y que hay que
+  declarar en la política de privacidad: **apodo** de los jugadores, **asiento y equipo**, **si están
+  conectados** y **qué cartas ya jugaron**. Lo que **no** se expone nunca: cartas no jugadas, señas,
+  puntaje de envido antes de resolverse y cualquier dato de cuenta (email, IP, historial).
+  - La audiencia exige **cuenta**: no hay espectador anónimo. Eso agrega una finalidad de tratamiento
+    (moderación de la audiencia) que hoy no está declarada en los textos legales.
+  - El **chat de espectadores** es de frases predefinidas: no hay texto libre de terceros, así que no
+    suma un corpus de contenido generado por usuarios que haya que moderar, pero sí muestra el apodo
+    de quien mira a los demás espectadores.
+  - **No hay retención de audiencia**: no se guarda quién miró qué ni cuándo. Si se agrega historial
+    (señalado como riesgo abierto en `THREAT_MODEL.md`), entra acá con plazo y base legal.
+  - Los **enlaces firmados** de mesa privada llevan un `linkId` en la URL: es un identificador técnico
+    sin dato personal, pero conviene decir en la política que compartir el enlace da acceso a mirar.
 - **Premios y menores.** Igual que en torneos: un premio simbólico no es beneficio económico, pero
   la revisión de edad mínima de la sección 4 sigue aplicando sin cambios.
 
@@ -292,6 +304,7 @@ Puntos que la revisión profesional debe mirar:
 | Rating competitivo M9b                  | Datos por cuenta/modo/temporada; ranking público exige mínimos y `statsVisibility=ALL`; señales sólo crean casos de revisión humana | RESUELTO EN CÓDIGO; finalidad, publicación y retención **PENDIENTES** legalmente |
 | Progresión M9c                          | XP, logros y misiones calculados desde partidas/tutorial; notificaciones y progreso ligados a cuenta                                | RESUELTO EN CÓDIGO; aviso, finalidad y retención **PENDIENTES** legalmente       |
 | Moneda virtual simbólica M9c            | `VIRTUAL_COIN` sin valor económico, sin compras/transferencias; libro mayor inmutable; cosméticos sin efecto competitivo            | RESUELTO EN CÓDIGO; calificación jurídica y aviso **PENDIENTES**                 |
+| Espectadores M10c                       | Sólo lectura, retraso 60 s, sin cartas de la mano; cuenta obligatoria; sin historial de audiencia ni texto libre                    | RESUELTO EN CÓDIGO; finalidad, aviso y audiencia **PENDIENTES** legalmente       |
 | Sin dinero real (regla 13)              | `scripts/check-no-real-money.mjs` en CI; no hay pagos, retiros ni datos financieros                                                 | **RESUELTO**                                                                     |
 | Registro de bases de datos              | —                                                                                                                                   | **PENDIENTE** (trámite ante AAIP)                                                |
 

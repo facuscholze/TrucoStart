@@ -752,6 +752,82 @@ reprogramaciones y premio total) tienen valores de producción fijados y verific
 `apps/api/src/modules/competition-limits/production-limits.spec.ts`; el stack E2E los eleva a
 propósito para no medir sus propios límites.
 
-> **Deuda conocida:** ni los torneos (M10a) ni las ligas (M10b) están todavía en
-> `docs/openapi.v1.json`. El documento se mantiene en paridad exacta con `GET /v1/openapi.json` y
-> sumar estos caminos es trabajo pendiente, no un olvido de esta entrega.
+> Los torneos (M10a), las ligas (M10b) y los espectadores (M10c) están en `docs/openapi.v1.json`
+> (versión 0.9.0) y la paridad se verifica contra el router real en
+> `apps/api/src/modules/openapi/tests/openapi-coverage.spec.ts`: cada ruta registrada tiene su
+> entrada y ninguna entrada inventa una ruta.
+
+## 12. Espectadores — M10c
+
+Mirar una mesa es **sólo lectura y con retraso**. El retraso por defecto es de **60 s**
+(configurable por el dueño entre 30 y 300 s) y existe porque un espectador en tiempo real es una
+segunda pantalla para soplarle al compañero. Lo que el espectador recibe es una foto de la partida
+con `delaySeconds` de antigüedad: **nunca** incluye cartas no jugadas de ningún asiento, ni señas,
+ni el puntaje del envido antes de resolverse. Reglas y decisiones en ADR-036; amenazas cubiertas en
+`docs/THREAT_MODEL.md`.
+
+### Quién puede mirar (política)
+
+| Origen de la mesa            | Se puede mirar                 | Motivo             |
+| ---------------------------- | ------------------------------ | ------------------ |
+| Mesa pública del lobby       | Sí                             | `PUBLIC_TABLE`     |
+| Cruce de torneo oficial      | Sí                             | `TOURNAMENT`       |
+| Partida de liga oficial      | Sí                             | `LEAGUE`           |
+| Mesa privada: el dueño       | Sí                             | `OWNER_PERMISSION` |
+| Mesa privada: enlace firmado | Sí, mientras no venció         | `SIGNED_LINK`      |
+| Cruce de torneo privado      | No (sólo con enlace del dueño) | —                  |
+| Partida de liga privada      | No                             | —                  |
+
+Encima de eso, siempre: una cuenta con sanción vigente (`SUSPEND`/`BAN`) no mira, una mesa con la
+que hay un bloqueo cruzado no se mira, un jugador de la mesa no se mira a sí mismo y una mesa llena
+no admite más. Todas las rutas exigen sesión: **no hay espectador anónimo**.
+
+### Rutas
+
+| Método | Ruta                              | Cuerpo / query                                        | Resultado                                                        |
+| ------ | --------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------- |
+| `GET`  | `/v1/tables/spectators/defaults`  | —                                                     | Retraso (60) y tope (50) que aplica el producto.                 |
+| `GET`  | `/v1/tables/:id/spectator-access` | `expires`, `link`, `sig` (opcionales, enlace firmado) | `allowed`, `policy`, `denialReason`, `delaySeconds`, `isPlayer`. |
+| `POST` | `/v1/tables/:id/spectator-ticket` | los mismos parámetros de enlace                       | Ticket de WS con la sala y el motivo ya resueltos.               |
+| `POST` | `/v1/tables/:id/spectators`       | `{ openToPublic, delaySeconds }` (dueño)              | Política aplicada y presencia actual.                            |
+| `POST` | `/v1/tables/:id/spectators/link`  | `{ ttlMinutes }` (dueño, por defecto 120)             | `{ path, expiresAt }` para una mesa privada.                     |
+| `GET`  | `/v1/tables/:id/spectators`       | — (dueño o staff)                                     | Quién está mirando.                                              |
+
+Una mesa privada sin permiso responde `denialReason = "ROOM_NOT_FOUND"`, igual que una mesa
+inexistente: la negativa no confirma que la mesa exista. Administrar una mesa privada ajena devuelve
+**404** por la misma razón, no 403.
+
+### WebSocket del espectador
+
+El ticket se presenta en el handshake como cualquier otro. El socket queda marcado como audiencia:
+
+- Recibe sólo `spectator.snapshot`, `spectator.chat` y `spectator.closed`.
+- Puede emitir **un solo** evento de cliente: `spectator.chat` con `{ roomId, phraseId }` de la lista
+  predefinida. Cualquier otro (`game.playCard`, `game.call`, `game.signal`, `table.ready`…) se
+  rechaza con `error` antes de llegar a la sala.
+- No ocupa asiento: su desconexión no dispara abandono, ni temporizador, ni cambio de estado.
+
+`spectator.snapshot` (`SpectatorSnapshot`) trae `mode`, `rulesetCode`, `targetScore`, `status`,
+`handNumber`, `manoSeat`, `activeSeat`, `scoresByTeam`, `seats` (asiento, equipo, apodo, bot,
+conectado, se fue al mazo y **cuántas** cartas le quedan), `plays` (cartas **ya jugadas**) y `calls`
+(familia, quién y resultado, sin puntos). Nada más: el esquema es `.strict()`.
+
+### Topes y cuotas
+
+| Límite                                  | Valor                                       |
+| --------------------------------------- | ------------------------------------------- |
+| Espectadores por mesa                   | 50                                          |
+| Mesas miradas a la vez por cuenta       | 3                                           |
+| Consultas de acceso por IP y por cuenta | 30 por minuto                               |
+| Tickets de espectador por IP y cuenta   | 10 por minuto                               |
+| Frases de chat de espectadores          | 1 cada 3 s y 20 por minuto por espectador   |
+| Retraso                                 | 60 s por defecto; 30 s mínimo, 300 s máximo |
+
+### Colusión (señales, sin sanciones)
+
+`POST /v1/admin/competitive-reviews/sweep` con `{ "sinceHours": 72 }` y permiso `competitive:review`
+analiza los cruces de torneo y las partidas de liga recientes y **abre casos de revisión** en la
+misma cola que ya usa el panel (`GET /v1/admin/competitive-reviews`). Señales: cruces repetidos
+(`REPEATED_TOURNAMENT_PAIR`, `REPEATED_LEAGUE_PAIR`), resultados que favorecen a un tercero
+(`BENEFITS_THIRD_PARTY`) y desempeño anómalo (`ANOMALOUS_PERFORMANCE`). Ninguna aplica sanciones ni
+altera resultados: la decisión es humana (ADR-037).

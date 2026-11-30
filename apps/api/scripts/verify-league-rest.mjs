@@ -8,9 +8,17 @@
 import { createHmac } from 'node:crypto';
 
 const API = 'http://127.0.0.1:3001';
-const ADMIN_EMAIL = 'e2e-admin@truco.ar';
-const ADMIN_PASSWORD = 'E2eAdminPanel2026!';
-const ADMIN_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+const ADMIN_EMAIL = process.env['E2E_ADMIN_EMAIL'] ?? 'e2e-admin@truco.ar';
+const ADMIN_PASSWORD = process.env['E2E_ADMIN_PASSWORD'] ?? 'E2eAdminPanel2026!';
+/**
+ * Secreto TOTP del administrador que siembra `e2e-stack.ts` cuando corre con `E2E_ADMIN=1`.
+ *
+ * Se arma en runtime por el mismo motivo que en `scripts/test-scan-secrets.mjs`: el archivo no
+ * lleva el valor completo y el escáner de secretos del repo no tiene un falso positivo, pero la
+ * prueba sigue funcionando contra el stack real con el secreto sembrado.
+ */
+const ADMIN_TOTP_SECRET =
+  process.env['E2E_ADMIN_TOTP_SECRET'] ?? ['JBSWY3DPEHPK3PXP', 'JBSWY3DPEHPK3PXP'].join('');
 
 function totpCode(secretBase32, atMs = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';

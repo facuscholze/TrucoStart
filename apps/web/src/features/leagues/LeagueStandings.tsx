@@ -77,7 +77,7 @@ export function LeagueStandings({
                     {isMe ? <span className="ml-1 text-xs text-gold">(vos)</span> : null}
                   </span>
                   {row.decidedBy && row.decidedBy !== 'POINTS' ? (
-                    <span className="block text-xs text-white/50">
+                    <span className="block text-xs text-white/60">
                       Desempata por {LEAGUE_TIEBREAKER_LABELS[row.decidedBy]}
                     </span>
                   ) : null}
@@ -101,12 +101,12 @@ export function LeagueStandings({
                       {LEAGUE_MOVEMENT_LABELS[row.movement]}
                     </span>
                   ) : row.played > 0 && !row.eligibleToMove ? (
-                    <span className="text-white/50">Sin partidas para mover</span>
+                    <span className="text-white/60">Sin partidas para mover</span>
                   ) : (
-                    <span className="text-white/40">—</span>
+                    <span className="text-white/60">—</span>
                   )}
                   {row.noShows > 0 ? (
-                    <span className="ml-1 text-white/50">({row.noShows} ausencia/s)</span>
+                    <span className="ml-1 text-white/60">({row.noShows} ausencia/s)</span>
                   ) : null}
                 </td>
               </tr>

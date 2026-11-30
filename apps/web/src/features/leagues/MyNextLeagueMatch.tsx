@@ -93,7 +93,7 @@ export function MyNextLeagueMatch({
             Pedir reprogramación ({match.maxReschedules - match.reschedulesUsed} disponible/s)
           </button>
         ) : (
-          <span className="px-1 py-2 text-sm text-white/50">Sin reprogramaciones disponibles</span>
+          <span className="px-1 py-2 text-sm text-white/60">Sin reprogramaciones disponibles</span>
         )}
       </div>
       {open ? (

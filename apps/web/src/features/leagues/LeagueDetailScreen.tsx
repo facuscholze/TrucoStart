@@ -123,7 +123,7 @@ export function LeagueDetailScreen({
           {detail.capacity} jugadores
           {detail.official ? ' · oficial' : ''}
         </p>
-        <p className="text-xs text-white/50">
+        <p className="text-xs text-white/60">
           Se juega a {detail.targetScore} puntos{detail.florEnabled ? ' con flor' : ' sin flor'}.
           Inscripción gratuita: los premios son cosméticos o monedas simbólicas.
         </p>
@@ -225,7 +225,7 @@ export function LeagueDetailScreen({
               </li>
             ))}
           </ul>
-          <p className="text-xs text-white/50">
+          <p className="text-xs text-white/60">
             Las monedas virtuales no valen dinero, no se compran ni se transfieren.
           </p>
         </section>

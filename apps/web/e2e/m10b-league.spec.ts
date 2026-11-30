@@ -225,7 +225,10 @@ test.describe('M10b — liga real de 4 jugadores', () => {
       await expect(organizer.page.getByRole('heading', { name: 'Liga E2E de 4' })).toBeVisible({
         timeout: 30_000,
       });
-      await expect(organizer.page.getByText(/4\/4 jugadores/)).toBeVisible();
+      // El detalle no repite el contador de inscriptos del listado (el listado es quien lo
+      // muestra); lo que el detalle sí dice es la división, el modo y que la inscripción no se
+      // paga. Se afirmaba `4/4 jugadores`, que vive en `/ligas` y por eso el E2E fallaba acá.
+      await expect(organizer.page.getByText(/Inscripción gratuita/).first()).toBeVisible();
 
       // El barrido abre la jornada y aprovisiona las salas: la liga pasa a ACTIVE sin que
       // nadie apriete nada desde la pantalla.

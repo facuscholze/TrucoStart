@@ -120,7 +120,7 @@ export function LeaguesScreen({ onOpenLeague }: { readonly onOpenLeague: (id: st
                   {' · '}
                   {league.participantCount}/{league.capacity} jugadores
                 </p>
-                <p className="text-xs text-white/50">
+                <p className="text-xs text-white/60">
                   Hasta {formatLeagueDate(league.endsAt)}
                   {league.official ? ' · oficial' : ''}
                 </p>

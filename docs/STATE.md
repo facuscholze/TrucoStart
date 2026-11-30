@@ -664,13 +664,16 @@ Todos salieron de la verificación contra el sistema entero, no de los tests uni
 - E2E de Playwright en `apps/web/e2e/m10b-league.spec.ts`, con job propio `league-e2e` (20 min de
   tope) para no pasar el umbral de 15 minutos junto al torneo y al 3v3.
 
+### CI y cierre
+
+**CI en verde**: corrida `46442580929`, 7/7 jobs, incluido el job propio `league-e2e` (4m53s) y la
+auditoría de accesibilidad de ligas (`m10b-league-a11y.spec.ts`, 360 y 1200). El detalle completo
+está en `docs/REPORTE-M10B-ENTREGA2.md`.
+
 ### Pendiente de esta entrega
 
-- **CI remoto en verde**: los jobs de esta rama siguen el ciclo de push; el detalle se cierra en el
-  REPORTE DE CIERRE.
-- **Capturas 360/1200 y axe de las pantallas de liga**: la auditoría de accesibilidad existente no
-  incluye todavía `/ligas` ni `/ligas/:id`; sumarlas a `e2e/accessibility-audit.spec.ts` es lo
-  siguiente.
+- **Capturas 360/1200 de ligas**: el script (`screenshots:m10b`) está escrito y pasa lint, pero no
+  se ejecutó en este entorno por falta de Chromium.
 - **OpenAPI**: ni torneos ni ligas están en `docs/openapi.v1.json`, que se mantiene en paridad
   exacta con `GET /v1/openapi.json`.
 - **Espectadores**: no se empezaron (decisión de alcance, ADR-034).

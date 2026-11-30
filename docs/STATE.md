@@ -721,15 +721,24 @@ está en `docs/REPORTE-M10B-ENTREGA2.md`.
 - `web`: **102 pruebas** (17 archivos), incluida la vista de espectador (5), donde el árbol del DOM
   no puede nombrar ninguna carta que no se haya jugado.
 - **Costo medido** (`apps/game-server/scripts/perf/load-ws.mjs`, 10 salas 1v1, 3 acciones por socket,
-  retraso 1 s): p95 **3,84 ms sin espectadores**, **3,05 ms con 100** y **3,34 ms con 300**.
+  retraso 1 s, dos corridas el mismo día): p95 sin espectadores **3,84 / 3,64 ms**, con 100
+  espectadores **3,05 / 2,46 ms** y con 300 **3,34 / 2,31 ms**; 3 900 y 11 760 snapshots emitidos.
+  La audiencia no degrada el p95 de las acciones de los jugadores. El detalle y la advertencia sobre
+  la memoria (no citable al KB) están en `docs/PERF.md`.
 - **OpenAPI**: 0.9.0, **97 paths / 110 operaciones / 159 esquemas**, con paridad verificada contra el
   router real.
+
+- **Accesibilidad de la vista nueva, verificada en CI**: `apps/web/e2e/m10c-espectador-a11y.spec.ts`
+  arma una mesa pública con dos invitados jugando por WebSocket, abre `/mesa/:id/mirar` con un
+  tercer invitado y audita axe WCAG 2.2 A/AA a **360 y 1200 px**, además de comprobar en el DOM el
+  aviso de retraso, que la única carta nombrada sea una ya jugada y que el chat no tenga campo de
+  texto libre. Corre como paso propio del job de auditorías. En la corrida **`46498806784`**
+  (commit `f455242`) el paso **«Spectator accessibility audit»** pasó: **0 infracciones y 0
+  desborde horizontal**.
 
 ### Pendiente
 
 - Capturas 360/1200 de la vista de espectador: el script es reutilizable
-  (`screenshots:m10b`), pero el sandbox no puede bajar Chromium (`ECONNRESET` en
-  `cdn.playwright.dev`), así que no se ejecutaron.
-- Auditoría axe de la vista nueva: el componente usa los mismos tokens de contraste
-  (`text-white/60` como mínimo) y no introduce controles sin nombre, pero **no** se corrió axe acá.
+  (`screenshots:m10b`), pero el sandbox no puede bajar Chromium (falta `libnss3.so`) ni tiene salida
+  al CDN de Playwright, así que no se ejecutaron. La auditoría axe equivalente **sí** está en CI.
 - Historial de audiencia (quién miró qué): riesgo abierto, no implementado.

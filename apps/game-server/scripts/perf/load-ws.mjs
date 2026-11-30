@@ -252,9 +252,9 @@ async function main() {
               total: spectators.length,
               delaySeconds: SPECTATOR_DELAY_SECONDS,
               snapshotsReceived: spectatorSnapshots,
-              memoryPerSpectatorKB: round(
-                (memAfter.rss - rssStart) / 1024 / Math.max(clients.length + spectators.length, 1),
-              ),
+              // Sin `memoryPerSpectatorKB`: el RSS del sandbox lo domina el GC y la diferencia
+              // entre corridas del mismo escenario cambiaba de signo (ver docs/PERF.md). Lo que
+              // sí es estable es `snapshotsReceived` y el p95 de las acciones.
             },
           }
         : {}),

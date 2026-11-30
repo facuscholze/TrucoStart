@@ -102,39 +102,47 @@
 
 El `game-server` sirve la audiencia desde **el mismo proceso** que la partida: si el costo por
 espectador fuera alto, se vería en el p95 de las acciones de los jugadores. Se midió con tres
-tamaños de audiencia sobre el mismo escenario y el mismo equipo (sandbox, `InMemoryGameStore`,
-retraso de 1 s para poder medirlo sin esperar 60 s):
+tamaños de audiencia sobre el mismo escenario, el mismo equipo y el mismo retraso reducido (1 s,
+para poder medirlo sin esperar los 60 s del producto):
 
 ```bash
-ROOMS=10 ACTIONS=3 tsx scripts/perf/load-ws.mjs                        # sin espectadores
-ROOMS=10 ACTIONS=3 SPECTATORS_PER_ROOM=10 tsx scripts/perf/load-ws.mjs # 100 espectadores
-ROOMS=10 ACTIONS=3 SPECTATORS_PER_ROOM=30 tsx scripts/perf/load-ws.mjs # 300 espectadores
+ROOMS=10 ACTIONS=3 SPECTATORS_PER_ROOM=0  pnpm --filter @truco/game-server exec tsx scripts/perf/load-ws.mjs
+ROOMS=10 ACTIONS=3 SPECTATORS_PER_ROOM=10 pnpm --filter @truco/game-server exec tsx scripts/perf/load-ws.mjs
+ROOMS=10 ACTIONS=3 SPECTATORS_PER_ROOM=30 pnpm --filter @truco/game-server exec tsx scripts/perf/load-ws.mjs
 ```
 
-| Escenario                      | Sockets | Acciones OK/Total | p50     | p95         | p99     | RSS después |
-| ------------------------------ | ------- | ----------------- | ------- | ----------- | ------- | ----------- |
-| Sin espectadores               | 20      | 50/60             | 1,35 ms | **3,84 ms** | 7,24 ms | 106,67 MB   |
-| 10 espectadores por sala (100) | 120     | 50/60             | 1,03 ms | **3,05 ms** | 6,50 ms | 113,96 MB   |
-| 30 espectadores por sala (300) | 320     | 50/60             | 0,91 ms | **3,34 ms** | 5,64 ms | 126,62 MB   |
+**Corrida B** (la que queda como referencia; diez salas 1v1, 20 sockets de jugador, 3 acciones por
+socket):
+
+| Escenario             | Conexiones WS (jugadores + audiencia) | Acciones OK/total | p50     | p95         | p99     | Snapshots emitidos |
+| --------------------- | ------------------------------------- | ----------------- | ------- | ----------- | ------- | ------------------ |
+| Sin espectadores      | 20                                    | 50/60             | 1,16 ms | **3,64 ms** | 5,13 ms | —                  |
+| 10 por sala (**100**) | 120                                   | 50/60             | 0,88 ms | **2,46 ms** | 5,12 ms | 3 900              |
+| 30 por sala (**300**) | 320                                   | 50/60             | 0,79 ms | **2,31 ms** | 4,75 ms | 11 760             |
+
+**Corrida A** (mismas tres configuraciones, corrida anterior del mismo día): p95 **3,84 / 3,05 /
+3,34 ms**; las dos corridas coinciden en lo que importa.
 
 **Lectura honesta:**
 
-- **La latencia de las acciones no se degrada.** El p95 con 300 espectadores (3,34 ms) está por
-  debajo del p95 sin espectadores (3,84 ms): la diferencia entre corridas es del orden del ruido y
-  del GC del sandbox, no de la audiencia. El tick de snapshots es de **1 s por sala**, no por
-  espectador, y el costo de emitir es proporcional a los conectados, no al retraso.
-- **La memoria es ruidosa y no se debe citar al KB:** en esa tanda el RSS después creció de 106,67
-  a 126,62 MB al pasar de 0 a 300 espectadores (~56 KB por espectador, `(126,62 − 106,67) / 300`),
-  pero una repetición con 100 espectadores terminó en 115,77 MB **con `rssBeforeMB` de 134,57**
-  (delta negativo): el GC del sandbox domina la medición y las tres corridas no comparten línea
-  base. Lo que sí es estable es el **costo por snapshot**: 3 900 snapshots emitidos en 23 s de
-  corrida con 100 espectadores, sin mover el p95 de las acciones. El número de producción debe
-  venir de `process_resident_memory_bytes` por mesa, no de esta tabla.
+- **La latencia de las acciones no se degrada con la audiencia.** El p95 con 300 espectadores es
+  **2,31 ms** contra **3,64 ms** sin ninguno: la audiencia no es el término dominante, y la
+  diferencia entre corridas es del orden del ruido y del GC del sandbox. En las dos corridas el
+  escenario con más espectadores quedó por debajo del escenario sin espectadores.
+- **El costo de la audiencia es por sala y por segundo, no por mensaje.** El tick de snapshots
+  corre **una vez por segundo por sala** (no por espectador) y emite a todos los conectados: por
+  eso 300 espectadores en 10 salas producen 11 760 snapshots en ~23 s sin mover el p95 de las
+  acciones de los jugadores.
+- **La memoria no se puede citar al KB.** El RSS del sandbox lo domina el GC: tres corridas del
+  mismo escenario dieron `rssDelta` de +7,3 MB, +19,9 MB y **−18,8 MB** (esta última con
+  `rssBeforeMB` de 134,57). Por eso el script **dejó de publicar `memoryPerSpectatorKB`**: era un
+  número con signo cambiante que invitaba a tomar decisiones de capacidad sobre ruido. El número de
+  producción tiene que salir de `process_resident_memory_bytes` por mesa.
 - **Los 10 fallos por corrida son del benchmark, no del servidor:** las 3 acciones por socket
   saturan la ventana de `table.ready` (10 eventos cada 10 s por socket) y el servidor responde
-  `RATE_LIMITED`; el script ahora lo cuenta como no medido en vez de como fallo de latencia.
-- **No incluye latencia de red ni servicios reales.** Es una cota inferior de CPU en loopback. El
-  job `perf.yml` con Redis y PostgreSQL reales queda pendiente de correr con este escenario.
+  `RATE_LIMITED`; el script los cuenta como no medidos y no entran en la latencia.
+- **No incluye latencia de red ni servicios reales.** Es una cota inferior de CPU en loopback; el
+  job `perf.yml` con Redis y PostgreSQL reales sigue pendiente (`STATE-08`).
 
 ### Memoria y CPU por sala (cota inferior sandbox)
 

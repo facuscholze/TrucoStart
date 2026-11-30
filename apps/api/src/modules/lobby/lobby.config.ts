@@ -12,6 +12,9 @@ import {
   DEFAULT_TABLE_IDLE_TTL_MS,
   DEFAULT_TABLE_INVITE_TTL_MS,
   DEFAULT_TURN_TIMEOUT_MS,
+  SPECTATOR_DEFAULT_DELAY_SECONDS,
+  SPECTATOR_MAX_DELAY_SECONDS,
+  SPECTATOR_MIN_DELAY_SECONDS,
   MAX_PUBLIC_TABLES_RESULTS,
   type RulesetCode,
 } from '@truco/shared';
@@ -39,6 +42,8 @@ export interface LobbyRuntimeConfig {
   readonly lobbyWsConnectWindowMs: number;
   readonly lobbyWsEventIpMax: number;
   readonly lobbyWsMaxSnapshotResults: number;
+  /** Retraso de la transmisión de espectadores, en segundos (M10c, por defecto 60). */
+  readonly spectatorDefaultDelaySeconds: number;
   readonly nowFn: () => number;
 }
 
@@ -80,6 +85,13 @@ export function buildLobbyRuntimeConfigFromEnv(
     lobbyWsMaxSnapshotResults: Math.min(
       MAX_PUBLIC_TABLES_RESULTS,
       Math.max(1, overrides.lobbyWsMaxSnapshotResults ?? MAX_PUBLIC_TABLES_RESULTS),
+    ),
+    spectatorDefaultDelaySeconds: Math.min(
+      SPECTATOR_MAX_DELAY_SECONDS,
+      Math.max(
+        SPECTATOR_MIN_DELAY_SECONDS,
+        overrides.spectatorDefaultDelaySeconds ?? SPECTATOR_DEFAULT_DELAY_SECONDS,
+      ),
     ),
     nowFn: overrides.nowFn ?? Date.now,
   };

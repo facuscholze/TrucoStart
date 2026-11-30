@@ -13,12 +13,16 @@ import { generateUuidV7 } from '../../common/uuidv7.js';
 import { type AppDatabase, DRIZZLE_DB } from '../../db/database.provider.js';
 import {
   friendshipsTable,
+  leagueMatchesTable,
+  leaguesTable,
   rulesetsTable,
   sanctionsTable,
   socialInvitationsTable,
   socialNotificationsTable,
   tableSeatsTable,
   tablesTable,
+  tournamentMatchesTable,
+  tournamentsTable,
   userBlocksTable,
   usersTable,
 } from '../../db/schema/index.js';
@@ -225,6 +229,91 @@ export class LobbyRepository {
       .orderBy(asc(tableSeatsTable.seat));
 
     return { row: rows[0], activeSeats: seats };
+  }
+
+  /**
+   * Cruce de torneo que se juega en esta mesa, si lo hay (M10c).
+   *
+   * El vínculo sala↔cruce vive acá y no en el `game-server`: `RoomProvisionSpec` es `.strict()` y
+   * no lleva torneo ni liga, justamente para que el servidor de juego no tenga que decidir
+   * políticas de competencia. Se consulta con el id de la mesa, que es el mismo `roomId`.
+   */
+  async findTournamentMatchByRoomId(
+    roomId: string,
+  ): Promise<{ readonly tournamentId: string } | null> {
+    const [row] = await this.db
+      .select({ tournamentId: tournamentMatchesTable.tournamentId })
+      .from(tournamentMatchesTable)
+      .where(eq(tournamentMatchesTable.roomId, roomId))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /** Visibilidad del torneo: los oficiales se retransmiten, los privados no. */
+  async findTournamentVisibility(
+    tournamentId: string,
+  ): Promise<{ readonly visibility: 'OFFICIAL' | 'PRIVATE' } | null> {
+    const [row] = await this.db
+      .select({ visibility: tournamentsTable.visibility })
+      .from(tournamentsTable)
+      .where(eq(tournamentsTable.id, tournamentId))
+      .limit(1);
+    return row ? { visibility: row.visibility } : null;
+  }
+
+  /** Liga de la partida que se juega en esta mesa, si la hay (M10c). */
+  async findLeagueMatchByRoomId(roomId: string): Promise<{ readonly leagueId: string } | null> {
+    const [row] = await this.db
+      .select({ leagueId: leagueMatchesTable.leagueId })
+      .from(leagueMatchesTable)
+      .where(eq(leagueMatchesTable.roomId, roomId))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /** ¿La liga es oficial? Sólo las oficiales se retransmiten. */
+  async isLeagueOfficial(leagueId: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ official: leaguesTable.official })
+      .from(leaguesTable)
+      .where(eq(leaguesTable.id, leagueId))
+      .limit(1);
+    return row?.official ?? false;
+  }
+
+  /**
+   * ¿La cuenta está sancionada (suspensión o ban vigente)? Un sancionado no mira: si no puede
+   * jugar, tampoco puede sentarse a espiar la partida de otros.
+   */
+  async hasEffectiveSpectatorSanction(userId: string, now: Date): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: sanctionsTable.id })
+      .from(sanctionsTable)
+      .where(
+        and(
+          eq(sanctionsTable.userId, userId),
+          isNull(sanctionsTable.revokedAt),
+          or(isNull(sanctionsTable.expiresAt), gt(sanctionsTable.expiresAt, now)),
+          inArray(sanctionsTable.type, ['SUSPEND', 'BAN']),
+        ),
+      )
+      .limit(1);
+    return Boolean(row);
+  }
+
+  /** ¿A bloqueó a B o B bloqueó a A? Se usa para no mostrarle a alguien una mesa que no debe ver. */
+  async isBlockedEitherDirection(userA: string, userB: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ blockerId: userBlocksTable.blockerId })
+      .from(userBlocksTable)
+      .where(
+        or(
+          and(eq(userBlocksTable.blockerId, userA), eq(userBlocksTable.blockedId, userB)),
+          and(eq(userBlocksTable.blockerId, userB), eq(userBlocksTable.blockedId, userA)),
+        ),
+      )
+      .limit(1);
+    return Boolean(row);
   }
 
   async findTableIdByJoinCode(normalizedCode: string): Promise<string | null> {

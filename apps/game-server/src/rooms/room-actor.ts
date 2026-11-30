@@ -22,7 +22,10 @@ import {
   type GameMode,
   type PracticeConfig,
   QUICK_CHAT_PHRASES,
+  SPECTATOR_DEFAULT_DELAY_SECONDS,
   type RoomSeatInfo,
+  type SpectatorAccessReason,
+  type SpectatorClosedReason,
   type RulesetCode,
   type TableStatus,
   type TableVisibility,
@@ -62,6 +65,12 @@ import {
   emitSeatVacatedLifecycle,
 } from './room-lifecycle-notifier.js';
 import { createMatchStartBundle } from './room-match-starter.js';
+import {
+  SPECTATOR_TICK_INTERVAL_MS,
+  SpectatorRegistry,
+  type JoinSpectatorResult,
+} from '../spectators/spectator-registry.js';
+import { projectStateForSpectator } from '../spectators/spectator-projection.js';
 import { deliverRejoinDeltaOrResync } from './room-rejoin-helper.js';
 import {
   buildEmptyRoomSnapshot,
@@ -174,6 +183,14 @@ export class RoomActor {
    * `join` dejara al primero sin eventos: el jugador seguía "conectado" y no veía nada.
    */
   private readonly socketsBySeat = new Map<number, Set<Socket>>();
+  /**
+   * Espectadores (M10c). Viven **fuera** de `socketsBySeat` a propósito: así ningún evento con
+   * audiencia de asiento o de equipo puede llegarles, porque esa entrega recorre los asientos.
+   */
+  private readonly spectators = new SpectatorRegistry({
+    delaySeconds: SPECTATOR_DEFAULT_DELAY_SECONDS,
+  });
+  private spectatorTick: ReturnType<typeof setInterval> | null = null;
   private writeChain: Promise<void> = Promise.resolve();
 
   /** Estado público de la mesa (sin datos de juego), usado por el barrido de inactividad. */
@@ -278,6 +295,106 @@ export class RoomActor {
     this.timers.clearAll();
     this.clearBotTimer();
     this.socketsBySeat.clear();
+    if (this.spectatorTick) {
+      clearInterval(this.spectatorTick);
+      this.spectatorTick = null;
+    }
+    this.spectators.closeAll('SERVER_SHUTDOWN', this.deps.nowFn());
+  }
+
+  // ------------------------------------------------------------------ espectadores (M10c)
+
+  /** Presencia y política actual, para la API y para el panel. */
+  describeSpectators(): {
+    roomId: string;
+    count: number;
+    maxSpectators: number;
+    delaySeconds: number;
+    policy: SpectatorAccessReason | null;
+    spectators: ReturnType<SpectatorRegistry['describe']>['spectators'];
+  } {
+    const described = this.spectators.describe(this.roomId);
+    return {
+      ...described,
+      delaySeconds: this.spectators.getDelaySeconds(),
+      policy: this.spectators.getPolicy(),
+    };
+  }
+
+  getSpectatorCount(): number {
+    return this.spectators.count();
+  }
+
+  /**
+   * Abre o cierra la ventana de espectadores de esta sala.
+   *
+   * `policy = null` cierra la entrada para nuevos espectadores. A quien ya está mirando no se lo
+   * expulsa: cortar una transmisión en curso por un cambio administrativo castiga al público y no
+   * protege nada (el tramo ya visto ya se vio). Ver ADR-036.
+   */
+  setSpectatorAccess(policy: SpectatorAccessReason | null, delaySeconds: number): void {
+    this.spectators.setAccess(policy, delaySeconds);
+    if (policy !== null && !this.spectatorTick) {
+      // El tick publica el estado con la frecuencia con la que se puede retrasar (1 s). Se toma
+      // el estado **actual** en cada tick: lo que se entrega es siempre el snapshot viejo.
+      this.spectatorTick = setInterval(() => {
+        void this.publishSpectatorSnapshot().catch(() => undefined);
+      }, SPECTATOR_TICK_INTERVAL_MS);
+      this.spectatorTick.unref?.();
+    }
+    if (policy === null && this.spectatorTick) {
+      clearInterval(this.spectatorTick);
+      this.spectatorTick = null;
+    }
+    void this.publishSpectatorSnapshot();
+  }
+
+  /** Toma una foto del estado y la encola; el registro entrega lo que ya cumplió el retraso. */
+  async publishSpectatorSnapshot(): Promise<void> {
+    if (this.spectators.getPolicy() === null) return;
+    const snapshot = projectStateForSpectator({
+      roomId: this.roomId,
+      mode: this.mode,
+      rulesetCode: this.rulesetCode,
+      status: this.status,
+      matchId: this.matchId,
+      delaySeconds: this.spectators.getDelaySeconds(),
+      state: this.gameState,
+      nicknamesBySeat: new Map(this.seats.map((seat) => [seat.seat, seat.nickname])),
+      isBotBySeat: new Map(this.seats.map((seat) => [seat.seat, seat.isBot])),
+      connectedBySeat: new Map(this.seats.map((seat) => [seat.seat, seat.connected])),
+    });
+    this.spectators.recordSnapshot(snapshot, this.deps.nowFn());
+  }
+
+  /** Suma un socket como espectador. Idempotente por socket. */
+  async addSpectator(input: {
+    readonly socket: Socket;
+    readonly userId: string;
+    readonly nickname: string | null;
+    readonly policy: SpectatorAccessReason;
+  }): Promise<JoinSpectatorResult> {
+    const result = this.spectators.join(input);
+    if (result.ok) await this.publishSpectatorSnapshot();
+    return result;
+  }
+
+  handleSpectatorDisconnect(socket: Socket): void {
+    this.spectators.leave(socket.id);
+  }
+
+  /** Chat de espectadores: sólo frases predefinidas y con anti-flood. */
+  handleSpectatorChat(socket: Socket, phraseId: string): boolean {
+    return this.spectators.handleChat(socket.id, phraseId, this.deps.nowFn());
+  }
+
+  /** Cierra la transmisión para todos (partida terminada, sala cerrada, etc.). */
+  closeSpectators(reason: SpectatorClosedReason): void {
+    this.spectators.closeAll(reason, this.deps.nowFn());
+    if (this.spectatorTick) {
+      clearInterval(this.spectatorTick);
+      this.spectatorTick = null;
+    }
   }
 
   async persistInitialSnapshot(): Promise<void> {
@@ -746,6 +863,10 @@ export class RoomActor {
       this.turnWarningAt = null;
       this.revealedSeed = this.seedHexInMemory;
       this.encryptedSeed = null;
+      // La transmisión no se corta de golpe: el espectador recibe el final cuando su retraso lo
+      // alcanza. Se deja de encolar y se avisa del cierre a los 0 s sólo al terminar la sala; el
+      // aviso ordenado lo emite `closeSpectators` desde el cierre de la mesa.
+      void this.publishSpectatorSnapshot();
       for (let i = 0; i < this.seats.length; i++) {
         const s = this.seats[i]!;
         this.seats[i] = { ...s, ready: false };

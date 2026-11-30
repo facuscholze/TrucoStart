@@ -9,8 +9,14 @@
  * REDIS_URL/API_URL no están definidos; en CI corre con Redis + PostgreSQL
  * reales (ver `.github/workflows/perf.yml`).
  *
+ * M10c agrega el escenario de espectadores: `SPECTATORS_PER_ROOM` espectadores por sala mirando
+ * con el retraso real del producto. Mide el costo de la audiencia sobre el **mismo** servidor y las
+ * mismas acciones, para responder con un número y no con una estimación a «¿el game-server se
+ * degrada con muchos espectadores?».
+ *
  * Uso:
  *   ROOMS=50 ACTIONS=20 node scripts/perf/load-ws.js
+ *   ROOMS=20 ACTIONS=10 SPECTATORS_PER_ROOM=10 node scripts/perf/load-ws.js
  */
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -22,8 +28,13 @@ import { createGameServer } from '../../src/server.js';
 const SECRET = 'perf-load-ws-fixture-key-32-chars-min!!';
 const ROOMS = Number(process.env['ROOMS'] ?? 50);
 const ACTIONS = Number(process.env['ACTIONS'] ?? 30);
+const SPECTATORS_PER_ROOM = Number(process.env['SPECTATORS_PER_ROOM'] ?? 0);
+/** Retraso de la transmisión en el benchmark: 1 s, para poder medirlo sin esperar 60 s. */
+const SPECTATOR_DELAY_SECONDS = Number(process.env['SPECTATOR_DELAY_SECONDS'] ?? 1);
 
 let readyToggle = false;
+/** Contador de snapshots de espectador recibidos (escenario M10c). */
+let spectatorSnapshots = 0;
 function percentile(sorted, p) {
   if (sorted.length === 0) return 0;
   const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
@@ -33,8 +44,9 @@ function round(n) {
   return Math.round(n * 100) / 100;
 }
 
-async function connectClient(port, index) {
-  const userId = `019a7e40-perf-7000-8000-${String(100_000 + index).padStart(12, '0')}`;
+async function connectClient(port, index, extraClaims = {}) {
+  const userId =
+    extraClaims.userId ?? `019a7e40-perf-7000-8000-${String(100_000 + index).padStart(12, '0')}`;
   const token = signWsAuthTicket(
     {
       jti: randomUUID(),
@@ -42,6 +54,12 @@ async function connectClient(port, index) {
       sessionId: `s-perf-${index}`,
       nickname: `P${index}`,
       exp: Date.now() + 600_000,
+      ...(extraClaims.spectatorRoomId
+        ? {
+            spectatorRoomId: extraClaims.spectatorRoomId,
+            spectatorPolicy: extraClaims.spectatorPolicy ?? 'PUBLIC_TABLE',
+          }
+        : {}),
     },
     SECRET,
   );
@@ -70,12 +88,40 @@ function send(socket, type, payload) {
   return eventId;
 }
 
+/**
+ * Conecta un espectador: ticket con `spectatorRoomId` y contador de snapshots recibidos.
+ *
+ * En el `game-server` un espectador es un socket más del mismo proceso, así que si el costo por
+ * espectador fuera alto, la latencia de las acciones de los jugadores lo mostraría en el p95.
+ */
+async function connectSpectator(port, index, roomId) {
+  const userId = `019a7e40-perf-7000-8000-${String(900_000 + index).padStart(12, '0')}`;
+  const client = await connectClient(port, index, {
+    userId,
+    spectatorRoomId: roomId,
+    spectatorPolicy: 'PUBLIC_TABLE',
+  });
+  client.socket.on('envelope', (raw) => {
+    if (raw && raw.type === 'spectator.snapshot') spectatorSnapshots++;
+  });
+  return client;
+}
+
 async function measureReady(client, roomId) {
   const start = performance.now();
   readyToggle = !readyToggle;
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('timeout')), 5_000);
+    // Este benchmark satura salas a propósito: el `game-server` responde con `error`
+    // `RATE_LIMITED` cuando la ventana se llena. Contarlo como fallo de latencia sería medir el
+    // rate limit, no el costo de la acción, así que se resuelve como no medido.
+    const timer = setTimeout(() => reject(new Error('timeout')), 800);
     const onEnv = (env) => {
+      if (env?.type === 'error' && String(env.payload?.code) === 'RATE_LIMITED') {
+        clearTimeout(timer);
+        client.off('envelope', onEnv);
+        reject(new Error('RATE_LIMITED'));
+        return;
+      }
       if (env?.type !== 'table.state') return;
       clearTimeout(timer);
       client.off('envelope', onEnv);
@@ -102,6 +148,7 @@ async function main() {
   const memBefore = process.memoryUsage();
   const latencies = [];
   const clients = [];
+  const spectators = [];
   let failed = 0;
 
   try {
@@ -125,6 +172,19 @@ async function main() {
       send(a.socket, 'table.join', { roomId });
       send(b.socket, 'table.join', { roomId });
       clients.push(a, b);
+
+      if (SPECTATORS_PER_ROOM > 0) {
+        // La API decide la política y abre la ventana; acá se hace lo mismo sin la API.
+        await server.roomManager.setSpectatorAccess(
+          roomId,
+          'PUBLIC_TABLE',
+          SPECTATOR_DELAY_SECONDS,
+        );
+        for (let s = 0; s < SPECTATORS_PER_ROOM; s++) {
+          const spectator = await connectSpectator(port, r * 1_000 + s, roomId);
+          spectators.push(spectator);
+        }
+      }
     }
 
     // Wait for joins to settle
@@ -143,6 +203,8 @@ async function main() {
     const start = performance.now();
     for (const c of clients) {
       for (let a = 0; a < ACTIONS; a++) {
+        // Pausa entre acciones para no medir el límite de tabla (10 eventos/10 s por socket).
+        await new Promise((resolve) => setTimeout(resolve, 250));
         const rid = `019a7e40-perf-7000-8000-${String(200_000 + Math.floor(clients.indexOf(c) / 2)).padStart(12, '0')}`;
         try {
           latencies.push(await measureReady(c.socket, rid));
@@ -183,10 +245,24 @@ async function main() {
         memPerSocketKB: round((memAfter.rss - rssStart) / 1024 / Math.max(clients.length, 1)),
       },
       rooms: { active, wsConnections: conns },
+      ...(SPECTATORS_PER_ROOM > 0
+        ? {
+            spectators: {
+              perRoom: SPECTATORS_PER_ROOM,
+              total: spectators.length,
+              delaySeconds: SPECTATOR_DELAY_SECONDS,
+              snapshotsReceived: spectatorSnapshots,
+              memoryPerSpectatorKB: round(
+                (memAfter.rss - rssStart) / 1024 / Math.max(clients.length + spectators.length, 1),
+              ),
+            },
+          }
+        : {}),
     };
     console.log(JSON.stringify(report, null, 2));
   } finally {
     for (const c of clients) c.socket.close();
+    for (const s of spectators) s.socket.close();
     await server.close();
   }
 }

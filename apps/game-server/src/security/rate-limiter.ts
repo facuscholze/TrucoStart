@@ -30,6 +30,10 @@ export function classifyClientEventCategory(eventType: ClientEventType): WsRateL
     case 'practice.hint':
     case 'game.signal':
       return 'action';
+    // El chat de espectadores comparte la categoría de chat: mismas frases predefinidas, mismo
+    // límite por ventana. No hay categoría nueva porque no hay privilegio nuevo.
+    case 'spectator.chat':
+      return 'chat';
   }
 }
 

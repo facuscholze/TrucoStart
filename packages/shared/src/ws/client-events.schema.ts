@@ -1,12 +1,9 @@
 import { z } from 'zod';
 import { QuickChatPhraseIdSchema } from './quick-chat.js';
+import { RoomIdSchema } from './room-id.js';
+import { SpectatorChatPhraseIdSchema } from '../spectator/spectator.schema.js';
 
-export const RoomIdSchema = z
-  .string()
-  .trim()
-  .min(3)
-  .max(64)
-  .regex(/^[a-zA-Z0-9_-]+$/, 'roomId solo admite caracteres alfanuméricos, guion y guion bajo');
+export { RoomIdSchema };
 
 /**
  * Modos de mesa. `3v3` es el truco de 6 (tres equipos de 2): se juega igual que el resto,
@@ -103,6 +100,14 @@ export const GameRejoinPayloadSchema = z.object({
   lastSeq: z.number().int().nonnegative(),
 });
 
+/** Chat de espectadores: sólo frases predefinidas de la lista permitida (M10c). */
+export const SpectatorChatPayloadSchema = z
+  .object({
+    roomId: RoomIdSchema,
+    phraseId: SpectatorChatPhraseIdSchema,
+  })
+  .strict();
+
 const BaseClientFields = {
   eventId: z.string().min(8).max(128),
   seq: z.number().int().nonnegative().optional(),
@@ -152,6 +157,16 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     ...BaseClientFields,
     type: z.literal('practice.hint'),
     payload: z.object({ roomId: RoomIdSchema }),
+  }),
+  /**
+   * Un espectador sólo puede mandar esto. No existe «espectar desde un asiento»: para mirar se
+   * entra por el ticket de espectador (`POST /v1/tables/:id/spectator-ticket`) y el socket queda
+   * marcado como audiencia, con lo que ningún evento de juego le llega.
+   */
+  z.object({
+    ...BaseClientFields,
+    type: z.literal('spectator.chat'),
+    payload: SpectatorChatPayloadSchema,
   }),
 ]);
 

@@ -88,18 +88,8 @@ src/modules/tournaments/tests/tournaments.spec.ts` → **22 passed (22)**, tres 
   (`ECONNRESET` al bajar el navegador) y tampoco hay salida de red hacia el CDN de Playwright. Las
   capturas de ligas que cita `docs/STATE.md` son de la entrega 2 y no incluyen las pantallas
   nuevas de espectador.
-- **Auditoría axe de las pantallas nuevas.** La auditoría axe **sí corre en CI** y está en verde en
-  `46493400118` (job Playwright, 2m22s), pero cubre las rutas públicas, las autenticadas, la mesa
-  de práctica, las pantallas de liga y las escenas de seis asientos. **La vista de espectador
-  (`/mesa/:id/mirar`) todavía no está en ninguna de las dos auditorías**; queda como deuda explícita
-  de M10c, no de M10b.
-
-  _Actualización posterior a este reporte:_ se agregó `apps/web/e2e/m10c-espectador-a11y.spec.ts`,
-  que audita la vista contra el stack E2E real (mesa pública de dos invitados con partida en curso,
-  a 360 y 1200, axe WCAG 2.2 A/AA + desborde horizontal) y además comprueba en la pantalla los tres
-  invariantes: el aviso de retraso con su texto, ninguna carta que no se haya jugado y ningún campo
-  de texto libre en el chat. **No se pudo ejecutar en el sandbox** (falta `libnss3.so` para
-  Chromium); su verificación es la corrida de CI posterior.
+- **Nada más de M10b quedó sin verificar.** Lo que sigue pendiente es de M10c y no de esta entrega:
+  ver «Simulado, pendiente o no medido» del `docs/REPORTE-M10C-CIERRE.md`.
 
 ### No hecho
 
@@ -136,19 +126,17 @@ src/modules/tournaments/tests/tournaments.spec.ts` → **22 passed (22)**, tres 
   y el commit que cierra cada módulo documenta sus rutas en el mismo commit, pero conviene tener
   presente que **una ruta nueva en un controller rompe el gate de OpenAPI hasta documentarla**.
 
-- **`spectators.spec.ts` falló 1 vez de 3 corridas locales** (pasó al reintentar) con el
-  cronometraje del retraso al filo. No reapareció en CI ni en las corridas siguientes del sandbox,
-  pero si vuelve a aparecer hay que subir el margen (`delay + tick(1 s) + margen`), no bajar el
-  retraso.
-- **La memoria por espectador del benchmark no es citable:** tres corridas del mismo escenario
-  dieron `rssDelta` de +7,3 MB, +19,9 MB y **−18,8 MB** (con `rssBeforeMB` de 134,57). El GC del
-  sandbox domina la medición. Está anotado en `docs/PERF.md` para que nadie use esa cifra en una
-  decisión de capacidad; lo estable es el costo por snapshot y el p95 de las acciones, que no se
-  mueve.
+- **El mismo patrón de test frágil puede repetirse en otros casos de torneo**: afirmar un nombre o
+  un id concretos que salen de un desempate por UUID. Los siete desempates de liga y los de torneo
+  están documentados en `docs/RULES.md` §14.2; todo test que dependa de ellos debe fijar el dato que
+  desempata (rating, `createdAt` explícito), no confiar en el orden de la base.
+
+Los riesgos propios de espectadores (cronometraje del retraso, memoria del benchmark) están en
+`docs/REPORTE-M10C-CIERRE.md`, que es donde corresponden.
 
 ### Próximo paso propuesto
 
-M10c (espectadores) está funcionalmente cerrado en la misma rama y su reporte va aparte; lo que
-queda es la Etapa 4, que **no se empieza** sin pedido explícito. Si se retoma M10c, el primer paso
-es meter `/mesa/:id/mirar` en la auditoría axe y generar las capturas 360/1200 en un entorno con
-Chromium.
+Los cinco pendientes de M10b están cerrados y el CI de la rama está en verde. M10c (espectadores)
+también quedó cerrado en la misma rama, con su reporte en `docs/REPORTE-M10C-CIERRE.md`. Lo que
+queda es la Etapa 4, que **no se empieza** sin pedido explícito; antes, lo operativo pendiente son
+las capturas 360/1200 en un entorno con Chromium.

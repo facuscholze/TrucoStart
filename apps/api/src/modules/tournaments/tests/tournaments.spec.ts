@@ -132,9 +132,18 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
     clockMs = START.getTime() + minutes * 60_000;
   }
 
+  /**
+   * Crea personas, con rating opcional.
+   *
+   * `ratingMode` tiene que coincidir con el modo del torneo: el sembrado de un 2v2 lee el rating
+   * `2v2` de cada integrante, así que sembrar sólo `1v1` deja a los equipos sin rating, el
+   * desempate del sembrado cae en el `id` (UUID aleatorio) y el cuadro cambia entre corridas.
+   * Eso hacía que el test del torneo por equipos pasara en local y fallara en CI.
+   */
   async function seedUsers(
     count: number,
     ratingByIndex?: (index: number) => number,
+    ratingMode: '1v1' | '2v2' = '1v1',
   ): Promise<SeedUser[]> {
     const users: SeedUser[] = [];
     for (let index = 0; index < count; index++) {
@@ -152,7 +161,7 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
         await db.insert(ratingProfilesTable).values({
           seasonId,
           userId: id,
-          mode: '1v1',
+          mode: ratingMode,
           rating: ratingByIndex(index),
           matchesPlayed: 20,
           opponentsCount: 10,
@@ -792,8 +801,9 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
    */
   it('un torneo 2v2 se juega con equipos: mesa de 4 asientos, campeón y premios por integrante', async () => {
     const organizer = (await seedUsers(1))[0]!;
-    // 4 equipos de 2 = 8 personas.
-    const players = await seedUsers(8, (index) => 1900 - index * 40);
+    // 4 equipos de 2 = 8 personas, con rating en el modo del torneo para que el sembrado sea
+    // determinista (sin rating, el desempate del sembrado cae en el UUID y no lo es).
+    const players = await seedUsers(8, (index) => 1900 - index * 40, '2v2');
     const tournament = await service.create(
       organizer.principal,
       {

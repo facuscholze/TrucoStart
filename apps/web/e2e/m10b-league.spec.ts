@@ -41,7 +41,12 @@ async function apiCall(
   method: string,
   path: string,
   body?: unknown,
-): Promise<{ status: number; json: JsonObject | null; cookie: string | null }> {
+): Promise<{
+  status: number;
+  json: JsonObject | null;
+  cookie: string | null;
+  adminCookie: string | null;
+}> {
   const response = await fetch(`${API}${path}`, {
     method,
     headers: {
@@ -61,7 +66,17 @@ async function apiCall(
   const access = setCookie
     .map((entry) => entry.split(';')[0])
     .find((entry) => entry?.startsWith('truco_access='));
-  return { status: response.status, json: json as JsonObject | null, cookie: access ?? cookie };
+  // La sesión de staff vive en OTRA cookie (`truco_admin_access`): buscando sólo la del jugador,
+  // el login del panel «funcionaba» y la llamada siguiente respondía 401.
+  const admin = setCookie
+    .map((entry) => entry.split(';')[0])
+    .find((entry) => entry?.startsWith('truco_admin_access='));
+  return {
+    status: response.status,
+    json: json as JsonObject | null,
+    cookie: access ?? cookie,
+    adminCookie: admin ?? null,
+  };
 }
 
 async function newPlayer(browser: Browser, index: number): Promise<Player> {
@@ -384,7 +399,8 @@ test.describe('M10b — liga real de 4 jugadores', () => {
         totpCode: totpCode(ADMIN_TOTP_SECRET),
       });
       expect(adminLogin.status, 'login del panel con 2FA').toBe(200);
-      const adminCookie = adminLogin.cookie!;
+      expect(adminLogin.adminCookie, 'el panel devuelve su propia cookie de sesión').toBeTruthy();
+      const adminCookie = adminLogin.adminCookie!;
 
       // La auditoría de la liga muestra la jornada abierta antes del cierre.
       const auditBefore = await apiCall(adminCookie, 'GET', `/v1/admin/leagues/${leagueId}/audit`);

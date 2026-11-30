@@ -1,12 +1,13 @@
 # REPORTE DE CIERRE — M10c (espectadores)
 
-**Rama / commit final / PR:** `arena/e2f28059-trucostart` / último commit de código **`30de0ce`**
-(los commits posteriores sólo tocan `docs/`) / sin PR abierto — la entrega se empuja commit a
-commit sobre la rama de la sesión, como el resto de la Etapa 3.
+**Rama / commit final / PR:** `arena/e2f28059-trucostart` / último commit de código **`8eb2668`**
+(los posteriores sólo tocan `docs/`) / sin PR abierto — la entrega se empuja commit a commit sobre
+la rama de la sesión, como el resto de la Etapa 3.
 
 **CI:** el árbol de código de esta entrega es **`8eb2668`**, y su corrida es **`46530212890`** —
-**7/7 jobs en verde** (el único cambio de código respecto de `30de0ce` es el paso de CI que publica
-el test que falla). En `46498806784` sobre `f455242` el paso nuevo **«Spectator accessibility audit
+**7/7 jobs en verde**. El único cambio de código respecto de `30de0ce` es el paso de CI que publica
+el nombre del test que falla; la corrida siguiente sobre documentación (`46532076325`, `acae323`)
+también quedó **7/7**. En `46498806784` sobre `f455242` el paso nuevo **«Spectator accessibility audit
 (WCAG 2.2 A/AA, 360 and 1200)»** pasó dentro del job de auditorías (paso 15 de 37, `success`).
 También quedaron **7/7** `46506153103` (`30de0ce`), `46508249582` (`4de2c1b`), `46510209155`
 (`95b0894`) y `46512174688` (`59fa943`).

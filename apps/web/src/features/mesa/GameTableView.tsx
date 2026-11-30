@@ -122,6 +122,12 @@ export function GameTableView({
     { kind: 'FOLD' } | { kind: 'BID'; bid: WsCallBid } | null
   >(null);
   const [clockMs, setClockMs] = useState<number>(() => nowMsOverride ?? Date.now());
+  /**
+   * Envío del «listo» en curso. El estado real es siempre el del servidor
+   * (`mySeatFromLobby.ready`); esto sólo evita que un doble toque mande dos `table.ready`
+   * mientras viaja el primero. Se limpia solo cuando el asiento del servidor cambia.
+   */
+  const [readyPending, setReadyPending] = useState<boolean>(false);
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1200 : false,
   );
@@ -129,6 +135,21 @@ export function GameTableView({
   useEffect(() => {
     setCallTrayOpen(defaultCallTrayOpen);
   }, [defaultCallTrayOpen]);
+
+  const serverReady = Boolean(seats.find((s) => myUserId !== null && s.userId === myUserId)?.ready);
+  useEffect(() => {
+    // El servidor confirmó (o retiró) el «listo»: el envío pendiente ya no existe.
+    if (serverReady) setReadyPending(false);
+  }, [serverReady]);
+
+  // Confirmación que no llega: el cliente no espera para siempre. A los pocos segundos se libera
+  // el botón para reintentar, y reintentar es seguro porque `onTableReady` del actor escribe el
+  // valor (`ready = true`) y no un «toggle»: dos envíos del mismo «listo» dejan el mismo estado.
+  useEffect(() => {
+    if (!readyPending) return;
+    const timer = setTimeout(() => setReadyPending(false), 8_000);
+    return () => clearTimeout(timer);
+  }, [readyPending]);
 
   useEffect(() => {
     if (nowMsOverride !== undefined) {
@@ -442,16 +463,55 @@ export function GameTableView({
             {messagesEsAr.mesa.waitingRoomTitle}
           </h2>
           <p className="text-xs text-muted">{messagesEsAr.mesa.waitingRoomHint}</p>
-          <div className="flex justify-center">
-            <CallButton
-              tone="accept"
-              disabled={Boolean(mySeatFromLobby?.ready)}
-              onClick={() => onMarkReady(true)}
-            >
-              {mySeatFromLobby?.ready
-                ? messagesEsAr.mesa.readyConfirmedLabel
-                : messagesEsAr.mesa.markReadyCta}
-            </CallButton>
+          <div className="flex flex-col items-center gap-1">
+            {/*
+             * El control cambia de **tipo**, no de etiqueta: mientras no está listo hay un botón
+             * («¡Estoy listo!») y, después de confirmarlo el servidor, ese botón desaparece y queda
+             * un cartel `role="status"`. Así un segundo toque sobre el mismo control no puede
+             * deshacer el estado (antes el botón se renombraba y quedaba deshabilitado, lo que
+             * confundía a quien mira la pantalla y rompía los localizadores por nombre), y la
+             * confirmación se anuncia a lectores de pantalla desde `aria-live`.
+             *
+             * Mientras se envía, el botón se marca `aria-busy` y no acepta un segundo toque; el
+             * estado confirmado se deriva siempre del servidor (`mySeatFromLobby.ready`), nunca de
+             * un `useState` local que pueda mentir. Si la confirmación no llega (por ejemplo, se
+             * cayó la conexión justo después del clic), el botón vuelve a habilitarse cuando la
+             * conexión se restablece: reintentar es seguro porque `table.ready` es idempotente en
+             * el servidor.
+             */}
+            {mySeatFromLobby?.ready ? (
+              <span
+                role="status"
+                aria-live="polite"
+                aria-label={messagesEsAr.mesa.readyConfirmedAria}
+                data-testid="mesa-ready-confirmed"
+                className="inline-flex items-center gap-1.5 rounded-full border border-gold/50 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-gold"
+              >
+                <span aria-hidden="true">✓</span>
+                {messagesEsAr.mesa.readyConfirmedLabel}
+              </span>
+            ) : (
+              <>
+                <CallButton
+                  tone="accept"
+                  disabled={connectionStatus !== 'connected' || readyPending}
+                  ariaBusy={readyPending}
+                  onClick={() => {
+                    if (readyPending) return;
+                    setReadyPending(true);
+                    onMarkReady(true);
+                  }}
+                  aria-label={messagesEsAr.mesa.markReadyCta}
+                >
+                  {readyPending
+                    ? messagesEsAr.mesa.readySendingLabel
+                    : messagesEsAr.mesa.markReadyCta}
+                </CallButton>
+                {connectionStatus !== 'connected' && (
+                  <p className="text-[11px] text-muted">{messagesEsAr.mesa.readyOfflineHint}</p>
+                )}
+              </>
+            )}
           </div>
         </div>
       )}

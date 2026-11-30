@@ -12,6 +12,12 @@ export interface CallButtonProps {
   readonly active?: boolean;
   readonly reducedMotion?: boolean;
   readonly ariaLabel?: string;
+  /**
+   * `true` mientras la acción está viajando al servidor: el control queda deshabilitado y un
+   * lector de pantalla lo anuncia como ocupado. Un botón «ocupado» no debe aceptar un segundo
+   * toque, porque la acción todavía no se confirmó.
+   */
+  readonly ariaBusy?: boolean;
   readonly onClick?: () => void;
 }
 
@@ -56,6 +62,7 @@ export function CallButton({
   active = false,
   reducedMotion,
   ariaLabel,
+  ariaBusy,
   onClick,
 }: CallButtonProps) {
   const prefersReduced = usePrefersReducedMotion(reducedMotion);
@@ -67,6 +74,7 @@ export function CallButton({
       disabled={disabled}
       aria-label={ariaLabel}
       aria-pressed={active || undefined}
+      aria-busy={ariaBusy || undefined}
       onClick={disabled ? undefined : onClick}
       style={{
         display: 'inline-flex',

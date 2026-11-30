@@ -8,7 +8,6 @@ import {
   type CreateLeagueRequest,
   type LeagueCloseResult,
   type LeagueDetail,
-  type LeagueDivision,
   type LeagueListQuery,
   type LeagueListResponse,
   type LeagueMatchView,
@@ -32,19 +31,10 @@ import { generateUuidV7 } from '../../common/uuidv7.js';
 import type { AppTransaction } from '../../db/database.provider.js';
 import {
   cosmeticCatalogTable,
-  leagueClosuresTable,
-  leagueMatchesTable,
-  leagueMovementsTable,
-  leaguePrizeAwardsTable,
-  leaguePrizesTable,
-  leagueReschedulesTable,
-  leagueRoundsTable,
-  leaguesTable,
   socialNotificationsTable,
   userCosmeticsTable,
   walletTransactionsTable,
 } from '../../db/schema/index.js';
-import type { AdminPrincipal } from '../admin/admin-auth.service.js';
 import { AuditRepository } from '../audit/audit.repository.js';
 import type { AuthenticatedPrincipal } from '../auth/guards/session-auth.guard.js';
 import {
@@ -59,7 +49,7 @@ import {
   GAME_ROOM_PROVISIONER,
   type GameRoomProvisioner,
 } from '../lobby/ports/game-room-provisioner.js';
-import { buildSchedule, roundsForParticipants } from './league-schedule.js';
+import { buildSchedule } from './league-schedule.js';
 import { LEAGUES_RUNTIME_CONFIG, type LeaguesRuntimeConfig } from './leagues.config.js';
 import {
   LeaguesRepository,
@@ -1023,11 +1013,18 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
     for (const match of pending) {
       try {
         const room = await this.provisionMatchRoom(league, match, now);
-        await this.repository.transaction(async (tx) => {
+        const assigned = await this.repository.transaction(async (tx) => {
           const locked = await this.repository.lockMatch(tx, match.id);
-          if (!locked || locked.roomId !== null) return;
+          if (!locked || locked.roomId !== null) return false;
           await this.repository.setMatchRoom(tx, match.id, room.roomId);
+          return true;
         });
+        if (!assigned) continue;
+        // El aviso de partida pendiente sale **cuando la sala existe**: antes de eso el jugador
+        // recibiría un aviso de una partida a la que todavía no puede entrar.
+        for (const userId of [match.homeUserId, match.awayUserId]) {
+          await this.notifyMatchPending(userId, league.id, match, now);
+        }
       } catch {
         // La partida queda `READY` sin sala y el próximo barrido lo reintenta, igual que en
         // torneos: no se pierde la partida por un aprovisionamiento fallido.
@@ -1533,6 +1530,51 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
     }
   }
 
+  /**
+   * Aviso de partida de liga pendiente, uno por jugador.
+   *
+   * La clave de deduplicación es por cruce y persona, así que un reintento del barrido no vuelve a
+   * avisar de la misma partida. `LEAGUE_MATCH_PENDING` estaba en el contrato de M9a y en la
+   * migración de tipos, pero no se emitía: el jugador se enteraba de su partida sólo si entraba a
+   * mirar la pantalla.
+   */
+  private async notifyMatchPending(
+    userId: string,
+    leagueId: string,
+    match: LeagueMatchRow,
+    now: Date,
+  ): Promise<void> {
+    const [inserted] = await this.repository.database
+      .insert(socialNotificationsTable)
+      .values({
+        id: generateUuidV7(now.getTime()),
+        userId,
+        type: 'LEAGUE_MATCH_PENDING',
+        referenceId: leagueId,
+        payload: {
+          leagueId,
+          leagueMatchId: match.id,
+          roundNumber: match.roundNumber,
+          deadlineAt: match.deadlineAt?.toISOString() ?? null,
+          dedupeKey: `league-match:${match.id}:${userId}`,
+        },
+        createdAt: now,
+      })
+      .onConflictDoNothing()
+      .returning({ id: socialNotificationsTable.id });
+    if (!inserted) return;
+    this.realtime.emitSocialNotification(userId, {
+      id: inserted.id,
+      type: 'LEAGUE_MATCH_PENDING',
+      actorUserId: null,
+      actorNickname: null,
+      referenceId: leagueId,
+      tableId: null,
+      createdAt: now.toISOString(),
+      readAt: null,
+    } as never);
+  }
+
   private async notifyRoundOpen(round: LeagueRoundRow): Promise<void> {
     await this.notifyParticipants(round.leagueId, {
       type: 'LEAGUE_ROUND_OPEN',
@@ -1597,18 +1639,3 @@ function notFound(): DomainApiException {
     reason: 'LEAGUE_NOT_FOUND',
   });
 }
-
-/** Reexportado para el panel: cuántas jornadas implica un plantel (informativo). */
-export { roundsForParticipants };
-export type { AdminPrincipal };
-export type { LeagueDivision };
-export {
-  leagueMatchesTable,
-  leagueRoundsTable,
-  leaguePrizesTable,
-  leagueClosuresTable,
-  leagueMovementsTable,
-  leaguePrizeAwardsTable,
-  leagueReschedulesTable,
-  leaguesTable,
-};

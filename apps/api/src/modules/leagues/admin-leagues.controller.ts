@@ -7,16 +7,15 @@ import {
   Inject,
   Param,
   Post,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { LeagueCloseResultSchema, LeagueListQuerySchema } from '@truco/shared';
-import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { parseWithZod } from '../../common/zod-validation.js';
 import type { AdminPrincipal } from '../admin/admin-auth.service.js';
 import { CurrentAdmin } from '../admin/guards/current-admin.decorator.js';
 import { AdminAuthGuard, RequirePermission } from '../admin/guards/admin-auth.guard.js';
+import type { AuthenticatedPrincipal } from '../auth/guards/session-auth.guard.js';
 import { LeaguesService } from './leagues.service.js';
 
 const IdParamSchema = z.object({ id: z.string().uuid() }).strict();
@@ -36,10 +35,12 @@ export class AdminLeaguesController {
   constructor(@Inject(LeaguesService) private readonly leagues: LeaguesService) {}
 
   @Get()
-  async list(@Req() _request: FastifyRequest) {
-    void _request;
-    // El panel lista con el mismo contrato que la web: una sola forma de leer ligas.
-    return await this.leagues.list(asViewer(), parseWithZod(LeagueListQuerySchema, {}));
+  @RequirePermission('leagues:manage')
+  async list(@CurrentAdmin() admin: AdminPrincipal) {
+    // El panel lista con el mismo contrato que la web: una sola forma de leer ligas. El listado
+    // sí exige permiso (leer la operación de ligas es una capacidad de staff), y se le pasa el
+    // principal **real** del administrador en vez de un objeto ficticio con `as never`.
+    return await this.leagues.list(toPrincipal(admin), parseWithZod(LeagueListQuerySchema, {}));
   }
 
   @Get(':id/audit')
@@ -85,11 +86,21 @@ export class AdminLeaguesController {
  * El listado del panel reutiliza el contrato del jugador. Un administrador ve lo mismo que
  * cualquiera en el listado (la información pública de una liga no cambia por rol); lo que cambia
  * es lo que puede hacer, y eso lo decide `@RequirePermission`.
+ *
+ * Se arma un principal completo a partir de la sesión de staff real. Antes se pasaba un literal
+ * con `userId` todo ceros y un `as never`: el `as never` desactiva justamente la comprobación que
+ * habría avisado que al objeto le faltaban campos, y todo dato derivado del `userId` (por ejemplo
+ * `isParticipant`) se calculaba sobre un usuario que no existe, en vez de sobre el operador.
  */
-function asViewer() {
+function toPrincipal(admin: AdminPrincipal): AuthenticatedPrincipal {
   return {
-    userId: '00000000-0000-0000-0000-000000000000',
-    nickname: 'admin',
-    role: 'ADMIN',
-  } as never;
+    userId: admin.userId,
+    sessionId: admin.sessionId,
+    familyId: admin.sessionId,
+    nickname: admin.nickname,
+    email: admin.email ?? null,
+    isGuest: false,
+    emailVerified: true,
+    role: admin.role,
+  };
 }

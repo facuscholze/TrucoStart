@@ -1080,4 +1080,41 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
     expect(result.awardedPrizes).toBe(1);
     void users;
   });
+
+  it('avisa la partida pendiente cuando la sala está lista, una sola vez por jugador', async () => {
+    const { leagueId, users } = await setUpLeague({ players: 4 });
+    await atFirstRound(leagueId);
+    await service.runMaintenance();
+
+    const matches = await db
+      .select()
+      .from(leagueMatchesTable)
+      .where(eq(leagueMatchesTable.leagueId, leagueId));
+    const firstRoundMatches = matches.filter((match) => match.roundNumber === 1);
+    expect(firstRoundMatches.length).toBe(2);
+
+    const notifications = await db
+      .select()
+      .from(socialNotificationsTable)
+      .where(eq(socialNotificationsTable.referenceId, leagueId));
+    const pending = notifications.filter((row) => row.type === 'LEAGUE_MATCH_PENDING');
+    // Dos partidas × dos jugadores: un aviso por persona y cruce.
+    expect(pending).toHaveLength(4);
+    for (const userId of users.map((user) => user.id)) {
+      const mine = pending.filter((row) => row.userId === userId);
+      expect(mine).toHaveLength(1);
+      expect((mine[0]!.payload as { leagueMatchId?: string }).leagueMatchId).toBeTruthy();
+    }
+
+    // Un segundo barrido no repite el aviso.
+    at(32);
+    await service.runMaintenance();
+    const again = (
+      await db
+        .select()
+        .from(socialNotificationsTable)
+        .where(eq(socialNotificationsTable.referenceId, leagueId))
+    ).filter((row) => row.type === 'LEAGUE_MATCH_PENDING');
+    expect(again).toHaveLength(4);
+  });
 });

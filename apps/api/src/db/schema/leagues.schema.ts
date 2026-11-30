@@ -12,9 +12,8 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { matchesTable, rulesetsTable } from './gameplay-governance.schema.js';
+import { matchesTable, ratingSeasonsTable, rulesetsTable } from './gameplay-governance.schema.js';
 import { usersTable } from './identity.schema.js';
-import { ratingSeasonsTable } from './gameplay-governance.schema.js';
 
 /**
  * Ligas por temporada (M10b, entrega 2).

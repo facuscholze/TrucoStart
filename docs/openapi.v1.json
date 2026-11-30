@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Mesa de Truco — HTTP API v1",
-    "version": "0.7.0",
-    "description": "API HTTP v1 para autenticación segura, perfiles con controles de privacidad, historial verificable de partidas, grafo social, progresión persistente con moneda virtual simbólica, matchmaking competitivo con Glicko-2, rankings públicos y revisión humana de integridad."
+    "version": "0.8.0",
+    "description": "API HTTP v1 para autenticación segura, perfiles con controles de privacidad, historial verificable de partidas, grafo social, progresión persistente con moneda virtual simbólica, matchmaking competitivo con Glicko-2, rankings públicos y revisión humana de integridad, torneos de eliminación (M10a) y ligas por temporada con divisiones (M10b). Ningún torneo ni liga tiene inscripción con costo ni premios con valor económico."
   },
   "servers": [
     {
@@ -3137,6 +3137,3264 @@
           },
           "reversed": {
             "type": "boolean"
+          }
+        }
+      },
+      "TournamentStatus": {
+        "type": "string",
+        "enum": ["DRAFT", "REGISTRATION", "CHECK_IN", "IN_PROGRESS", "FINISHED", "CANCELLED"]
+      },
+      "TournamentFormat": {
+        "type": "string",
+        "enum": ["SINGLE_ELIMINATION", "DOUBLE_ELIMINATION"]
+      },
+      "TournamentMode": {
+        "type": "string",
+        "enum": ["1v1", "2v2"]
+      },
+      "TournamentVisibility": {
+        "type": "string",
+        "enum": ["OFFICIAL", "PRIVATE"]
+      },
+      "TournamentPrize": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "coins": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "cosmeticId": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cosmeticName": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["position", "cosmeticName"],
+        "additionalProperties": false
+      },
+      "CreateTournamentRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 60
+          },
+          "format": {
+            "type": "string",
+            "enum": ["SINGLE_ELIMINATION", "DOUBLE_ELIMINATION"]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": ["OFFICIAL", "PRIVATE"]
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 64
+          },
+          "rules": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": ["1v1", "2v2"]
+              },
+              "rulesetCode": {
+                "type": "string",
+                "enum": [
+                  "ar-standard-v1",
+                  "ar-sin-flor-v1",
+                  "ar-corto-15-v1",
+                  "ar-corto-15-flor-v1"
+                ]
+              },
+              "targetScore": {
+                "type": "integer",
+                "minimum": 15,
+                "maximum": 30
+              },
+              "florEnabled": {
+                "type": "boolean"
+              },
+              "turnTimeoutMs": {
+                "type": "integer",
+                "minimum": 10000,
+                "maximum": 60000
+              }
+            },
+            "required": ["mode", "rulesetCode", "targetScore", "florEnabled", "turnTimeoutMs"],
+            "additionalProperties": false
+          },
+          "registrationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10080
+          },
+          "checkInMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120
+          },
+          "noShowMinutes": {
+            "default": 10,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "prizes": {
+            "default": [],
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 64
+                },
+                "coins": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "cosmeticId": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["position"],
+              "additionalProperties": false
+            }
+          },
+          "official": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "format",
+          "visibility",
+          "capacity",
+          "rules",
+          "registrationMinutes",
+          "checkInMinutes"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCreateTournamentRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 60
+          },
+          "format": {
+            "type": "string",
+            "enum": ["SINGLE_ELIMINATION", "DOUBLE_ELIMINATION"]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": ["OFFICIAL", "PRIVATE"]
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 64
+          },
+          "rules": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": ["1v1", "2v2"]
+              },
+              "rulesetCode": {
+                "type": "string",
+                "enum": [
+                  "ar-standard-v1",
+                  "ar-sin-flor-v1",
+                  "ar-corto-15-v1",
+                  "ar-corto-15-flor-v1"
+                ]
+              },
+              "targetScore": {
+                "type": "integer",
+                "minimum": 15,
+                "maximum": 30
+              },
+              "florEnabled": {
+                "type": "boolean"
+              },
+              "turnTimeoutMs": {
+                "type": "integer",
+                "minimum": 10000,
+                "maximum": 60000
+              }
+            },
+            "required": ["mode", "rulesetCode", "targetScore", "florEnabled", "turnTimeoutMs"],
+            "additionalProperties": false
+          },
+          "registrationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10080
+          },
+          "checkInMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120
+          },
+          "noShowMinutes": {
+            "default": 10,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "prizes": {
+            "default": [],
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 64
+                },
+                "coins": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "cosmeticId": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["position"],
+              "additionalProperties": false
+            }
+          },
+          "official": {
+            "default": false,
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "name",
+          "format",
+          "visibility",
+          "capacity",
+          "rules",
+          "registrationMinutes",
+          "checkInMinutes",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCancelTournamentRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          }
+        },
+        "required": ["reason"],
+        "additionalProperties": false
+      },
+      "AdminAdvanceTournamentRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          }
+        },
+        "required": ["reason"],
+        "additionalProperties": false
+      },
+      "AdminResolveTournamentIncidentRequest": {
+        "type": "object",
+        "properties": {
+          "matchId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "winnerUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500
+          }
+        },
+        "required": ["matchId", "winnerUserId", "reason"],
+        "additionalProperties": false
+      },
+      "RegisterTeamRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 40
+          },
+          "teammateUserIds": {
+            "minItems": 1,
+            "maxItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        },
+        "required": ["name", "teammateUserIds"],
+        "additionalProperties": false
+      },
+      "TournamentJoinByCodeRequest": {
+        "type": "object",
+        "properties": {
+          "joinCode": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 12
+          }
+        },
+        "required": ["joinCode"],
+        "additionalProperties": false
+      },
+      "TournamentSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": ["SINGLE_ELIMINATION", "DOUBLE_ELIMINATION"]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": ["OFFICIAL", "PRIVATE"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT", "REGISTRATION", "CHECK_IN", "IN_PROGRESS", "FINISHED", "CANCELLED"]
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["1v1", "2v2"]
+          },
+          "rulesetCode": {
+            "type": "string",
+            "enum": ["ar-standard-v1", "ar-sin-flor-v1", "ar-corto-15-v1", "ar-corto-15-flor-v1"]
+          },
+          "targetScore": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "florEnabled": {
+            "type": "boolean"
+          },
+          "turnTimeoutMs": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "registeredCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "checkedInCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "joinCode": {
+            "type": ["string", "null"]
+          },
+          "registrationClosesAt": {
+            "type": "string"
+          },
+          "checkInClosesAt": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": ["string", "null"]
+          },
+          "finishedAt": {
+            "type": ["string", "null"]
+          },
+          "cancelledReason": {
+            "type": ["string", "null"]
+          },
+          "createdByNickname": {
+            "type": "string"
+          },
+          "isParticipant": {
+            "type": "boolean"
+          },
+          "isOrganizer": {
+            "type": "boolean"
+          },
+          "prizes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 64
+                },
+                "coins": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "cosmeticId": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cosmeticName": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["position", "coins", "cosmeticId", "cosmeticName"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "format",
+          "visibility",
+          "status",
+          "mode",
+          "rulesetCode",
+          "targetScore",
+          "florEnabled",
+          "turnTimeoutMs",
+          "capacity",
+          "registeredCount",
+          "checkedInCount",
+          "joinCode",
+          "registrationClosesAt",
+          "checkInClosesAt",
+          "startsAt",
+          "finishedAt",
+          "cancelledReason",
+          "createdByNickname",
+          "isParticipant",
+          "isOrganizer",
+          "prizes"
+        ],
+        "additionalProperties": false
+      },
+      "TournamentListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "format": {
+                  "type": "string",
+                  "enum": ["SINGLE_ELIMINATION", "DOUBLE_ELIMINATION"]
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": ["OFFICIAL", "PRIVATE"]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "DRAFT",
+                    "REGISTRATION",
+                    "CHECK_IN",
+                    "IN_PROGRESS",
+                    "FINISHED",
+                    "CANCELLED"
+                  ]
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": ["1v1", "2v2"]
+                },
+                "rulesetCode": {
+                  "type": "string",
+                  "enum": [
+                    "ar-standard-v1",
+                    "ar-sin-flor-v1",
+                    "ar-corto-15-v1",
+                    "ar-corto-15-flor-v1"
+                  ]
+                },
+                "targetScore": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "florEnabled": {
+                  "type": "boolean"
+                },
+                "turnTimeoutMs": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "capacity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "registeredCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "checkedInCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "joinCode": {
+                  "type": ["string", "null"]
+                },
+                "registrationClosesAt": {
+                  "type": "string"
+                },
+                "checkInClosesAt": {
+                  "type": "string"
+                },
+                "startsAt": {
+                  "type": ["string", "null"]
+                },
+                "finishedAt": {
+                  "type": ["string", "null"]
+                },
+                "cancelledReason": {
+                  "type": ["string", "null"]
+                },
+                "createdByNickname": {
+                  "type": "string"
+                },
+                "isParticipant": {
+                  "type": "boolean"
+                },
+                "isOrganizer": {
+                  "type": "boolean"
+                },
+                "prizes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "position": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 64
+                      },
+                      "coins": {
+                        "default": 0,
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "cosmeticId": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "cosmeticName": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["position", "coins", "cosmeticId", "cosmeticName"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "format",
+                "visibility",
+                "status",
+                "mode",
+                "rulesetCode",
+                "targetScore",
+                "florEnabled",
+                "turnTimeoutMs",
+                "capacity",
+                "registeredCount",
+                "checkedInCount",
+                "joinCode",
+                "registrationClosesAt",
+                "checkInClosesAt",
+                "startsAt",
+                "finishedAt",
+                "cancelledReason",
+                "createdByNickname",
+                "isParticipant",
+                "isOrganizer",
+                "prizes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["items", "nextCursor"],
+        "additionalProperties": false
+      },
+      "TournamentDetailResponse": {
+        "type": "object",
+        "properties": {
+          "tournament": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string",
+                "enum": ["SINGLE_ELIMINATION", "DOUBLE_ELIMINATION"]
+              },
+              "visibility": {
+                "type": "string",
+                "enum": ["OFFICIAL", "PRIVATE"]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "DRAFT",
+                  "REGISTRATION",
+                  "CHECK_IN",
+                  "IN_PROGRESS",
+                  "FINISHED",
+                  "CANCELLED"
+                ]
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["1v1", "2v2"]
+              },
+              "rulesetCode": {
+                "type": "string",
+                "enum": [
+                  "ar-standard-v1",
+                  "ar-sin-flor-v1",
+                  "ar-corto-15-v1",
+                  "ar-corto-15-flor-v1"
+                ]
+              },
+              "targetScore": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "florEnabled": {
+                "type": "boolean"
+              },
+              "turnTimeoutMs": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "capacity": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "registeredCount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "checkedInCount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "joinCode": {
+                "type": ["string", "null"]
+              },
+              "registrationClosesAt": {
+                "type": "string"
+              },
+              "checkInClosesAt": {
+                "type": "string"
+              },
+              "startsAt": {
+                "type": ["string", "null"]
+              },
+              "finishedAt": {
+                "type": ["string", "null"]
+              },
+              "cancelledReason": {
+                "type": ["string", "null"]
+              },
+              "createdByNickname": {
+                "type": "string"
+              },
+              "isParticipant": {
+                "type": "boolean"
+              },
+              "isOrganizer": {
+                "type": "boolean"
+              },
+              "prizes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "position": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 64
+                    },
+                    "coins": {
+                      "default": 0,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100000
+                    },
+                    "cosmeticId": {
+                      "default": null,
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "cosmeticName": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "required": ["position", "coins", "cosmeticId", "cosmeticName"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "format",
+              "visibility",
+              "status",
+              "mode",
+              "rulesetCode",
+              "targetScore",
+              "florEnabled",
+              "turnTimeoutMs",
+              "capacity",
+              "registeredCount",
+              "checkedInCount",
+              "joinCode",
+              "registrationClosesAt",
+              "checkInClosesAt",
+              "startsAt",
+              "finishedAt",
+              "cancelledReason",
+              "createdByNickname",
+              "isParticipant",
+              "isOrganizer",
+              "prizes"
+            ],
+            "additionalProperties": false
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "nickname": {
+                  "type": "string"
+                },
+                "seed": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "REGISTERED",
+                    "CHECKED_IN",
+                    "NO_SHOW",
+                    "WITHDRAWN",
+                    "DISQUALIFIED",
+                    "ELIMINATED",
+                    "WINNER"
+                  ]
+                },
+                "registeredAt": {
+                  "type": "string"
+                },
+                "checkedInAt": {
+                  "type": ["string", "null"]
+                },
+                "rating": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "userId",
+                "nickname",
+                "seed",
+                "status",
+                "registeredAt",
+                "checkedInAt",
+                "rating"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "seed": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "captainUserId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "members": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "userId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "nickname": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "REGISTERED",
+                          "CHECKED_IN",
+                          "NO_SHOW",
+                          "WITHDRAWN",
+                          "DISQUALIFIED",
+                          "ELIMINATED",
+                          "WINNER"
+                        ]
+                      }
+                    },
+                    "required": ["userId", "nickname", "status"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["id", "name", "seed", "captainUserId", "members"],
+              "additionalProperties": false
+            }
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "round": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "slot": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "bracket": {
+                  "type": "string",
+                  "enum": ["WINNERS", "LOSERS", "GRAND_FINAL"]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["SCHEDULED", "READY", "IN_PROGRESS", "COMPLETED", "FORFEITED"]
+                },
+                "homeNickname": {
+                  "type": ["string", "null"]
+                },
+                "awayNickname": {
+                  "type": ["string", "null"]
+                },
+                "homeUserId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "awayUserId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "winnerUserId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "homeTeamId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "awayTeamId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "winnerTeamId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "roomId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "deadlineAt": {
+                  "type": ["string", "null"]
+                },
+                "forfeitReason": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["NO_SHOW", "ABANDON", "DISQUALIFIED"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "startedAt": {
+                  "type": ["string", "null"]
+                },
+                "completedAt": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": [
+                "id",
+                "round",
+                "slot",
+                "bracket",
+                "status",
+                "homeNickname",
+                "awayNickname",
+                "homeUserId",
+                "awayUserId",
+                "winnerUserId",
+                "homeTeamId",
+                "awayTeamId",
+                "winnerTeamId",
+                "roomId",
+                "deadlineAt",
+                "forfeitReason",
+                "startedAt",
+                "completedAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "standings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "nickname": {
+                  "type": "string"
+                },
+                "seed": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "eliminationRound": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "tiebreakNote": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "position",
+                "userId",
+                "nickname",
+                "seed",
+                "eliminationRound",
+                "tiebreakNote"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "myNextMatch": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "round": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "slot": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "bracket": {
+                    "type": "string",
+                    "enum": ["WINNERS", "LOSERS", "GRAND_FINAL"]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": ["SCHEDULED", "READY", "IN_PROGRESS", "COMPLETED", "FORFEITED"]
+                  },
+                  "homeNickname": {
+                    "type": ["string", "null"]
+                  },
+                  "awayNickname": {
+                    "type": ["string", "null"]
+                  },
+                  "homeUserId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "awayUserId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "winnerUserId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "homeTeamId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "awayTeamId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "winnerTeamId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "roomId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "deadlineAt": {
+                    "type": ["string", "null"]
+                  },
+                  "forfeitReason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["NO_SHOW", "ABANDON", "DISQUALIFIED"]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "startedAt": {
+                    "type": ["string", "null"]
+                  },
+                  "completedAt": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": [
+                  "id",
+                  "round",
+                  "slot",
+                  "bracket",
+                  "status",
+                  "homeNickname",
+                  "awayNickname",
+                  "homeUserId",
+                  "awayUserId",
+                  "winnerUserId",
+                  "homeTeamId",
+                  "awayTeamId",
+                  "winnerTeamId",
+                  "roomId",
+                  "deadlineAt",
+                  "forfeitReason",
+                  "startedAt",
+                  "completedAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canRegister": {
+            "type": "boolean"
+          },
+          "canCheckIn": {
+            "type": "boolean"
+          },
+          "registrationClosedReason": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": [
+          "tournament",
+          "participants",
+          "teams",
+          "matches",
+          "standings",
+          "myNextMatch",
+          "canRegister",
+          "canCheckIn",
+          "registrationClosedReason"
+        ],
+        "additionalProperties": false
+      },
+      "TournamentMatchView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "round": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "bracket": {
+            "type": "string",
+            "enum": ["WINNERS", "LOSERS", "GRAND_FINAL"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["SCHEDULED", "READY", "IN_PROGRESS", "COMPLETED", "FORFEITED"]
+          },
+          "homeNickname": {
+            "type": ["string", "null"]
+          },
+          "awayNickname": {
+            "type": ["string", "null"]
+          },
+          "homeUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "awayUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "winnerUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "homeTeamId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "awayTeamId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "winnerTeamId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roomId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deadlineAt": {
+            "type": ["string", "null"]
+          },
+          "forfeitReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["NO_SHOW", "ABANDON", "DISQUALIFIED"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startedAt": {
+            "type": ["string", "null"]
+          },
+          "completedAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": [
+          "id",
+          "round",
+          "slot",
+          "bracket",
+          "status",
+          "homeNickname",
+          "awayNickname",
+          "homeUserId",
+          "awayUserId",
+          "winnerUserId",
+          "homeTeamId",
+          "awayTeamId",
+          "winnerTeamId",
+          "roomId",
+          "deadlineAt",
+          "forfeitReason",
+          "startedAt",
+          "completedAt"
+        ],
+        "additionalProperties": false
+      },
+      "CreateTournamentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tournament"],
+        "properties": {
+          "tournament": {
+            "$ref": "#/components/schemas/TournamentSummary"
+          }
+        }
+      },
+      "RegisterForTournamentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["participant", "tournament"],
+        "properties": {
+          "participant": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "userId",
+              "nickname",
+              "seed",
+              "status",
+              "registeredAt",
+              "checkedInAt",
+              "rating"
+            ],
+            "properties": {
+              "userId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nickname": {
+                "type": "string"
+              },
+              "seed": {
+                "type": ["integer", "null"]
+              },
+              "status": {
+                "type": "string"
+              },
+              "registeredAt": {
+                "type": "string"
+              },
+              "checkedInAt": {
+                "type": ["string", "null"]
+              },
+              "rating": {
+                "type": ["integer", "null"]
+              }
+            }
+          },
+          "tournament": {
+            "$ref": "#/components/schemas/TournamentSummary"
+          }
+        }
+      },
+      "RegisterTeamResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["teamId", "participants"],
+        "properties": {
+          "teamId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "participants": {
+            "type": "integer"
+          }
+        }
+      },
+      "MyNextTournamentMatchResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["match", "tournament"],
+        "properties": {
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TournamentMatchView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tournament": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "name"],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TournamentJoinCodeResolution": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tournamentId", "name", "visibility"],
+        "properties": {
+          "tournamentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/TournamentVisibility"
+          }
+        }
+      },
+      "WithdrawnResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["withdrawn"],
+        "properties": {
+          "withdrawn": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "CheckedInResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["checkedIn"],
+        "properties": {
+          "checkedIn": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "CancelledTournamentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cancelled"],
+        "properties": {
+          "cancelled": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "AdvancedTournamentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["advanced"],
+        "properties": {
+          "advanced": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "ResolvedIncidentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["resolved"],
+        "properties": {
+          "resolved": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "LeagueMode": {
+        "type": "string",
+        "enum": ["1v1", "2v2"]
+      },
+      "LeagueDivision": {
+        "type": "string",
+        "enum": ["BRONCE", "PLATA", "ORO", "PLATINO"]
+      },
+      "LeagueStatus": {
+        "type": "string",
+        "enum": ["DRAFT", "REGISTRATION", "ACTIVE", "CLOSING", "FINISHED", "CANCELLED"]
+      },
+      "LeagueTiebreaker": {
+        "type": "string",
+        "enum": [
+          "POINTS",
+          "HEAD_TO_HEAD",
+          "WINS",
+          "SCORE_DIFFERENCE",
+          "SCORE_FOR",
+          "FEWER_NO_SHOWS",
+          "SEED"
+        ]
+      },
+      "LeagueParticipantStatus": {
+        "type": "string",
+        "enum": ["REGISTERED", "ACTIVE", "WITHDRAWN", "DISQUALIFIED", "PROMOTED", "RELEGATED"]
+      },
+      "LeagueStandingRow": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["REGISTERED", "ACTIVE", "WITHDRAWN", "DISQUALIFIED", "PROMOTED", "RELEGATED"]
+          },
+          "played": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "playedReal": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "wins": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "losses": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "noShows": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "points": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "scoreFor": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "scoreAgainst": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "scoreDifference": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "decidedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "POINTS",
+                  "HEAD_TO_HEAD",
+                  "WINS",
+                  "SCORE_DIFFERENCE",
+                  "SCORE_FOR",
+                  "FEWER_NO_SHOWS",
+                  "SEED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "movement": {
+            "type": "string",
+            "enum": ["PROMOTION", "RELEGATION", "TIE_AT_CUT", "NONE"]
+          },
+          "eligibleToMove": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "position",
+          "userId",
+          "nickname",
+          "status",
+          "played",
+          "playedReal",
+          "wins",
+          "losses",
+          "noShows",
+          "points",
+          "scoreFor",
+          "scoreAgainst",
+          "scoreDifference",
+          "seed",
+          "decidedBy",
+          "movement",
+          "eligibleToMove"
+        ],
+        "additionalProperties": false
+      },
+      "CreateLeagueRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 60
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["1v1", "2v2"]
+          },
+          "division": {
+            "type": "string",
+            "enum": ["BRONCE", "PLATA", "ORO", "PLATINO"]
+          },
+          "season": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 60
+              },
+              "startsAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "endsAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": ["label", "startsAt", "endsAt"],
+            "additionalProperties": false
+          },
+          "rules": {
+            "type": "object",
+            "properties": {
+              "rulesetCode": {
+                "type": "string",
+                "enum": [
+                  "ar-standard-v1",
+                  "ar-sin-flor-v1",
+                  "ar-corto-15-v1",
+                  "ar-corto-15-flor-v1"
+                ]
+              },
+              "targetScore": {
+                "type": "integer",
+                "minimum": 15,
+                "maximum": 30
+              },
+              "florEnabled": {
+                "type": "boolean"
+              },
+              "turnTimeoutMs": {
+                "type": "integer",
+                "minimum": 10000,
+                "maximum": 60000
+              }
+            },
+            "required": ["rulesetCode", "targetScore", "florEnabled", "turnTimeoutMs"],
+            "additionalProperties": false
+          },
+          "schedule": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string",
+                "enum": ["ROUNDS", "WINDOW"]
+              },
+              "rounds": {
+                "default": 1,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "daysBetweenRounds": {
+                "default": 7,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "roundWindowHours": {
+                "default": 72,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 336
+              },
+              "maxReschedulesPerMatch": {
+                "default": 2,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "rescheduleMinHoursBeforeDeadline": {
+                "default": 12,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 168
+              },
+              "rescheduleExtensionHours": {
+                "default": 48,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 336
+              }
+            },
+            "required": ["format"],
+            "additionalProperties": false
+          },
+          "promotion": {
+            "type": "object",
+            "properties": {
+              "promotions": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "relegations": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "minMatchesToMove": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              }
+            },
+            "required": ["promotions", "relegations", "minMatchesToMove"],
+            "additionalProperties": false
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 200
+          },
+          "registrationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10080
+          },
+          "prizes": {
+            "default": [],
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 200
+                },
+                "coins": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 50000
+                },
+                "cosmeticId": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["position"],
+              "additionalProperties": false
+            }
+          },
+          "official": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "mode",
+          "division",
+          "season",
+          "rules",
+          "schedule",
+          "promotion",
+          "capacity",
+          "registrationMinutes"
+        ],
+        "additionalProperties": false
+      },
+      "LeagueDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["1v1", "2v2"]
+          },
+          "division": {
+            "type": "string",
+            "enum": ["BRONCE", "PLATA", "ORO", "PLATINO"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT", "REGISTRATION", "ACTIVE", "CLOSING", "FINISHED", "CANCELLED"]
+          },
+          "official": {
+            "type": "boolean"
+          },
+          "seasonLabel": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": "string"
+          },
+          "rulesetCode": {
+            "type": "string",
+            "enum": ["ar-standard-v1", "ar-sin-flor-v1", "ar-corto-15-v1", "ar-corto-15-flor-v1"]
+          },
+          "targetScore": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "florEnabled": {
+            "type": "boolean"
+          },
+          "turnTimeoutMs": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "participantCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "currentRound": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "registrationClosesAt": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": ["string", "null"]
+          },
+          "createdByNickname": {
+            "type": "string"
+          },
+          "isParticipant": {
+            "type": "boolean"
+          },
+          "isOrganizer": {
+            "type": "boolean"
+          },
+          "prizes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 200
+                },
+                "coins": {
+                  "default": 0,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 50000
+                },
+                "cosmeticId": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cosmeticName": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["position", "coins", "cosmeticId", "cosmeticName"],
+              "additionalProperties": false
+            }
+          },
+          "promotion": {
+            "type": "object",
+            "properties": {
+              "promotions": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "relegations": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "minMatchesToMove": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              }
+            },
+            "required": ["promotions", "relegations", "minMatchesToMove"],
+            "additionalProperties": false
+          },
+          "schedule": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string",
+                "enum": ["ROUNDS", "WINDOW"]
+              },
+              "rounds": {
+                "default": 1,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "daysBetweenRounds": {
+                "default": 7,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "roundWindowHours": {
+                "default": 72,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 336
+              },
+              "maxReschedulesPerMatch": {
+                "default": 2,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "rescheduleMinHoursBeforeDeadline": {
+                "default": 12,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 168
+              },
+              "rescheduleExtensionHours": {
+                "default": 48,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 336
+              }
+            },
+            "required": [
+              "format",
+              "rounds",
+              "daysBetweenRounds",
+              "roundWindowHours",
+              "maxReschedulesPerMatch",
+              "rescheduleMinHoursBeforeDeadline",
+              "rescheduleExtensionHours"
+            ],
+            "additionalProperties": false
+          },
+          "standings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "nickname": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "REGISTERED",
+                    "ACTIVE",
+                    "WITHDRAWN",
+                    "DISQUALIFIED",
+                    "PROMOTED",
+                    "RELEGATED"
+                  ]
+                },
+                "played": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "playedReal": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "wins": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "losses": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "noShows": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "points": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "scoreFor": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "scoreAgainst": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "scoreDifference": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "seed": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "decidedBy": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "POINTS",
+                        "HEAD_TO_HEAD",
+                        "WINS",
+                        "SCORE_DIFFERENCE",
+                        "SCORE_FOR",
+                        "FEWER_NO_SHOWS",
+                        "SEED"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "movement": {
+                  "type": "string",
+                  "enum": ["PROMOTION", "RELEGATION", "TIE_AT_CUT", "NONE"]
+                },
+                "eligibleToMove": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "position",
+                "userId",
+                "nickname",
+                "status",
+                "played",
+                "playedReal",
+                "wins",
+                "losses",
+                "noShows",
+                "points",
+                "scoreFor",
+                "scoreAgainst",
+                "scoreDifference",
+                "seed",
+                "decidedBy",
+                "movement",
+                "eligibleToMove"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "rounds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["SCHEDULED", "OPEN", "CLOSED", "CANCELLED"]
+                },
+                "startsAt": {
+                  "type": "string"
+                },
+                "deadlineAt": {
+                  "type": "string"
+                },
+                "closedAt": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["id", "number", "status", "startsAt", "deadlineAt", "closedAt"],
+              "additionalProperties": false
+            }
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "roundNumber": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["SCHEDULED", "READY", "IN_PROGRESS", "COMPLETED", "FORFEITED", "VOID"]
+                },
+                "homeUserId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "homeNickname": {
+                  "type": ["string", "null"]
+                },
+                "awayUserId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "awayNickname": {
+                  "type": ["string", "null"]
+                },
+                "homeScore": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "awayScore": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "winnerUserId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "forfeitReason": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "NO_SHOW",
+                        "DOUBLE_NO_SHOW",
+                        "ABANDON",
+                        "RESCHEDULED_EXPIRED",
+                        "DISQUALIFIED"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "roomId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "deadlineAt": {
+                  "type": ["string", "null"]
+                },
+                "reschedulesUsed": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "maxReschedules": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "canReschedule": {
+                  "type": "boolean"
+                },
+                "isMine": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "roundNumber",
+                "status",
+                "homeUserId",
+                "homeNickname",
+                "awayUserId",
+                "awayNickname",
+                "homeScore",
+                "awayScore",
+                "winnerUserId",
+                "forfeitReason",
+                "roomId",
+                "deadlineAt",
+                "reschedulesUsed",
+                "maxReschedules",
+                "canReschedule",
+                "isMine"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "myNextMatch": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "roundNumber": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": ["SCHEDULED", "READY", "IN_PROGRESS", "COMPLETED", "FORFEITED", "VOID"]
+                  },
+                  "homeUserId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "homeNickname": {
+                    "type": ["string", "null"]
+                  },
+                  "awayUserId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "awayNickname": {
+                    "type": ["string", "null"]
+                  },
+                  "homeScore": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "awayScore": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "winnerUserId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "forfeitReason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "NO_SHOW",
+                          "DOUBLE_NO_SHOW",
+                          "ABANDON",
+                          "RESCHEDULED_EXPIRED",
+                          "DISQUALIFIED"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "roomId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "deadlineAt": {
+                    "type": ["string", "null"]
+                  },
+                  "reschedulesUsed": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "maxReschedules": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "canReschedule": {
+                    "type": "boolean"
+                  },
+                  "isMine": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "roundNumber",
+                  "status",
+                  "homeUserId",
+                  "homeNickname",
+                  "awayUserId",
+                  "awayNickname",
+                  "homeScore",
+                  "awayScore",
+                  "winnerUserId",
+                  "forfeitReason",
+                  "roomId",
+                  "deadlineAt",
+                  "reschedulesUsed",
+                  "maxReschedules",
+                  "canReschedule",
+                  "isMine"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextRoundStartsAt": {
+            "type": ["string", "null"]
+          },
+          "myProjectedMovement": {
+            "type": "string",
+            "enum": ["PROMOTION", "RELEGATION", "TIE_AT_CUT", "NONE", "UNKNOWN"]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "mode",
+          "division",
+          "status",
+          "official",
+          "seasonLabel",
+          "startsAt",
+          "endsAt",
+          "rulesetCode",
+          "targetScore",
+          "florEnabled",
+          "turnTimeoutMs",
+          "capacity",
+          "participantCount",
+          "currentRound",
+          "registrationClosesAt",
+          "finishedAt",
+          "createdByNickname",
+          "isParticipant",
+          "isOrganizer",
+          "prizes",
+          "promotion",
+          "schedule",
+          "standings",
+          "rounds",
+          "matches",
+          "myNextMatch",
+          "nextRoundStartsAt",
+          "myProjectedMovement"
+        ],
+        "additionalProperties": false
+      },
+      "LeagueListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": ["1v1", "2v2"]
+                },
+                "division": {
+                  "type": "string",
+                  "enum": ["BRONCE", "PLATA", "ORO", "PLATINO"]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["DRAFT", "REGISTRATION", "ACTIVE", "CLOSING", "FINISHED", "CANCELLED"]
+                },
+                "official": {
+                  "type": "boolean"
+                },
+                "seasonLabel": {
+                  "type": "string"
+                },
+                "startsAt": {
+                  "type": "string"
+                },
+                "endsAt": {
+                  "type": "string"
+                },
+                "rulesetCode": {
+                  "type": "string",
+                  "enum": [
+                    "ar-standard-v1",
+                    "ar-sin-flor-v1",
+                    "ar-corto-15-v1",
+                    "ar-corto-15-flor-v1"
+                  ]
+                },
+                "targetScore": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "florEnabled": {
+                  "type": "boolean"
+                },
+                "turnTimeoutMs": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "capacity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "participantCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currentRound": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "registrationClosesAt": {
+                  "type": "string"
+                },
+                "finishedAt": {
+                  "type": ["string", "null"]
+                },
+                "createdByNickname": {
+                  "type": "string"
+                },
+                "isParticipant": {
+                  "type": "boolean"
+                },
+                "isOrganizer": {
+                  "type": "boolean"
+                },
+                "prizes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "position": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 200
+                      },
+                      "coins": {
+                        "default": 0,
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 50000
+                      },
+                      "cosmeticId": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "cosmeticName": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["position", "coins", "cosmeticId", "cosmeticName"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "mode",
+                "division",
+                "status",
+                "official",
+                "seasonLabel",
+                "startsAt",
+                "endsAt",
+                "rulesetCode",
+                "targetScore",
+                "florEnabled",
+                "turnTimeoutMs",
+                "capacity",
+                "participantCount",
+                "currentRound",
+                "registrationClosesAt",
+                "finishedAt",
+                "createdByNickname",
+                "isParticipant",
+                "isOrganizer",
+                "prizes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["items", "nextCursor"],
+        "additionalProperties": false
+      },
+      "RescheduleLeagueMatchRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 300
+          }
+        },
+        "required": ["reason"],
+        "additionalProperties": false
+      },
+      "RescheduleLeagueMatchResponse": {
+        "type": "object",
+        "properties": {
+          "matchId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "deadlineAt": {
+            "type": "string"
+          },
+          "reschedulesUsed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["matchId", "deadlineAt", "reschedulesUsed"],
+        "additionalProperties": false
+      },
+      "AdminLeagueAudit": {
+        "type": "object",
+        "properties": {
+          "leagueId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["DRAFT", "REGISTRATION", "ACTIVE", "CLOSING", "FINISHED", "CANCELLED"]
+          },
+          "currentRound": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "number": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "deadlineAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "number", "deadlineAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closure": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "closedAt": {
+                    "type": "string"
+                  },
+                  "championUserId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "promoted": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "relegated": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "forfeitedMatches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "closedAt",
+                  "championUserId",
+                  "promoted",
+                  "relegated",
+                  "forfeitedMatches"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "movements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["PROMOTION", "RELEGATION", "TIE_AT_CUT", "NONE"]
+                },
+                "fromDivision": {
+                  "type": "string",
+                  "enum": ["BRONCE", "PLATA", "ORO", "PLATINO"]
+                },
+                "toDivision": {
+                  "type": "string",
+                  "enum": ["BRONCE", "PLATA", "ORO", "PLATINO"]
+                },
+                "createdAt": {
+                  "type": "string"
+                }
+              },
+              "required": ["userId", "kind", "fromDivision", "toDivision", "createdAt"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["leagueId", "status", "currentRound", "closure", "movements"],
+        "additionalProperties": false
+      },
+      "LeagueCloseResult": {
+        "type": "object",
+        "properties": {
+          "leagueId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "finishedAt": {
+            "type": "string"
+          },
+          "championUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "promoted": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "relegated": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "awardedPrizes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "forfeitedMatches": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "leagueId",
+          "finishedAt",
+          "championUserId",
+          "promoted",
+          "relegated",
+          "awardedPrizes",
+          "forfeitedMatches"
+        ],
+        "additionalProperties": false
+      },
+      "LeagueJoinResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["joined"],
+        "properties": {
+          "joined": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "LeagueLeaveResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["left"],
+        "properties": {
+          "left": {
+            "type": "boolean",
+            "const": true
           }
         }
       }
@@ -7741,6 +10999,1875 @@
           },
           "409": {
             "description": "Asiento no positivo, ya revertido o saldo insuficiente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tournaments": {
+      "get": {
+        "tags": ["Torneos"],
+        "summary": "Listar torneos visibles con filtros de estado y paginación por cursor",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Uno o varios estados (`?status=REGISTRATION&status=IN_PROGRESS`).",
+            "schema": {
+              "type": "string",
+              "enum": ["DRAFT", "REGISTRATION", "CHECK_IN", "IN_PROGRESS", "FINISHED", "CANCELLED"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de torneos visibles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtros o cursor inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Torneos"],
+        "summary": "Crear un torneo (oficial del staff o privado con código de acceso)",
+        "description": "Topes de producción: 5 torneos por cuenta y 10 por IP cada hora, hasta 3 privados activos por cuenta y una bolsa de premios de 5 000 monedas simbólicas como máximo. Un torneo oficial exige rol de staff. No existe inscripción con costo.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTournamentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Torneo creado en estado REGISTRATION",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateTournamentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos, bolsa excedida o premios en conflicto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Torneo oficial pedido sin rol de staff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Demasiados torneos privados activos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Tope de creación por cuenta o por IP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tournaments/mine": {
+      "get": {
+        "tags": ["Torneos"],
+        "summary": "Listar los torneos en los que participa el jugador actual",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Torneos del jugador",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tournaments/my-next-match": {
+      "get": {
+        "tags": ["Torneos"],
+        "summary": "Próximo cruce pendiente del jugador, con su sala, para entrar a jugar",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cruce pendiente o null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyNextTournamentMatchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tournaments/join-by-code": {
+      "post": {
+        "tags": ["Torneos"],
+        "summary": "Resolver el código de acceso de un torneo privado",
+        "description": "El código sólo identifica el torneo: la inscripción es un paso aparte.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TournamentJoinByCodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Torneo identificado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentJoinCodeResolution"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Código con formato inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Código inexistente o torneo no visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiados intentos de código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tournaments/{id}": {
+      "get": {
+        "tags": ["Torneos"],
+        "summary": "Detalle del torneo: cuadro, participantes, posiciones y próxima partida",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalle del torneo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Torneo inexistente o no visible para quien consulta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tournaments/{id}/register": {
+      "post": {
+        "tags": ["Torneos"],
+        "summary": "Inscribirse en un torneo 1v1 (sin costo)",
+        "description": "Tope de producción: 20 inscripciones por cuenta y hora, contando los intentos rechazados.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Inscripción confirmada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterForTournamentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Torneo inexistente o no visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Inscripción cerrada, cupo completo o inscripción duplicada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Tope de inscripciones por cuenta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tournaments/{id}/teams": {
+      "post": {
+        "tags": ["Torneos"],
+        "summary": "Inscribir un equipo 2v2: el capitán anota a los dos integrantes juntos",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterTeamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Equipo inscripto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterTeamResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Nombre o compañero inválido, o torneo que no es 2v2",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Cupo completo, inscripción cerrada o integrante ya inscripto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Tope de inscripciones por cuenta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tournaments/{id}/unregister": {
+      "post": {
+        "tags": ["Torneos"],
+        "summary": "Darse de baja de un torneo antes de que empiece",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Baja registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithdrawnResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El torneo ya arrancó o no hay inscripción que dar de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tournaments/{id}/check-in": {
+      "post": {
+        "tags": ["Torneos"],
+        "summary": "Confirmar presencia dentro de la ventana de check-in",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Presencia confirmada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckedInResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fuera de la ventana de check-in o sin inscripción",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/tournaments": {
+      "get": {
+        "tags": ["Admin", "Torneos"],
+        "summary": "Listar torneos para el panel (incluye privados de terceros)",
+        "description": "Requiere el permiso `tournaments:manage`.",
+        "security": [
+          {
+            "adminAccessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Uno o varios estados (`?status=REGISTRATION&status=IN_PROGRESS`).",
+            "schema": {
+              "type": "string",
+              "enum": ["DRAFT", "REGISTRATION", "CHECK_IN", "IN_PROGRESS", "FINISHED", "CANCELLED"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de torneos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión administrativa requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso tournaments:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Admin", "Torneos"],
+        "summary": "Crear un torneo como staff, con motivo obligatorio auditado",
+        "description": "Requiere el permiso `tournaments:manage`.",
+        "security": [
+          {
+            "adminAccessCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCreateTournamentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Torneo creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateTournamentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos o motivo demasiado corto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión administrativa requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso tournaments:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/tournaments/{id}/cancel": {
+      "post": {
+        "tags": ["Admin", "Torneos"],
+        "summary": "Cancelar un torneo con motivo auditado",
+        "description": "Requiere el permiso `tournaments:manage`.",
+        "security": [
+          {
+            "adminAccessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCancelTournamentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Torneo cancelado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelledTournamentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión administrativa requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso tournaments:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El torneo ya terminó",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/tournaments/{id}/advance": {
+      "post": {
+        "tags": ["Admin", "Torneos"],
+        "summary": "Avanzar la ronda a mano (incidencia operativa) con motivo auditado",
+        "description": "Requiere el permiso `tournaments:manage`.",
+        "security": [
+          {
+            "adminAccessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAdvanceTournamentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ronda avanzada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvancedTournamentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión administrativa requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso tournaments:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/tournaments/{id}/resolve-incident": {
+      "post": {
+        "tags": ["Admin", "Torneos"],
+        "summary": "Resolver un cruce con incidencia: quién avanza, o ninguno",
+        "description": "Requiere el permiso `tournaments:manage`.",
+        "security": [
+          {
+            "adminAccessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminResolveTournamentIncidentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Incidencia resuelta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedIncidentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ganador ajeno al cruce o motivo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión administrativa requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso tournaments:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/tournaments/{id}/detail": {
+      "post": {
+        "tags": ["Admin", "Torneos"],
+        "summary": "Lectura del cuadro completo para el panel, sin los recortes del jugador",
+        "description": "Requiere el permiso `tournaments:manage`.",
+        "security": [
+          {
+            "adminAccessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalle completo del torneo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TournamentDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión administrativa requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso tournaments:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Torneo inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/leagues": {
+      "get": {
+        "tags": ["Ligas"],
+        "summary": "Listar ligas por temporada con su división, modo y estado",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["1v1", "2v2"]
+            }
+          },
+          {
+            "name": "division",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["BRONCE", "PLATA", "ORO", "PLATINO"]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Uno o varios estados (`?status=REGISTRATION&status=ACTIVE`).",
+            "schema": {
+              "type": "string",
+              "enum": ["DRAFT", "REGISTRATION", "ACTIVE", "CLOSING", "FINISHED", "CANCELLED"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de ligas visibles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeagueListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtros o cursor inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Ligas"],
+        "summary": "Crear una liga de una división y temporada (sin inscripción con costo)",
+        "description": "Una sola liga por división, modo y temporada. Topes de producción: 5 ligas por cuenta y 10 por IP cada hora, hasta 3 ligas activas por organizador y 20 000 monedas simbólicas de premios. No existe inscripción con costo ni un campo de precio (regla 13).",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLeagueRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Liga creada en estado REGISTRATION",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeagueDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos, premios en conflicto o bolsa excedida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Liga oficial pedida sin rol de staff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya existe una liga para esa división y temporada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Tope de creación por cuenta o por IP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/leagues/{id}": {
+      "get": {
+        "tags": ["Ligas"],
+        "summary": "Detalle de la liga: tabla, jornadas, premios y «mi próxima partida»",
+        "description": "El detalle esconde las partidas de terceros salvo que quien mire organice la liga. La tabla es la misma función pura que usa el cierre de temporada.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalle de la liga",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeagueDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Liga inexistente o no visible para quien consulta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/leagues/{id}/join": {
+      "post": {
+        "tags": ["Ligas"],
+        "summary": "Inscribirse en una liga abierta (sin costo y sin cuerpo)",
+        "description": "La inscripción no acepta precio ni pago: el producto no tiene inscripción con costo. El tope de producción es de 30 inscripciones por cuenta y hora.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Inscripción confirmada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeagueJoinResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Liga inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Inscripción cerrada, cupo completo o inscripción duplicada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Tope de inscripciones por cuenta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/leagues/{id}/leave": {
+      "post": {
+        "tags": ["Ligas"],
+        "summary": "Darse de baja de una liga antes de que arranque",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Baja registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeagueLeaveResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La liga ya arrancó o no hay inscripción que dar de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/leagues/{id}/start": {
+      "post": {
+        "tags": ["Ligas"],
+        "summary": "Arrancar la liga: cierra la inscripción y arma calendario, jornadas y partidas",
+        "description": "Lo mismo que hace el barrido automático al llegar la fecha; la ruta existe para el organizador. Las salas se aprovisionan con el flujo existente y nunca contra bots.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Liga activa con calendario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeagueDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Quien pide no organiza la liga",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La liga ya arrancó o no tiene participantes suficientes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/leagues/matches/{matchId}/reschedule": {
+      "post": {
+        "tags": ["Ligas"],
+        "summary": "Reprogramar una partida propia dentro de los topes de la liga",
+        "description": "Motivo obligatorio. La anticipación mínima, las veces por partida y las horas extra las define la liga; el tope de producción es de 10 reprogramaciones por cuenta y hora.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "matchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleLeagueMatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Partida reprogramada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RescheduleLeagueMatchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Motivo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Partida inexistente o ajena",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sin reprogramaciones disponibles, fuera de plazo o plazo vencido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Tope de reprogramaciones por cuenta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/leagues": {
+      "get": {
+        "tags": ["Admin", "Ligas"],
+        "summary": "Listar ligas para el panel de operación",
+        "description": "Requiere el permiso `leagues:manage`.",
+        "security": [
+          {
+            "adminAccessCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ligas visibles para el panel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeagueListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión administrativa requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso leagues:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/leagues/{id}/audit": {
+      "get": {
+        "tags": ["Admin", "Ligas"],
+        "summary": "Auditoría de la liga: cierre, movimientos y jornada abierta con su plazo",
+        "description": "Requiere el permiso `leagues:manage`.",
+        "security": [
+          {
+            "adminAccessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Auditoría de la liga",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminLeagueAudit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión administrativa requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso leagues:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Liga inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/leagues/{id}/start": {
+      "post": {
+        "tags": ["Admin", "Ligas"],
+        "summary": "Arrancar una liga desde el panel",
+        "description": "Requiere el permiso `leagues:manage`.",
+        "security": [
+          {
+            "adminAccessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Liga activa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeagueDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión administrativa requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso leagues:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La liga ya está activa o no tiene participantes suficientes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/leagues/rounds/{roundId}/close": {
+      "post": {
+        "tags": ["Admin", "Ligas"],
+        "summary": "Cerrar una jornada: define lo pendiente y aplica la tabla",
+        "description": "Requiere el permiso `leagues:manage`. El cierre manual define **todas** las partidas pendientes de la jornada, no sólo las vencidas, para no dejar cruces imposibles de jugar. Es idempotente.",
+        "security": [
+          {
+            "adminAccessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "roundId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Jornada cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeagueCloseResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión administrativa requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso leagues:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Jornada inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La jornada ya estaba cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/leagues/{id}/close": {
+      "post": {
+        "tags": ["Admin", "Ligas"],
+        "summary": "Cerrar la temporada: congela la tabla, mueve divisiones y paga premios",
+        "description": "Requiere el permiso `leagues:manage`. Transacción con bloqueo: congela la tabla, aplica ascensos y descensos (`TIE_AT_CUT` mueve la banda del corte) y acredita premios por el libro mayor con clave idempotente. Un reintento devuelve el mismo resultado con `awardedPrizes: 0`.",
+        "security": [
+          {
+            "adminAccessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Temporada cerrada (o el mismo cierre, en un reintento)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeagueCloseResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión administrativa requerida o expirada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso leagues:manage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La liga no está en condiciones de cerrar",
             "content": {
               "application/json": {
                 "schema": {

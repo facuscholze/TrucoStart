@@ -31,12 +31,25 @@ export function apiSecurityHeaders(options: {
 /**
  * Cabeceras de la SPA de jugadores. `connect-src`/`img-src` incluyen los orígenes
  * de API y game-server configurados (`VITE_API_URL`, `VITE_GAME_SERVER_URL`).
+ *
+ * `allowInlineDevScripts` existe sólo para el servidor de desarrollo de Vite.
+ * En dev, Vite inyecta un `<script type="module">` **inline** (el preamble de React
+ * Refresh) que `script-src 'self'` bloquea; el efecto es que `main.tsx` nunca se
+ * ejecuta y la pestaña queda en blanco. Como `unsafe-inline` se ignora cuando hay
+ * hashes o nonces y acá no los hay, el único valor que desbloquea ese script es
+ * `'unsafe-inline'`. La opción **no** se activa nunca en `preview` ni en producción:
+ * el build de Vite no emite scripts inline, así que ahí la política sigue estricta.
  */
 export function webSecurityHeaders(options: {
   readonly production: boolean;
   readonly apiOrigin: string;
   readonly gameServerOrigin: string;
   readonly hstsMaxAgeSeconds?: number;
+  /**
+   * Habilita `'unsafe-inline'` en `script-src`. Reservado al `server` de Vite.
+   * Activar esto fuera de desarrollo debilita la protección contra XSS.
+   */
+  readonly allowInlineDevScripts?: boolean;
 }): SecurityHeaders {
   const connect = [`'self'`, options.apiOrigin, options.gameServerOrigin].filter(Boolean);
   const wsConnect = connect.map((origin) =>
@@ -52,7 +65,7 @@ export function webSecurityHeaders(options: {
     "object-src 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",
-    "script-src 'self'",
+    options.allowInlineDevScripts ? "script-src 'self' 'unsafe-inline'" : "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
@@ -84,6 +97,11 @@ export function adminSecurityHeaders(options: {
   readonly production: boolean;
   readonly apiOrigin: string;
   readonly hstsMaxAgeSeconds?: number;
+  /**
+   * Igual que en `webSecurityHeaders`: el `server` de Vite inyecta el preamble de
+   * React Refresh como script inline y `script-src 'self'` lo bloquea. Sólo dev.
+   */
+  readonly allowInlineDevScripts?: boolean;
 }): SecurityHeaders {
   const csp = [
     "default-src 'self'",
@@ -91,7 +109,7 @@ export function adminSecurityHeaders(options: {
     "object-src 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",
-    "script-src 'self'",
+    options.allowInlineDevScripts ? "script-src 'self' 'unsafe-inline'" : "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self' data:",

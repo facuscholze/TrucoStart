@@ -180,3 +180,26 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   `--dry-run` no se corrieron con un PostgreSQL real en el sandbox (no hay Docker), sólo con
   sockets TCP falsos: la migración se detuvo ahí a propósito y el resto quedó cubierto por los
   tests de integración de la API en CI.
+
+### ISSUE-012: la CSP de desarrollo dejaba la PWA y el panel en blanco
+
+- **Detalle:** con `pnpm dev:all`, `http://localhost:5173` mostraba una página en blanco y la
+  consola sólo emitía «Refused to execute inline script because it violates the following Content
+  Security Policy directive: "script-src 'self'"». Causa: `vite.config.ts` de `apps/web` y de
+  `apps/admin` aplicaban a **todos** los entornos —incluido `server`— las cabeceras de producción,
+  y en modo dev Vite inyecta el preamble de React Refresh como `<script type="module">` **inline**.
+  Al bloqueárselo, `main.tsx` nunca se ejecutaba y `#root` quedaba vacío.
+- **Por qué no lo detectaba nadie:** la suite E2E corre contra `vite preview`, que sirve el build
+  real sin scripts inline, así que la CSP estricta ahí es correcta y pasa. El modo dev no tenía
+  ninguna prueba que lo cubriera.
+- **Resolución:** `webSecurityHeaders` y `adminSecurityHeaders` aceptan `allowInlineDevScripts`, que
+  añade `'unsafe-inline'` **sólo** a `script-src`. Cada config separa `serverSecurityHeaders` (dev,
+  con la excepción) de `previewSecurityHeaders` (estricta). El nginx de producción no se tocó y
+  sigue con `script-src 'self'`.
+- **Verificación:** dev sirve `script-src 'self' 'unsafe-inline'` en `:5173` y en el panel, mientras
+  `vite preview` sigue sirviendo `script-src 'self'` sin scripts inline y `infra/docker/nginx-web.conf`
+  conserva la política estricta. Regresión en `packages/shared/tests/`: la CSP estricta por defecto,
+  la excepción habilitada explícitamente y un test que exige que cada `vite.config.ts` separe
+  `server` de `preview`.
+- **Qué falta / a vigilar:** `'unsafe-inline'` en `script-src` desactiva buena parte de la protección
+  de la CSP contra XSS. Nunca debe activarse en `preview`, en `nginx` ni con `production: true`.

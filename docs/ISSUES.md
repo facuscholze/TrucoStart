@@ -243,3 +243,27 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - **Qué falta / a vigilar:** correr `pnpm typecheck` **antes** de commitear no es opcional en este
   repo, y `vitest run` no lo reemplaza. Candidato: que el script `test` de `apps/api` encadene
   `tsc --noEmit` (o que el pre-commit hook lo haga) para que la brecha no dependa de la disciplina.
+
+### ISSUE-015: un aviso de `ws` publicado en el día tumbó el gate de `pnpm audit` (tercero de la serie)
+
+- **Severidad:** Alta (es el transporte WebSocket debajo de `socket.io`).
+- **Estado:** **Resuelto** en la misma rama, con `pnpm.overrides`.
+- **Detalle:** el job «Lint, Typecheck, Fast Tests & Build» del commit `29f7333` pasó todos los tests
+  y falló en el primer paso, `pnpm audit --prod --audit-level=high`:
+  - `ws` 8.21.3 → [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
+    («Memory exhaustion DoS via unbounded automatic pong responses»), vulnerable `>=8.0.0 <8.23.0`,
+    parche `>=8.23.0`.
+  - Llega por tres caminos, todos con el mismo padre: `socket.io@4.8.4 → socket.io-adapter@2.5.8 → ws`
+    en la API y en el `game-server`, y `socket.io-client@4.8.4 → engine.io-client@6.6.8 → ws` en la web.
+- **Por qué no alcanza con actualizar el padre:** `socket.io` 4.8.4 es la última de su línea y sigue
+  pidiendo `ws` 8.21.3 por `socket.io-adapter`.
+- **Resolución:** `pnpm.overrides` → `ws: 8.23.1` (última de la línea 8). Se fija la versión, no se
+  silencia el aviso con `auditConfig.ignoreGhsas`, igual que en ISSUE-010.
+- **Verificación:** `pnpm audit --prod --audit-level=high` → **«No known vulnerabilities found»**. Con
+  el `ws` parcheado: `game-server` **51 passed / 3 skipped** (los tests de WebSocket, que son los que
+  ejercitan el transporte), API **333 passed / 8 skipped**, web **107 passed**, y `pnpm typecheck`
+  **12/12**. El lockfile fija `ws@8.23.1`.
+- **Qué falta / a vigilar:** es el **tercer** aviso que aparece «solo» entre dos commits sin tocar
+  dependencias (ISSUE-010 tenía dos). El gate hace bien en fallar, pero el mensaje de la anotación no
+  incluye la tabla del audit, así que desde el check-run no se ve qué paquete es: conviene hacer que el
+  paso publique la salida de `pnpm audit` como anotación, igual que hace el de tests.

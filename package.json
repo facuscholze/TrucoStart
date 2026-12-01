@@ -42,8 +42,9 @@
   "pnpm": {
     "overrides": {
       "cross-spawn": "7.1.2",
-      "engine.io": "6.6.13"
+      "engine.io": "6.6.13",
+      "ws": "8.23.1"
     },
-    "_comment": "Parches de seguridad fijados: cross-spawn 7.0.6 (GHSA-ghv9-86vm-4v8m) y engine.io 6.6.11 (GHSA-v775-f652-7rv6) no tienen version vulnerable dentro del rango de sus padres. Se fija el parche mínimo en vez de silenciar el aviso."
+    "_comment": "Parches de seguridad fijados: cross-spawn 7.0.6 (GHSA-ghv9-86vm-4v8m), engine.io 6.6.11 (GHSA-v775-f652-7rv6) y ws 8.21.3 (GHSA-37g9-w4hg-h9qr) no tienen version vulnerable dentro del rango de sus padres. Se fija el parche minimo en vez de silenciar el aviso."
   }
 }

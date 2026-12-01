@@ -22,7 +22,20 @@ const PUBLIC_ROUTES = [
   '/anotador',
   '/ranking',
 ] as const;
-const AUTHENTICATED_ROUTES = ['/lobby', '/progreso', '/perfil', '/amigos'] as const;
+/**
+ * Rutas que se auditan con la sesión de invitado que ya usa esta spec. `/comunidades` y `/equipos`
+ * entraron con M11a: son las dos pantallas nuevas de alcance social y el invitado puede verlas (no
+ * puede crear ni unirse, pero el listado y los estados vacíos tienen que ser accesibles y no
+ * desbordar a 360 px).
+ */
+const AUTHENTICATED_ROUTES = [
+  '/lobby',
+  '/progreso',
+  '/perfil',
+  '/amigos',
+  '/comunidades',
+  '/equipos',
+] as const;
 
 /**
  * La mesa de 6 (`3v3`) sólo existe en la mesa de desarrollo: el motor de bots corre en el

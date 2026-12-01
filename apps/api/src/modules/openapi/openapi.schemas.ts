@@ -5,6 +5,7 @@ import { OPENAPI_M9B_SCHEMAS } from './openapi-m9b.fragment.js';
 import { OPENAPI_M9C_SCHEMAS } from './openapi-m9c.fragment.js';
 import { OPENAPI_M10A_SCHEMAS } from './openapi-m10a.fragment.js';
 import { OPENAPI_M10B_SCHEMAS } from './openapi-m10b.fragment.js';
+import { OPENAPI_M11A_SCHEMAS } from './openapi-m11a.fragment.js';
 import { OPENAPI_M10C_SCHEMAS } from './openapi-m10c.fragment.js';
 
 export const OPENAPI_COMPONENTS_SCHEMAS: Record<string, unknown> = {
@@ -399,5 +400,6 @@ export const OPENAPI_COMPONENTS_SCHEMAS: Record<string, unknown> = {
   ...OPENAPI_M9C_SCHEMAS,
   ...OPENAPI_M10A_SCHEMAS,
   ...OPENAPI_M10B_SCHEMAS,
+  ...OPENAPI_M11A_SCHEMAS,
   ...OPENAPI_M10C_SCHEMAS,
 };

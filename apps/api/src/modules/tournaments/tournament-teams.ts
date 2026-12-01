@@ -1,4 +1,4 @@
-import { seatsForMode, type TournamentMode } from '@truco/shared';
+import { seatsForMode, TEAM_ROSTER_SIZE, type TournamentMode } from '@truco/shared';
 
 /**
  * Reglas de equipos para torneos 2v2 (M10a).
@@ -8,8 +8,13 @@ import { seatsForMode, type TournamentMode } from '@truco/shared';
  * está en `docs/RULES.md` § Torneos con equipos.
  */
 
-/** Integrantes necesarios por equipo según el modo del torneo. */
-export const TEAM_SIZE: Record<TournamentMode, number> = { '1v1': 1, '2v2': 2 };
+/**
+ * Integrantes necesarios por equipo según el modo del torneo.
+ *
+ * Se reexporta desde `@truco/shared` (`TEAM_ROSTER_SIZE`) en vez de mantener una copia: los
+ * equipos de comunidad (M11a) y los de torneo (M10a) tienen que pedir lo mismo.
+ */
+export const TEAM_SIZE: Record<TournamentMode, number> = TEAM_ROSTER_SIZE;
 
 /**
  * Asientos por modo en la mesa real. Se toman de `@truco/shared` para que la mesa del torneo y

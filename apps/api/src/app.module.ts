@@ -21,6 +21,10 @@ import {
   type ObservabilityModuleOptions,
 } from './modules/observability/observability.module.js';
 import { OpenApiModule } from './modules/openapi/openapi.module.js';
+import {
+  CommunitiesModule,
+  type CommunitiesModuleOptions,
+} from './modules/communities/communities.module.js';
 import { LeaguesModule, type LeaguesModuleOptions } from './modules/leagues/leagues.module.js';
 import { RatingsModule, type RatingsModuleOptions } from './modules/ratings/ratings.module.js';
 import { SocialModule } from './modules/social/social.module.js';
@@ -42,6 +46,7 @@ export interface CreateAppModuleOptions {
   readonly observabilityOptions?: ObservabilityModuleOptions;
   readonly tournamentsOptions?: TournamentsModuleOptions;
   readonly leaguesOptions?: LeaguesModuleOptions;
+  readonly communitiesOptions?: CommunitiesModuleOptions;
 }
 
 @Module({})
@@ -102,6 +107,17 @@ export class AppModule {
         // bloqueos), que es global, y no registra módulos propios.
         SpectatorsModule,
         MatchmakingModule,
+        // Comunidades y equipos (M11a): comparten gateway de avisos y reloj con el resto.
+        CommunitiesModule.register({
+          ...options.communitiesOptions,
+          runtimeConfig: {
+            ...options.communitiesOptions?.runtimeConfig,
+            ...(sharedNowFn !== undefined &&
+            options.communitiesOptions?.runtimeConfig?.nowFn === undefined
+              ? { nowFn: sharedNowFn }
+              : {}),
+          },
+        }),
         LeaguesModule.register({
           ...options.leaguesOptions,
           runtimeConfig: {

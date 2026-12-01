@@ -238,7 +238,13 @@ export const BulletinEventTitleSchema = z
 export const TeamModeSchema = CompetitiveModeSchema;
 export type TeamMode = z.infer<typeof TeamModeSchema>;
 
-/** Miembros titulares que caben según el modo. `2v2` juega con dos. */
+/**
+ * Integrantes por equipo según el modo. `1v1` juega solo; `2v2` juega de a dos.
+ *
+ * Una sola constante para todo el producto: la usan los equipos de comunidad (M11a) y la
+ * inscripción de equipos de torneos (M10a), que antes tenía su propia copia. Si la regla
+ * cambia, cambia en un solo lugar.
+ */
 export const TEAM_ROSTER_SIZE: Readonly<Record<TeamMode, number>> = Object.freeze({
   '1v1': 1,
   '2v2': 2,

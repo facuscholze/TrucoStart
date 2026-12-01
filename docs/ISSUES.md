@@ -150,3 +150,33 @@
 - **Qué falta / a vigilar:** `cross-spawn` 7.1.x sigue siendo la línea 7; cuando los padres migren a
   la 8 (o a `execa` 9) el override se puede retirar. Conviene revisar el aviso en cada corrida: un
   gate de auditoría que falla por un aviso del día anterior es información, no ruido.
+
+### ISSUE-011: `pnpm dev:all` no arrancaba en Windows y fallaba con el shebang en CRLF
+
+- **Detalle:** tres fallos distintos del arranque local, todos en Windows y todos reproducidos en
+  esta rama:
+  1. **`spawnSync pnpm ENOENT`.** `scripts/dev-all.mjs` invocaba `spawnSync('pnpm', ...)`. En
+     Windows `pnpm` es el shim `pnpm.cmd`, y Node **no** resuelve `.cmd` sin `shell: true`, aunque
+     `pnpm --version` funcione en la terminal. El mensaje (`WARN Local package.json exists, but
+node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bien.
+  2. **`SyntaxError: Invalid or unexpected token` en `scripts/dev-all.mjs`.** El archivo llegaba
+     con fin de línea CRLF (típico de una descarga ZIP o de `core.autocrlf`), que empuja el shebang
+     `#!/usr/bin/env node` a la línea 2 y deja de ser válido para ESM. No había `.gitattributes`.
+  3. **`node_modules` faltante se detectaba tarde.** Sin instalar dependencias, el script bajaba
+     imágenes Docker y recién moría en el build de los paquetes compartidos, sin decir qué hacer.
+- **Resolución:** (a) el orquestador resuelve pnpm por `npm_execpath` → CLI de corepack → `pnpm`
+  pelado, ejecutándolo con el Node actual y usando `shell: true` sólo si el candidato es un `.cmd`;
+  (b) `.gitattributes` con `* text=auto eol=lf` (y CRLF explícito para `.bat`/`.cmd`); (c) chequeo
+  temprano de dependencias y mensajes accionables para los puertos cerrados, en lugar de un stack
+  trace.
+- **Verificación:** el camino completo se corrió con pnpm **fuera del PATH** y `npm_execpath`
+  vacío (simulando el Windows real): el build de `@truco/engine`/`shared`/`ui` se ejecutó y el
+  script avanzó hasta las migraciones. Sin `node_modules` corta con código 1 y el mensaje correcto.
+  Con Docker Compose caído y `--skip-docker`, informa los puertos en vez de lanzar una excepción.
+  Regresión: lint 12/12, typecheck 12/12, tests 12/12 (API 287, web 107, game-server 51) y
+  build 7/7.
+- **Qué falta / a vigilar:** el arreglo se validó en Linux simulando los dos escenarios de Windows;
+  la confirmación final es la corrida del usuario en su PC. El retraso del espectador y el
+  `--dry-run` no se corrieron con un PostgreSQL real en el sandbox (no hay Docker), sólo con
+  sockets TCP falsos: la migración se detuvo ahí a propósito y el resto quedó cubierto por los
+  tests de integración de la API en CI.

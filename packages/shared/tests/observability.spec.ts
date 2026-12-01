@@ -172,6 +172,30 @@ describe('cabeceras de seguridad', () => {
     expect(csp).not.toContain('unsafe-eval');
   });
 
+  it('la CSP de la web es estricta salvo que se habiliten scripts inline de dev', () => {
+    const base = {
+      production: false,
+      apiOrigin: 'http://127.0.0.1:3001',
+      gameServerOrigin: 'http://127.0.0.1:3002',
+    };
+    // Producción / preview: nada de scripts inline. Vite no emite ninguno en el build.
+    // (`style-src` sí lleva 'unsafe-inline' por los estilos de la baraja: se mira sólo script-src.)
+    const strictCsp = webSecurityHeaders(base)['content-security-policy'] ?? '';
+    const scriptSrc = (csp: string) =>
+      csp.split(';').find((part) => part.trim().startsWith('script-src'));
+    expect(scriptSrc(strictCsp)?.trim()).toBe("script-src 'self'");
+
+    // Sólo el server de Vite lo habilita, porque inyecta el preamble de React Refresh.
+    const dev = webSecurityHeaders({ ...base, allowInlineDevScripts: true });
+    expect(scriptSrc(dev['content-security-policy'] ?? '')?.trim()).toBe(
+      "script-src 'self' 'unsafe-inline'",
+    );
+    // El resto de la política no se relaja por habilitar esa excepción.
+    expect(dev['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(dev['content-security-policy']).toContain("object-src 'none'");
+    expect(dev['x-frame-options']).toBe('DENY');
+  });
+
   it('el panel admin no se cachea ni se embebe', () => {
     const headers = adminSecurityHeaders({
       production: true,

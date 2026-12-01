@@ -26,10 +26,24 @@ const sharedDevProxy = {
  * Mismas cabeceras que nginx en producción (`infra/docker/nginx-web.conf`): si la CSP
  * rompe algo en `vite preview`, el E2E lo detecta antes de desplegar.
  */
-const devSecurityHeaders = webSecurityHeaders({
+const previewSecurityHeaders = webSecurityHeaders({
   production: false,
   apiOrigin: process.env['VITE_API_URL'] ?? 'http://127.0.0.1:3001',
   gameServerOrigin: process.env['VITE_GAME_SERVER_URL'] ?? 'http://127.0.0.1:3002',
+});
+
+/**
+ * El `server` de Vite **no** puede usar la CSP estricta: inyecta el preamble de React
+ * Refresh como `<script type="module">` inline, y `script-src 'self'` lo bloquea. El
+ * síntoma es una pestaña en blanco sin errores visibles más que el aviso de CSP en la
+ * consola, porque `main.tsx` nunca llega a ejecutarse. Se habilita sólo acá; `preview`
+ * conserva la política estricta y el build no emite scripts inline.
+ */
+const serverSecurityHeaders = webSecurityHeaders({
+  production: false,
+  apiOrigin: process.env['VITE_API_URL'] ?? 'http://127.0.0.1:3001',
+  gameServerOrigin: process.env['VITE_GAME_SERVER_URL'] ?? 'http://127.0.0.1:3002',
+  allowInlineDevScripts: true,
 });
 
 export default defineConfig({
@@ -80,14 +94,14 @@ export default defineConfig({
     }),
   ],
   server: {
-    headers: devSecurityHeaders,
+    headers: serverSecurityHeaders,
     host: '0.0.0.0',
     port: 5173,
     allowedHosts: true,
     proxy: sharedDevProxy,
   },
   preview: {
-    headers: devSecurityHeaders,
+    headers: previewSecurityHeaders,
     host: '0.0.0.0',
     port: 4173,
     allowedHosts: true,

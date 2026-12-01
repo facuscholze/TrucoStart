@@ -49,6 +49,18 @@ describe('M8a — cabeceras de seguridad en despliegue', () => {
     expect(read('infra/docker/admin.Dockerfile')).toContain('nginx-admin.conf');
   });
 
+  it('el dev server de Vite no hereda la CSP estricta de producción', () => {
+    // Vite inyecta el preamble de React Refresh como script inline en dev; con
+    // `script-src 'self'` la app queda en blanco. Cada config debe separar las
+    // cabeceras del `server` (dev) de las del `preview` (build real).
+    for (const config of ['apps/web/vite.config.ts', 'apps/admin/vite.config.ts']) {
+      const source = read(config);
+      expect(source).toContain('allowInlineDevScripts: true');
+      expect(source).toMatch(/server:\s*\{\s*headers:\s*server/);
+      expect(source).toMatch(/preview:\s*\{\s*headers:\s*preview/);
+    }
+  });
+
   it('los previews de Vite aplican las mismas cabeceras que nginx', () => {
     expect(read('apps/web/vite.config.ts')).toContain('webSecurityHeaders');
     expect(read('apps/admin/vite.config.ts')).toContain('adminSecurityHeaders');

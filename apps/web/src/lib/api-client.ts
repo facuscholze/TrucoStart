@@ -1,6 +1,32 @@
 import type {
   AccountExportResponse,
   AuthSessionResponse,
+  BulletinListResponse,
+  BulletinPost,
+  ChangeCommunityRoleRequest,
+  CommunityCodeResponse,
+  CommunityDetail,
+  CommunityLinkResponse,
+  CommunityListResponse,
+  CommunityMember,
+  CommunityMemberListResponse,
+  CommunityRoomListResponse,
+  CommunityStandingsResponse,
+  CreateBulletinPostRequest,
+  CreateCommunityRequest,
+  CreateCommunityRoomRequest,
+  CreateTeamRequest,
+  InviteTeamMemberRequest,
+  JoinCommunityRequest,
+  JoinCommunityResponse,
+  JoinRoomQueueResponse,
+  ModerateCommunityMemberRequest,
+  RespondTeamInvitationRequest,
+  Team,
+  TeamInvitationListResponse,
+  TeamListResponse,
+  TransferCommunityRequest,
+  UpdateCommunityRequest,
   AuthUserSummary,
   CreateTableRequest,
   DeleteAccountResponse,
@@ -805,5 +831,282 @@ export async function mintSpectatorWsTicket(
 export async function mintSingleUseWsTicket(): Promise<WsTicketResponse> {
   return requestJson<WsTicketResponse>('/v1/auth/ws-ticket', {
     method: 'POST',
+  });
+}
+
+// --------------------------------------------------------------------------- comunidades (M11a)
+
+export async function listCommunitiesRequest(
+  query: {
+    readonly scope?: 'discover' | 'mine' | 'pending';
+    readonly search?: string;
+    readonly limit?: number;
+  } = {},
+): Promise<CommunityListResponse> {
+  const qs = new URLSearchParams();
+  if (query.scope) qs.set('scope', query.scope);
+  if (query.search) qs.set('search', query.search);
+  if (query.limit !== undefined) qs.set('limit', String(query.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return requestJson<CommunityListResponse>(`/v1/communities${suffix}`, { method: 'GET' });
+}
+
+export async function getCommunityDetailRequest(id: string): Promise<CommunityDetail> {
+  return requestJson<CommunityDetail>(`/v1/communities/${encodeURIComponent(id)}`, {
+    method: 'GET',
+  });
+}
+
+export async function createCommunityRequest(
+  body: CreateCommunityRequest,
+): Promise<CommunityDetail> {
+  return requestJson<CommunityDetail>('/v1/communities', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateCommunityRequest(
+  id: string,
+  body: UpdateCommunityRequest,
+): Promise<CommunityDetail> {
+  return requestJson<CommunityDetail>(`/v1/communities/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function joinCommunityRequest(
+  id: string,
+  body: JoinCommunityRequest,
+): Promise<JoinCommunityResponse> {
+  return requestJson<JoinCommunityResponse>(`/v1/communities/${encodeURIComponent(id)}/join`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function leaveCommunityRequest(id: string): Promise<{ left: boolean }> {
+  return requestJson<{ left: boolean }>(`/v1/communities/${encodeURIComponent(id)}/leave`, {
+    method: 'POST',
+  });
+}
+
+export async function listCommunityMembersRequest(
+  id: string,
+): Promise<CommunityMemberListResponse> {
+  return requestJson<CommunityMemberListResponse>(
+    `/v1/communities/${encodeURIComponent(id)}/members`,
+    { method: 'GET' },
+  );
+}
+
+export async function decideCommunityMemberRequest(
+  id: string,
+  userId: string,
+  body: ModerateCommunityMemberRequest,
+): Promise<CommunityMember> {
+  return requestJson<CommunityMember>(
+    `/v1/communities/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}/decision`,
+    { method: 'POST', body: JSON.stringify(body) },
+  );
+}
+
+export async function removeCommunityMemberRequest(
+  id: string,
+  userId: string,
+  reason?: string,
+): Promise<{ removed: boolean }> {
+  return requestJson<{ removed: boolean }>(
+    `/v1/communities/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`,
+    { method: 'DELETE', body: JSON.stringify(reason === undefined ? {} : { reason }) },
+  );
+}
+
+export async function changeCommunityRoleRequest(
+  id: string,
+  userId: string,
+  body: ChangeCommunityRoleRequest,
+): Promise<CommunityMember> {
+  return requestJson<CommunityMember>(
+    `/v1/communities/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}/role`,
+    { method: 'PATCH', body: JSON.stringify(body) },
+  );
+}
+
+export async function transferCommunityRequest(
+  id: string,
+  body: TransferCommunityRequest,
+): Promise<CommunityDetail> {
+  return requestJson<CommunityDetail>(`/v1/communities/${encodeURIComponent(id)}/transfer`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function dissolveCommunityRequest(id: string): Promise<{ dissolved: boolean }> {
+  return requestJson<{ dissolved: boolean }>(`/v1/communities/${encodeURIComponent(id)}/dissolve`, {
+    method: 'POST',
+    body: JSON.stringify({ confirmation: 'DISOLVER' }),
+  });
+}
+
+export async function getCommunityCodeRequest(id: string): Promise<CommunityCodeResponse> {
+  return requestJson<CommunityCodeResponse>(`/v1/communities/${encodeURIComponent(id)}/code`, {
+    method: 'GET',
+  });
+}
+
+export async function rotateCommunityCodeRequest(id: string): Promise<CommunityCodeResponse> {
+  return requestJson<CommunityCodeResponse>(
+    `/v1/communities/${encodeURIComponent(id)}/code/rotate`,
+    { method: 'POST' },
+  );
+}
+
+export async function createCommunityLinkRequest(id: string): Promise<CommunityLinkResponse> {
+  return requestJson<CommunityLinkResponse>(`/v1/communities/${encodeURIComponent(id)}/link`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function listBulletinRequest(id: string): Promise<BulletinListResponse> {
+  return requestJson<BulletinListResponse>(`/v1/communities/${encodeURIComponent(id)}/bulletin`, {
+    method: 'GET',
+  });
+}
+
+export async function publishBulletinPostRequest(
+  id: string,
+  body: CreateBulletinPostRequest,
+): Promise<BulletinPost> {
+  return requestJson<BulletinPost>(`/v1/communities/${encodeURIComponent(id)}/bulletin`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function hideBulletinPostRequest(
+  id: string,
+  postId: string,
+): Promise<{ hidden: boolean }> {
+  return requestJson<{ hidden: boolean }>(
+    `/v1/communities/${encodeURIComponent(id)}/bulletin/${encodeURIComponent(postId)}`,
+    { method: 'DELETE', body: JSON.stringify({}) },
+  );
+}
+
+export async function getCommunityStandingsRequest(
+  id: string,
+): Promise<CommunityStandingsResponse> {
+  return requestJson<CommunityStandingsResponse>(
+    `/v1/communities/${encodeURIComponent(id)}/standings`,
+    { method: 'GET' },
+  );
+}
+
+export async function listCommunityRoomsRequest(id: string): Promise<CommunityRoomListResponse> {
+  return requestJson<CommunityRoomListResponse>(`/v1/communities/${encodeURIComponent(id)}/rooms`, {
+    method: 'GET',
+  });
+}
+
+export async function createCommunityRoomRequest(
+  id: string,
+  body: CreateCommunityRoomRequest,
+): Promise<CommunityRoomListResponse['items'][number]> {
+  return requestJson<CommunityRoomListResponse['items'][number]>(
+    `/v1/communities/${encodeURIComponent(id)}/rooms`,
+    { method: 'POST', body: JSON.stringify(body) },
+  );
+}
+
+export async function joinCommunityRoomQueueRequest(
+  id: string,
+  roomId: string,
+): Promise<JoinRoomQueueResponse> {
+  return requestJson<JoinRoomQueueResponse>(
+    `/v1/communities/${encodeURIComponent(id)}/rooms/${encodeURIComponent(roomId)}/queue`,
+    { method: 'POST' },
+  );
+}
+
+export async function listCommunityTeamsRequest(id: string): Promise<TeamListResponse> {
+  return requestJson<TeamListResponse>(`/v1/communities/${encodeURIComponent(id)}/teams`, {
+    method: 'GET',
+  });
+}
+
+// --------------------------------------------------------------------------- equipos (M11a)
+
+export async function listTeamsRequest(
+  query: { readonly mode?: string } = {},
+): Promise<TeamListResponse> {
+  const suffix = query.mode ? `?mode=${encodeURIComponent(query.mode)}` : '';
+  return requestJson<TeamListResponse>(`/v1/teams${suffix}`, { method: 'GET' });
+}
+
+export async function getTeamRequest(id: string): Promise<Team> {
+  return requestJson<Team>(`/v1/teams/${encodeURIComponent(id)}`, { method: 'GET' });
+}
+
+export async function createTeamRequest(body: CreateTeamRequest): Promise<Team> {
+  return requestJson<Team>('/v1/teams', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export async function listTeamInvitationsRequest(): Promise<TeamInvitationListResponse> {
+  return requestJson<TeamInvitationListResponse>('/v1/teams/invitations', { method: 'GET' });
+}
+
+export async function inviteTeamMemberRequest(
+  teamId: string,
+  body: InviteTeamMemberRequest,
+): Promise<{ invitationId: string; expiresAt: string }> {
+  return requestJson<{ invitationId: string; expiresAt: string }>(
+    `/v1/teams/${encodeURIComponent(teamId)}/invitations`,
+    { method: 'POST', body: JSON.stringify(body) },
+  );
+}
+
+export async function respondTeamInvitationRequest(
+  invitationId: string,
+  body: RespondTeamInvitationRequest,
+): Promise<Team> {
+  return requestJson<Team>(`/v1/teams/invitations/${encodeURIComponent(invitationId)}/respond`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function leaveTeamRequest(id: string): Promise<{ left: boolean }> {
+  return requestJson<{ left: boolean }>(`/v1/teams/${encodeURIComponent(id)}/leave`, {
+    method: 'POST',
+  });
+}
+
+export async function removeTeamMemberRequest(
+  id: string,
+  userId: string,
+): Promise<{ removed: boolean }> {
+  return requestJson<{ removed: boolean }>(
+    `/v1/teams/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export async function transferTeamCaptaincyRequest(
+  id: string,
+  targetUserId: string,
+): Promise<Team> {
+  return requestJson<Team>(`/v1/teams/${encodeURIComponent(id)}/captaincy`, {
+    method: 'POST',
+    body: JSON.stringify({ targetUserId }),
+  });
+}
+
+export async function disbandTeamRequest(id: string): Promise<{ disbanded: boolean }> {
+  return requestJson<{ disbanded: boolean }>(`/v1/teams/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
   });
 }

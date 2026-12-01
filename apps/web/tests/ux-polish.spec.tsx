@@ -305,6 +305,8 @@ describe('Tanda UX — espera por rival humano y ofrecimiento de práctica', () 
       'Amigos',
       'Torneos',
       'Ligas',
+      'Comunidades',
+      'Equipos',
       'Progreso',
       'Perfil',
     ]);

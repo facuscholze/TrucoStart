@@ -19,6 +19,8 @@ export type NavSection =
   | 'progression'
   | 'tournaments'
   | 'leagues'
+  | 'communities'
+  | 'teams'
   | 'auth';
 
 /**
@@ -129,6 +131,12 @@ export function AppShell({ activeSection, currentUser, onNavigate, children }: A
           { id: 'social' as const, label: messagesEsAr.nav.social, path: '/amigos' },
           { id: 'tournaments' as const, label: messagesEsAr.nav.tournaments, path: '/torneos' },
           { id: 'leagues' as const, label: messagesEsAr.nav.leagues, path: '/ligas' },
+          {
+            id: 'communities' as const,
+            label: messagesEsAr.nav.communities,
+            path: '/comunidades',
+          },
+          { id: 'teams' as const, label: messagesEsAr.nav.teams, path: '/equipos' },
           { id: 'progression' as const, label: messagesEsAr.nav.progression, path: '/progreso' },
         ]
       : []),

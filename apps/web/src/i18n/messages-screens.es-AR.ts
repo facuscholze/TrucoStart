@@ -16,6 +16,8 @@ export const screenMessagesEsAr = {
     progression: 'Progreso',
     tournaments: 'Torneos',
     leagues: 'Ligas',
+    communities: 'Comunidades',
+    teams: 'Equipos',
     auth: 'Cuenta',
     offlineBadge: 'Sin conexión · Modo local activo',
     guestTag: 'Invitado',

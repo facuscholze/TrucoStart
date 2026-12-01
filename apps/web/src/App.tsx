@@ -86,6 +86,19 @@ const TournamentsScreenLazy = lazy(() =>
     default: m.TournamentsScreen,
   })),
 );
+const CommunitiesScreenLazy = lazy(() =>
+  import('./features/communities/CommunitiesScreen.js').then((m) => ({
+    default: m.CommunitiesScreen,
+  })),
+);
+const CommunityDetailScreenLazy = lazy(() =>
+  import('./features/communities/CommunityDetailScreen.js').then((m) => ({
+    default: m.CommunityDetailScreen,
+  })),
+);
+const TeamsScreenLazy = lazy(() =>
+  import('./features/communities/TeamsScreen.js').then((m) => ({ default: m.TeamsScreen })),
+);
 const LeaguesScreenLazy = lazy(() =>
   import('./features/leagues/LeaguesScreen.js').then((m) => ({ default: m.LeaguesScreen })),
 );
@@ -118,6 +131,9 @@ type ParsedAppRoute =
   | { kind: 'tournament-detail'; tournamentId: string }
   | { kind: 'leagues' }
   | { kind: 'league-detail'; leagueId: string }
+  | { kind: 'communities' }
+  | { kind: 'community-detail'; communityId: string }
+  | { kind: 'teams' }
   | { kind: 'player-profile'; userId: string }
   | { kind: 'learn' }
   | { kind: 'scorer' }
@@ -197,6 +213,19 @@ function parseRoute(pathname: string, search: string): ParsedAppRoute {
   const ligaMatch = /^\/ligas\/([a-zA-Z0-9-]{8,64})$/.exec(pathname);
   if (ligaMatch?.[1]) {
     return { kind: 'league-detail', leagueId: ligaMatch[1] };
+  }
+
+  if (pathname === '/comunidades') {
+    return { kind: 'communities' };
+  }
+
+  const comunidadMatch = /^\/comunidades\/([a-zA-Z0-9-]{8,64})$/.exec(pathname);
+  if (comunidadMatch?.[1]) {
+    return { kind: 'community-detail', communityId: comunidadMatch[1] };
+  }
+
+  if (pathname === '/equipos') {
+    return { kind: 'teams' };
   }
 
   const torneoMatch = /^\/torneos\/([a-zA-Z0-9-]{8,64})$/.exec(pathname);
@@ -469,6 +498,22 @@ export function App() {
 
           {route.kind === 'leagues' && (
             <LeaguesScreenLazy onOpenLeague={(id) => navigate(`/ligas/${id}`)} />
+          )}
+
+          {route.kind === 'communities' && (
+            <CommunitiesScreenLazy onOpenCommunity={(id) => navigate(`/comunidades/${id}`)} />
+          )}
+
+          {route.kind === 'community-detail' && (
+            <CommunityDetailScreenLazy
+              communityId={route.communityId}
+              onBack={() => navigate('/comunidades')}
+              onOpenRoom={(roomId) => navigate(`/mesa/${roomId}`)}
+            />
+          )}
+
+          {route.kind === 'teams' && (
+            <TeamsScreenLazy currentUserId={currentUser?.id ?? undefined} />
           )}
 
           {route.kind === 'league-detail' && (

@@ -10,6 +10,7 @@ import type {
 } from '@truco/shared';
 import type { Socket } from 'socket.io';
 import type { GameStore } from '../store/game-store.interface.js';
+import type { SpectatorAccessReason } from '@truco/shared';
 import { RoomActor, type RoomActorDeps } from './room-actor.js';
 
 const DEFAULT_OWNER_LEASE_TTL_MS = 60_000;
@@ -101,6 +102,7 @@ export class RoomManager {
   async closeProvisionedRoom(roomId: string): Promise<void> {
     const actor = this.rooms.get(roomId);
     if (actor) {
+      actor.closeSpectators('ROOM_CLOSED');
       actor.dispose();
       await actor.clearAllSeatedUsers();
       this.rooms.delete(roomId);
@@ -240,13 +242,83 @@ export class RoomManager {
 
     this.trackSocketRoom(socket, claims.userId, roomId);
     this.idleSinceByRoom.delete(roomId);
+    // Los espectadores no entran por `handleMessage`: ese camino resuelve un asiento y los
+    // espectadores no tienen asiento. Se despachan aparte para que no puedan tocar la partida.
+    if (msg.type === 'spectator.chat') {
+      const accepted = roomResult.handleSpectatorChat(socket, msg.payload.phraseId);
+      if (!accepted) {
+        this.sendError(
+          socket,
+          'RATE_LIMITED',
+          'Esperá un momento entre frases y usá sólo las frases de la lista.',
+          msg.eventId,
+        );
+      }
+      return;
+    }
     await roomResult.handleMessage(socket, claims, msg);
+  }
+
+  /**
+   * Suma un socket autenticado como **espectador** de una sala.
+   *
+   * No asigna asiento, no escribe `setUserActiveRoom` y no toca la partida: sólo se registra en la
+   * sala para recibir snapshots retrasados. Si la sala no existe, no hay nada que mirar.
+   */
+  async addSpectator(input: {
+    readonly socket: Socket;
+    readonly userId: string;
+    readonly nickname: string | null;
+    readonly roomId: string;
+    readonly policy: SpectatorAccessReason;
+  }): Promise<
+    | { readonly ok: true; readonly delaySeconds: number }
+    | { readonly ok: false; readonly code: 'NOT_FOUND' | 'ROOM_FULL' | 'USER_LIMIT' }
+  > {
+    const actor = await this.getOrRecoverRoom(input.roomId);
+    if (!actor || actor === 'OWNED_ELSEWHERE') return { ok: false, code: 'NOT_FOUND' };
+    const result = await actor.addSpectator({
+      socket: input.socket,
+      userId: input.userId,
+      nickname: input.nickname,
+      policy: input.policy,
+    });
+    if (!result.ok) return result;
+    this.trackSocketRoom(input.socket, input.userId, input.roomId);
+    this.idleSinceByRoom.delete(input.roomId);
+    return { ok: true, delaySeconds: result.delaySeconds };
+  }
+
+  /** Política de espectadores de una sala existente, o `null` si la sala no está acá. */
+  async describeSpectators(
+    roomId: string,
+  ): Promise<ReturnType<RoomActor['describeSpectators']> | null> {
+    const actor = this.rooms.get(roomId);
+    return actor ? actor.describeSpectators() : null;
+  }
+
+  /** Abre o cierra la ventana de espectadores de una sala. `false` si la sala no está acá. */
+  async setSpectatorAccess(
+    roomId: string,
+    policy: SpectatorAccessReason | null,
+    delaySeconds: number,
+  ): Promise<boolean> {
+    const actor = this.rooms.get(roomId);
+    if (!actor) return false;
+    actor.setSpectatorAccess(policy, delaySeconds);
+    return true;
   }
 
   async handleSocketDisconnect(socket: Socket): Promise<void> {
     const tracked = this.socketToRooms.get(socket.id);
     this.socketToRooms.delete(socket.id);
     if (!tracked) return;
+
+    // Un socket que sólo miraba sale del registro de espectadores y no dispara la lógica de
+    // abandono: su desconexión no puede alterar la partida.
+    for (const roomId of tracked.rooms) {
+      this.rooms.get(roomId)?.handleSpectatorDisconnect(socket);
+    }
 
     for (const roomId of tracked.rooms) {
       const actor = this.rooms.get(roomId);

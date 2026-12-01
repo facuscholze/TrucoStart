@@ -12,6 +12,7 @@ export const ClientEventTypeSchema = z.enum([
   'chat.quick',
   'game.rejoin',
   'practice.hint',
+  'spectator.chat',
 ]);
 
 export const ServerEventTypeSchema = z.enum([
@@ -31,6 +32,9 @@ export const ServerEventTypeSchema = z.enum([
   'game.resync',
   'chat.quickMessage',
   'practice.hint',
+  'spectator.snapshot',
+  'spectator.chat',
+  'spectator.closed',
   'error',
 ]);
 

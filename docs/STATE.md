@@ -674,6 +674,81 @@ está en `docs/REPORTE-M10B-ENTREGA2.md`.
 
 - **Capturas 360/1200 de ligas**: el script (`screenshots:m10b`) está escrito y pasa lint, pero no
   se ejecutó en este entorno por falta de Chromium.
-- **OpenAPI**: ni torneos ni ligas están en `docs/openapi.v1.json`, que se mantiene en paridad
-  exacta con `GET /v1/openapi.json`.
+- ~~**OpenAPI**: ni torneos ni ligas están en `docs/openapi.v1.json`~~ — **resuelto** en `7e4d668`
+  (ISSUE-008): 25 rutas nuevas, versión `0.8.0`, y un test de cobertura que compara el router real
+  contra el documento en los dos sentidos.
 - **Espectadores**: no se empezaron (decisión de alcance, ADR-034).
+
+---
+
+## Cierres de la Etapa 3
+
+- **M10b**: `docs/REPORTE-M10B-CIERRE.md` — los cinco pendientes (topes de producción,
+  equivalencia de respondedor en 2v2, el «listo» en la interfaz, espera del E2E de ligas e
+  ISSUE-008), con CI en verde y lo que quedó sin verificar dicho como tal.
+- **M10c**: `docs/REPORTE-M10C-CIERRE.md` — espectadores, señales de colusión, accesibilidad
+  medida en CI y el costo de la audiencia medido.
+
+---
+
+## Etapa 3 · M10c — Espectadores (2026-11-30)
+
+Último módulo de la Etapa 3. Cierra el alcance que ADR-034 había pospuesto y **no** abre la Etapa 4.
+
+### Qué se construyó
+
+1. **Contrato (`@truco/shared`)**: `spectator.schema.ts` con todo lo que un espectador puede ver
+   (`SpectatorSnapshotSchema`, `.strict()`: asientos sin cartas, cantidad de cartas en mano, sólo
+   cartas **ya jugadas** y cantos sin puntaje de envido), el retraso por defecto (60 s, rango
+   30–300), los topes (50 por mesa, 3 por usuario), la lista de frases del chat de audiencia y los
+   dos detectores de fuga (`isEventAllowedForSpectator`, `findForbiddenSpectatorField`) que usan el
+   servidor y los tests. `RoomIdSchema` se movió a `ws/room-id.ts`: importarlo desde los eventos y
+   desde el contrato de espectador creaba un ciclo que rompía el arranque.
+2. **`game-server`**: proyección (`spectators/spectator-projection.ts`) y registro con retraso por
+   cola de snapshots (`spectators/spectator-registry.ts`); el espectador vive **fuera** de
+   `socketsBySeat`, así que ningún evento de asiento o de equipo tiene camino hasta él. Ruta interna
+   firmada `POST /internal/rooms/:id/spectators` para abrir/cerrar la ventana y `GET` con Bearer para
+   la presencia. `spectator.chat` es el único evento de cliente que un socket de audiencia puede
+   emitir; cualquier otro se rechaza antes de tocar la sala.
+3. **API**: `SpectatorPolicyService` decide (pública, cruce de torneo oficial, partida de liga
+   oficial, permiso del dueño, enlace firmado con vencimiento), con sanciones y bloqueos encima y la
+   regla de que un jugador de la mesa no se mira a sí mismo. Cinco rutas nuevas (`spectator-access`,
+   `spectator-ticket`, política, enlace y presencia) y cuotas propias por IP y por cuenta.
+4. **Web**: ruta `/mesa/:id/mirar` con la vista de espectador (una columna, legible a 360 px, el
+   retraso siempre en texto) y «Mirar» en el lobby, en el cuadro de torneos y en la jornada de liga.
+5. **Colusión**: `CompetitionSignalsService` amplía M9b a torneos y ligas con
+   `REPEATED_TOURNAMENT_PAIR`, `REPEATED_LEAGUE_PAIR`, `BENEFITS_THIRD_PARTY` y
+   `ANOMALOUS_PERFORMANCE`, todas a la cola de revisión humana del panel (ADR-037). Ninguna sanciona.
+
+### Verificación
+
+- `game-server`: **51 pruebas** (54 contando las omitidas), entre ellas `tests/spectators.spec.ts`
+  con 7 casos: el recorrido de **todos** los mensajes de un espectador en una partida real (falla
+  ante cualquier carta no jugada, seña o campo privado), el retraso medido, la inyección de acciones,
+  la reconexión que no saltea el retraso, los topes y el chat.
+- `api`: suite completa **47 archivos / 283 pruebas** en verde, incluidas las de política de
+  espectadores (7), señales de colusión (4) y cobertura de OpenAPI (3).
+- `web`: **102 pruebas** (17 archivos), incluida la vista de espectador (5), donde el árbol del DOM
+  no puede nombrar ninguna carta que no se haya jugado.
+- **Costo medido** (`apps/game-server/scripts/perf/load-ws.mjs`, 10 salas 1v1, 3 acciones por socket,
+  retraso 1 s, dos corridas el mismo día): p95 sin espectadores **3,84 / 3,64 ms**, con 100
+  espectadores **3,05 / 2,46 ms** y con 300 **3,34 / 2,31 ms**; 3 900 y 11 760 snapshots emitidos.
+  La audiencia no degrada el p95 de las acciones de los jugadores. El detalle y la advertencia sobre
+  la memoria (no citable al KB) están en `docs/PERF.md`.
+- **OpenAPI**: 0.9.0, **97 paths / 110 operaciones / 159 esquemas**, con paridad verificada contra el
+  router real.
+
+- **Accesibilidad de la vista nueva, verificada en CI**: `apps/web/e2e/m10c-espectador-a11y.spec.ts`
+  arma una mesa pública con dos invitados jugando por WebSocket, abre `/mesa/:id/mirar` con un
+  tercer invitado y audita axe WCAG 2.2 A/AA a **360 y 1200 px**, además de comprobar en el DOM el
+  aviso de retraso, que la única carta nombrada sea una ya jugada y que el chat no tenga campo de
+  texto libre. Corre como paso propio del job de auditorías. En la corrida **`46498806784`**
+  (commit `f455242`) el paso **«Spectator accessibility audit»** pasó: **0 infracciones y 0
+  desborde horizontal**.
+
+### Pendiente
+
+- Capturas 360/1200 de la vista de espectador: el script es reutilizable
+  (`screenshots:m10b`), pero el sandbox no puede bajar Chromium (falta `libnss3.so`) ni tiene salida
+  al CDN de Playwright, así que no se ejecutaron. La auditoría axe equivalente **sí** está en CI.
+- Historial de audiencia (quién miró qué): riesgo abierto, no implementado.

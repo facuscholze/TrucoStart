@@ -20,12 +20,15 @@ export function TournamentBracket({
   format,
   currentUserId,
   teams = [],
+  onWatchRoom,
 }: {
   readonly matches: readonly TournamentMatchView[];
   readonly format: TournamentFormat;
   readonly currentUserId: string | null;
   /** Equipos del torneo: en 2v2 el lado es un equipo y el cruce propio se marca igual. */
   readonly teams?: readonly TournamentTeamView[];
+  /** Mirar el cruce (M10c): torneos oficiales, con retraso y sin cartas de la mano. */
+  readonly onWatchRoom?: ((roomId: string) => void) | undefined;
 }) {
   const sections = groupBracket(matches, format);
   const myTeamIds = new Set(
@@ -68,6 +71,7 @@ export function TournamentBracket({
                           match={match}
                           currentUserId={currentUserId}
                           myTeamIds={myTeamIds}
+                          onWatchRoom={onWatchRoom}
                         />
                       </li>
                     ))}
@@ -86,10 +90,12 @@ function MatchCard({
   match,
   currentUserId,
   myTeamIds,
+  onWatchRoom,
 }: {
   readonly match: TournamentMatchView;
   readonly currentUserId: string | null;
   readonly myTeamIds: ReadonlySet<string>;
+  readonly onWatchRoom?: ((roomId: string) => void) | undefined;
 }) {
   const isMine =
     currentUserId !== null &&
@@ -122,6 +128,15 @@ function MatchCard({
         />
       </div>
       <p className="mt-1.5 text-xs break-words text-white/60">{describeMatch(match)}</p>
+      {match.roomId && onWatchRoom && !finished ? (
+        <button
+          type="button"
+          onClick={() => onWatchRoom(match.roomId!)}
+          className="mt-2 min-h-11 rounded-lg border border-white/30 px-3 py-1 text-xs"
+        >
+          Mirar
+        </button>
+      ) : null}
     </article>
   );
 }

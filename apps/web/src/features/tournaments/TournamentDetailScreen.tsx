@@ -396,6 +396,7 @@ export function TournamentDetailScreen({
             format={tournament.format}
             currentUserId={currentUserId}
             teams={detail.teams}
+            onWatchRoom={(roomId) => onNavigate(`/mesa/${roomId}/mirar`)}
           />
         </div>
       </section>

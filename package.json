@@ -38,5 +38,12 @@
     "typescript-eslint": "^8.18.2",
     "vitest": "^2.1.8",
     "yaml": "^2.6.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": "7.1.2",
+      "engine.io": "6.6.13"
+    },
+    "_comment": "Parches de seguridad fijados: cross-spawn 7.0.6 (GHSA-ghv9-86vm-4v8m) y engine.io 6.6.11 (GHSA-v775-f652-7rv6) no tienen version vulnerable dentro del rango de sus padres. Se fija el parche mínimo en vez de silenciar el aviso."
   }
 }

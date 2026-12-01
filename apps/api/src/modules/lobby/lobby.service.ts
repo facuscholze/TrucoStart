@@ -469,6 +469,24 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
     );
   }
 
+  /**
+   * Detalle de la mesa, o `null` si no existe o no se puede ver.
+   *
+   * Lo usa la resolución de espectadores: necesitamos saber modo y asientos para armar la
+   * respuesta de acceso, pero una negativa por privacidad no puede convertirse en un 404 con otra
+   * forma. Sin excepción: `null` y sigue la política.
+   */
+  async getTableDetailOrNull(
+    principal: AuthenticatedPrincipal,
+    tableId: string,
+  ): Promise<TableDetailResponse | null> {
+    try {
+      return await this.getTableDetail(principal, tableId);
+    } catch {
+      return null;
+    }
+  }
+
   async getTableDetail(
     principal: AuthenticatedPrincipal,
     tableId: string,

@@ -24,6 +24,7 @@ import { OpenApiModule } from './modules/openapi/openapi.module.js';
 import { LeaguesModule, type LeaguesModuleOptions } from './modules/leagues/leagues.module.js';
 import { RatingsModule, type RatingsModuleOptions } from './modules/ratings/ratings.module.js';
 import { SocialModule } from './modules/social/social.module.js';
+import { SpectatorsModule } from './modules/spectators/spectators.module.js';
 import {
   TournamentsModule,
   type TournamentsModuleOptions,
@@ -97,6 +98,9 @@ export class AppModule {
           },
         }),
         SocialModule,
+        // Espectadores (M10c): consume el repositorio del lobby (mesas, cruces, sanciones y
+        // bloqueos), que es global, y no registra módulos propios.
+        SpectatorsModule,
         MatchmakingModule,
         LeaguesModule.register({
           ...options.leaguesOptions,

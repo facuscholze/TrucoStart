@@ -20,7 +20,7 @@ export class TournamentWsPlayer {
   readonly nickname: string;
   socket!: ClientSocket;
   latestView: PlayerView | null = null;
-  private readonly transcript: WsEnvelope[] = [];
+  private readonly transcriptEvents: WsEnvelope[] = [];
   private readonly serverErrors: string[] = [];
   private lastSeq = 0;
 
@@ -38,7 +38,7 @@ export class TournamentWsPlayer {
     });
     this.socket.on('envelope', (raw: unknown) => {
       const parsed = WsEnvelopeSchema.parse(raw);
-      this.transcript.push(parsed);
+      this.transcriptEvents.push(parsed);
       if (typeof parsed.seq === 'number' && parsed.seq > this.lastSeq) this.lastSeq = parsed.seq;
       const view = parsed.payload['view'];
       if (view && typeof view === 'object') this.latestView = view as unknown as PlayerView;
@@ -75,8 +75,35 @@ export class TournamentWsPlayer {
     return this.serverErrors;
   }
 
+  /**
+   * Todo lo que el servidor le mandó a este asiento.
+   *
+   * Lo usa la auditoría de espectadores para saber **qué cartas se jugaron de verdad**: si el test
+   * comparara la pantalla del espectador contra su propio snapshot, estaría validando la salida
+   * contra sí misma.
+   */
+  transcript(): ReadonlyArray<{
+    readonly type: string;
+    readonly payload: Record<string, unknown>;
+  }> {
+    return this.transcriptEvents;
+  }
+
+  /**
+   * Ejecuta **una** acción legal, con la última vista recibida.
+   *
+   * A diferencia de `playToEnd`, no espera a que el servidor confirme antes de devolver: sirve
+   * para los escenarios que sólo necesitan que la partida avance unas cuantas jugadas (la
+   * auditoría de la vista de espectador, que necesita cartas jugadas y marcador, no una partida
+   * entera).
+   */
+  playOneAction(roomId: string): void {
+    if (!this.latestView) return;
+    this.applyBotDecision(roomId, this.latestView);
+  }
+
   ended(): boolean {
-    return this.transcript.some((event) => event.type === 'game.ended');
+    return this.transcriptEvents.some((event) => event.type === 'game.ended');
   }
 
   disconnect(): void {

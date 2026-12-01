@@ -256,6 +256,43 @@ export const screenMessagesEsAr = {
     statusInGame: 'En juego',
     joinPublicTableCta: 'Sentarme a jugar',
     tableFullLabel: 'Mesa completa',
+    watchTableCta: 'Mirar',
+  },
+  espectador: {
+    badge: 'Transmisión con retraso · sólo lectura',
+    title: 'Estás mirando una mesa',
+    delayNotice: (seconds: number) =>
+      `Lo que ves pasó hace ${seconds} segundos. Las cartas de la mano no se muestran nunca.`,
+    roomLabel: (roomId: string) => `Mesa ${roomId}`,
+    waitingSnapshot: 'Esperando la primera foto de la partida…',
+    scoreTitle: 'Tanteador',
+    teamLabel: (team: string) => `Equipo ${Number(team) + 1}`,
+    handLabel: (handNumber: number) => `Mano #${handNumber}`,
+    finishedLabel: 'Partida terminada',
+    seatsTitle: 'Asientos',
+    emptySeat: 'Asiento libre',
+    cardsLeft: (count: number) => `${count} carta(s) en mano`,
+    foldedLabel: 'Se fue al mazo',
+    playsTitle: 'Cartas jugadas',
+    noPlays: 'Todavía no se jugó ninguna carta en esta mano.',
+    playLabel: (round: number, seat: number, rank: number, suit: string) =>
+      `Vuelta ${round}: asiento ${seat + 1} jugó ${rank} de ${suit}`,
+    callsTitle: 'Cantos',
+    callLabel: (family: string, seat: number, bid: string) =>
+      `Asiento ${seat + 1} cantó ${bid} (${family.toLowerCase()})`,
+    chatTitle: 'Chat de la tribuna',
+    chatHint: 'Sólo frases predefinidas. Los jugadores no ven este chat durante la partida.',
+    closedNotice: (reason: string) =>
+      reason === 'MATCH_FINISHED'
+        ? 'La partida terminó y la transmisión se cerró.'
+        : 'La transmisión de esta mesa se cerró.',
+    deniedTitle: 'No podés mirar esta mesa',
+    deniedBody:
+      'Las mesas privadas se miran sólo con permiso del dueño o con un enlace vigente. Si creés que es un error, pedile el enlace a quien organiza.',
+    deniedReason: (reason: string) => `Motivo: ${reason}`,
+    exitCta: 'Volver al lobby',
+    watchCta: 'Mirar',
+    onAirBadge: 'Se puede mirar',
   },
   waitingRoom: {
     title: 'Sala de espera',

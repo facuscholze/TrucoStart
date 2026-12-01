@@ -16,10 +16,13 @@ import { formatLeagueDate } from './league-labels.js';
 export function MyNextLeagueMatch({
   match,
   onOpenRoom,
+  onWatchRoom,
   onRescheduled,
 }: {
   readonly match: LeagueMatchView | null;
   readonly onOpenRoom: (roomId: string) => void;
+  /** Mirar la partida (M10c): ligas oficiales, con 60 s de retraso. */
+  readonly onWatchRoom?: ((roomId: string) => void) | undefined;
   readonly onRescheduled?: (() => void) | undefined;
 }) {
   const [reason, setReason] = useState('');
@@ -83,6 +86,16 @@ export function MyNextLeagueMatch({
             La mesa se abre cuando arranque la jornada
           </span>
         )}
+        {match.roomId && onWatchRoom ? (
+          // «Mirar» también para el jugador: puede ver el cruce de la jornada que no es el suyo.
+          <button
+            type="button"
+            onClick={() => onWatchRoom(match.roomId!)}
+            className="rounded-lg border border-white/30 px-3 py-2 text-sm"
+          >
+            Mirar
+          </button>
+        ) : null}
         {match.reschedulesUsed < match.maxReschedules ? (
           <button
             type="button"

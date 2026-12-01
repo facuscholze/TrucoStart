@@ -513,15 +513,29 @@ export function LobbyScreen({
                       </div>
                     </div>
 
-                    <CallButton
-                      tone={isJoinable ? 'accept' : 'neutral'}
-                      disabled={busyAction || !isJoinable}
-                      onClick={() => void handleJoinPublic(t.id)}
-                    >
-                      {isJoinable
-                        ? messagesEsAr.lobby.joinPublicTableCta
-                        : messagesEsAr.lobby.tableFullLabel}
-                    </CallButton>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CallButton
+                        tone={isJoinable ? 'accept' : 'neutral'}
+                        disabled={busyAction || !isJoinable}
+                        onClick={() => void handleJoinPublic(t.id)}
+                      >
+                        {isJoinable
+                          ? messagesEsAr.lobby.joinPublicTableCta
+                          : messagesEsAr.lobby.tableFullLabel}
+                      </CallButton>
+                      {/*
+                        «Mirar» en todas las mesas públicas, incluso las que están completas o ya
+                        en juego: es justo cuando se quiere ver. La vista de espectador entra con
+                        60 s de retraso y nunca muestra cartas de la mano.
+                      */}
+                      <CallButton
+                        tone="neutral"
+                        ariaLabel={`${messagesEsAr.lobby.watchTableCta}: mesa de ${t.ownerNickname}`}
+                        onClick={() => onNavigate(`/mesa/${t.id}/mirar`)}
+                      >
+                        {messagesEsAr.lobby.watchTableCta}
+                      </CallButton>
+                    </div>
                   </li>
                 );
               })}

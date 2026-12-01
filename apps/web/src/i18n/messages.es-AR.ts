@@ -64,7 +64,17 @@ export const messagesEsAr = {
     waitingRoomHint:
       'Cuando todos los asientos estén ocupados y marquen «¡Listo!», se reparten las cartas con una baraja verificable.',
     markReadyCta: '¡Estoy listo!',
+    /**
+     * Estado del «listo» en la mesa. El botón **no se renombra a sí mismo** al apretarlo: se
+     * reemplaza por este cartel (`role="status"`), para que un segundo toque sobre el mismo
+     * control no pueda deshacer el estado y para que quien usa lector de pantalla escuche la
+     * confirmación del servidor en vez de un cambio de etiqueta del botón.
+     */
     readyConfirmedLabel: 'Listo · esperando al resto',
+    readyConfirmedAria: 'Estás listo. La mesa espera al resto de los jugadores.',
+    readyRetryCta: 'Reenviar mi «listo»',
+    readyOfflineHint: 'Sin conexión con la mesa: el «listo» se puede marcar cuando vuelva.',
+    readySendingLabel: 'Avisando a la mesa…',
     openCallTrayCta: (count: number) => (count > 0 ? `Cantos (${count})` : 'Sin cantos'),
     closeCallTrayCta: 'Cerrar bandeja de cantos',
     foldHandCta: 'Irse al mazo',

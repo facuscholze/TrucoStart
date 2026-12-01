@@ -9,6 +9,14 @@ import {
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
 
+/**
+ * Ticket efímero de WebSocket.
+ *
+ * Un ticket de **espectador** (M10c) lleva además la sala y el motivo de acceso resuelto por la
+ * API. Con eso el `game-server` no decide política —no conoce privacidad, bloqueos ni sanciones—
+ * y el socket queda marcado como audiencia desde el handshake: no puede pedir un asiento con el
+ * mismo ticket, porque la política se leyó al firmarlo y un ticket de espectador nunca es de juego.
+ */
 export const WsAuthTicketClaimsSchema = z.object({
   jti: z.string().min(8).max(64),
   userId: z.string().min(1).max(128),
@@ -16,6 +24,12 @@ export const WsAuthTicketClaimsSchema = z.object({
   nickname: z.string().trim().min(1).max(32),
   isGuest: z.boolean().optional(),
   exp: z.number().int().positive(),
+  /** Presente sólo en tickets de espectador: sala a la que se entra a mirar. */
+  spectatorRoomId: z.string().min(3).max(64).optional(),
+  /** Motivo de acceso ya resuelto por la API (`SpectatorAccessReasonSchema`). */
+  spectatorPolicy: z
+    .enum(['PUBLIC_TABLE', 'TOURNAMENT', 'LEAGUE', 'OWNER_PERMISSION', 'SIGNED_LINK'])
+    .optional(),
 });
 
 export type WsAuthTicketClaims = z.infer<typeof WsAuthTicketClaimsSchema>;

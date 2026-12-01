@@ -916,22 +916,53 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
     expect(finished!.status).toBe('FINISHED');
 
     // La tabla es por equipo y el campeón es un equipo con sus dos integrantes.
+    //
+    // Qué equipo es el campeón depende del cuadro, y el cuadro depende de dos relojes que este
+    // caso no controla: el sembrado desempata por `createdAt` del equipo cuando el rating medio
+    // empata, y `createdAt` lo pone la base (`defaultNow()`), no el reloj inyectado. Con equipos
+    // creados en el mismo milisegundo, ese desempate cae en el UUID y **el campeón cambia entre
+    // corridas**: el test pasaba en local y falló en CI con «expected 'Equipo 2' to be 'Equipo 1'»
+    // (corrida 46503730152) mientras todos los cruces se jugaban a favor del local.
+    //
+    // Lo que el producto tiene que garantizar no es «gana el Equipo 1», es que la tabla corona al
+    // equipo que ganó la final, con sus dos integrantes y con el premio por integrante. Eso es lo
+    // que se comprueba: el campeón de la tabla es el mismo equipo que el de los cruces.
     const standings = await service.standingsFor(finished!);
     expect(standings).toHaveLength(4);
-    expect(standings[0]!.nickname).toBe('Equipo 1');
+    const finalMatchRow = await db
+      .select()
+      .from(tournamentMatchesTable)
+      .where(
+        and(
+          eq(tournamentMatchesTable.tournamentId, tournament.id),
+          eq(tournamentMatchesTable.status, 'COMPLETED'),
+        ),
+      );
+    const decidedFinal = finalMatchRow.reduce((latest, match) =>
+      match.round > latest.round ? match : latest,
+    );
+    const championTeam = teams.find((team) => team.id === decidedFinal.winnerTeamId)!;
+    expect(standings[0]!.nickname, 'la tabla corona al equipo que ganó la final').toBe(
+      championTeam.name,
+    );
     expect(standings[0]!.tiebreakNote).toContain('Campeón');
 
     // El DETALLE tiene que publicar la misma tabla por equipo: armar la vista con la tabla
     // de personas dejaba un torneo terminado con todos "Sigue en carrera" y sin campeón.
     const finishedDetail = await service.detail(players[0]!.id, tournament.id);
-    expect(finishedDetail.standings[0]!.nickname).toBe('Equipo 1');
+    expect(finishedDetail.standings[0]!.nickname).toBe(championTeam.name);
     expect(finishedDetail.standings[0]!.tiebreakNote).toContain('Campeón');
     // Y el campeón son las DOS personas del equipo, no la que esté primera.
+    const championRoster = await db
+      .select()
+      .from(tournamentParticipantsTable)
+      .where(eq(tournamentParticipantsTable.teamId, championTeam.id));
+    expect(championRoster).toHaveLength(2);
     const winners = finishedDetail.participants
       .filter((participant) => participant.status === 'WINNER')
       .map((participant) => participant.userId)
       .sort();
-    expect(winners).toEqual([players[0]!.id, players[1]!.id].sort());
+    expect(winners).toEqual(championRoster.map((member) => member.userId).sort());
 
     // Premios: cada integrante del campeón cobra las 100 monedas y los subcampeones 40.
     const awards = await db

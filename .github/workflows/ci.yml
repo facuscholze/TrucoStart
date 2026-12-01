@@ -101,8 +101,20 @@ jobs:
       - name: Run TypeScript strict typecheck
         run: pnpm typecheck
 
+      # La salida se guarda y, si el paso falla, se publica como anotación del check-run: los logs
+      # del job no siempre son legibles desde fuera (descargarlos devuelve EOF), y sin esto un
+      # fallo sólo dice «Process completed with exit code 1» sin el nombre del test.
       - name: Run automated tests
-        run: pnpm test
+        run: |
+          set -o pipefail
+          pnpm test 2>&1 | tee /tmp/tests.log
+
+      - name: Publish test failure details
+        if: failure()
+        run: |
+          message=$(grep -E 'FAIL|AssertionError|Error:|❯ |Test Files|Tests ' /tmp/tests.log 2>/dev/null | tail -60 | head -c 60000 | sed ':a;N;$!ba;s/\n/%0A/g')
+          echo "::error title=Automated tests failed::${message}"
+          exit 1
 
       - name: Build all packages and applications
         run: pnpm build
@@ -517,12 +529,26 @@ jobs:
           echo "::error title=Leagues accessibility audit failed::${message}"
           exit 1
 
+      # La vista de espectador (M10c) también se audita en su propio spec: necesita una partida
+      # real corriendo (dos asientos jugando por WebSocket) y un tercer invitado mirando.
+      - name: Spectator accessibility audit (WCAG 2.2 A/AA, 360 and 1200)
+        run: |
+          set -o pipefail
+          pnpm --filter @truco/web exec playwright test e2e/m10c-espectador-a11y.spec.ts 2>&1 | tee /tmp/espectador-a11y.log
+
+      - name: Publish spectator a11y failure details
+        if: failure()
+        run: |
+          message=$(tail -80 /tmp/espectador-a11y.log 2>/dev/null | head -c 60000 | sed ':a;N;$!ba;s/\n/%0A/g')
+          echo "::error title=Spectator accessibility audit failed::${message}"
+          exit 1
+
       # El stack E2E imprime el motivo real de un arranque fallido; sin esto se
       # pierde y sólo queda "Process from config.webServer was not able to start".
       - name: Publish E2E stack logs on failure
         if: failure()
         run: |
-          for f in /tmp/a11y.log /tmp/responsive.log /tmp/leagues-a11y.log; do
+          for f in /tmp/a11y.log /tmp/responsive.log /tmp/leagues-a11y.log /tmp/espectador-a11y.log; do
             if [ -f "$f" ]; then
               echo "===== $f ====="
               grep -iE 'error|fatal|webserver|exit' "$f" | tail -20 || true

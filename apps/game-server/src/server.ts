@@ -29,6 +29,7 @@ import {
   pickCorrelationId,
 } from '@truco/shared';
 import { tryHandleInternalProvisioningRoute } from './http/internal-provisioning-handler.js';
+import { tryHandleInternalSpectatorRoute } from './http/internal-spectator-handler.js';
 import { tryHandleInternalUserRoutes } from './http/internal-user-routes.js';
 import { emitRoomExpiredLifecycle } from './rooms/room-lifecycle-notifier.js';
 import type { ModerationLookup } from './rooms/moderation.js';
@@ -332,6 +333,7 @@ export function createGameServer(options: GameServerOptions = {}): GameServerIns
     void (async () => {
       if (await tryHandleInternalProvisioningRoute(rpcOptions)) return;
       if (await tryHandleInternalUserRoutes(rpcOptions)) return;
+      if (await tryHandleInternalSpectatorRoute(rpcOptions)) return;
       res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'Ruta no encontrada' } }));
     })();
@@ -468,6 +470,29 @@ export function createGameServer(options: GameServerOptions = {}): GameServerIns
         return;
       }
 
+      /**
+       * Un ticket de espectador nunca juega. Antes de despachar se corta acá: el ticket de
+       * espectador no trae asiento, pero aunque alguien lo intente, ningún evento que no sea
+       * `spectator.chat` sale de un socket de audiencia. Es la garantía de "no puede inyectar
+       * acciones" en el único punto por el que entran los mensajes de cliente.
+       */
+      if (
+        socket.data.claims?.spectatorRoomId !== undefined &&
+        clientMsg.data.type !== 'spectator.chat'
+      ) {
+        socket.emit('envelope', {
+          eventId: randomUUID(),
+          ts: nowFn(),
+          type: 'error',
+          payload: {
+            code: 'VALIDATION_ERROR',
+            message: 'Un espectador no puede enviar acciones de juego.',
+            refEventId: clientMsg.data.eventId,
+          },
+        } satisfies WsEnvelope);
+        return;
+      }
+
       const actionStartedAt = nowFn();
       if (clientMsg.data.type === 'game.rejoin') metrics.onReconnection();
       void roomManager
@@ -475,6 +500,27 @@ export function createGameServer(options: GameServerOptions = {}): GameServerIns
         .catch(() => metrics.onError())
         .finally(() => metrics.onAction(clientMsg.data.type, nowFn() - actionStartedAt));
     });
+
+    /**
+     * Un socket con ticket de espectador entra a mirar sin pedir asiento. Se registra en el actor
+     * de la sala, que le entrega snapshots retrasados y nada más. No pasa por `dispatchClientMessage`
+     * porque ese camino resuelve un asiento y escribe la «sala activa» del usuario.
+     */
+    const spectatorClaims = socket.data.claims;
+    if (spectatorClaims?.spectatorRoomId !== undefined) {
+      void roomManager
+        .addSpectator({
+          socket,
+          userId: spectatorClaims.userId,
+          nickname: spectatorClaims.nickname ?? null,
+          roomId: spectatorClaims.spectatorRoomId,
+          policy: spectatorClaims.spectatorPolicy ?? 'OWNER_PERMISSION',
+        })
+        .then((result) => {
+          if (!result.ok) socket.disconnect(true);
+        })
+        .catch(() => socket.disconnect(true));
+    }
 
     socket.on('disconnect', (reason) => {
       metrics.onConnectionClosed();

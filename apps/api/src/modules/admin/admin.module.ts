@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { ProgressionModule } from '../progression/progression.module.js';
 import { AdminAuthController } from './admin-auth.controller.js';
+import { CompetitionSignalsService } from '../competition-signals/competition-signals.service.js';
 import { AdminAuthService } from './admin-auth.service.js';
 import { AdminController } from './admin.controller.js';
 import { AdminRepository } from './admin.repository.js';
@@ -35,6 +36,7 @@ export class AdminModule {
       imports: [ProgressionModule],
       controllers: [AdminAuthController, AdminController],
       providers: [
+        CompetitionSignalsService,
         {
           provide: ADMIN_RUNTIME_CONFIG,
           useValue: buildAdminRuntimeConfig({

@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { expect, type Browser, type BrowserContext, type Page, test } from '@playwright/test';
+import { messagesEsAr } from '../src/i18n/messages.es-AR.js';
 import { launchIsolatedChromium } from './support/launch.js';
 
 /**
@@ -248,62 +249,53 @@ async function playMatch(home: Player, away: Player): Promise<'home' | 'away'> {
 /**
  * Entra a la sala de un cruce y marca «¡Estoy listo!».
  *
- * Tres cosas que este helper resuelve y que costaron corridas de CI:
+ * El control de la mesa ya no se renombra: después de confirmarlo el servidor, **el botón
+ * desaparece** y queda un cartel `role="status"` (`mesa-ready-confirmed`). Eso hace que la espera
+ * sea directa y sin carreras: se hace clic en el único botón de listo (si existe) y se espera a
+ * cualquiera de las dos señales de que la sala siguió adelante —la confirmación o el reparto—.
  *
- * 1. El botón aparece recién cuando la mesa terminó de cargar. Comprobarlo con un `isVisible()`
- *    inmediato era una carrera: si el render llegaba un instante después, nadie marcaba listo y
- *    la partida no repartía nunca.
- * 2. Al marcarlo, la **etiqueta cambia** («Listo · esperando al resto»). Buscar por nombre un
- *    botón que se renombra al apretarlo hace que el clic «no haga nada» aunque sí lo hiciera.
- *    Por eso se busca por posición —el control del cartel de espera— y no por su texto.
- * 3. Después del clic se espera a que el botón quede deshabilitado: el estado lo confirma el
- *    servidor, y sin esa espera el cliente puede entrar a jugar antes de que su «listo» viaje.
+ * Si la mesa ya repartió (un reintento del test, una mesa de práctica) no hay nada que marcar.
  */
 async function readyUp(page: Page): Promise<void> {
-  const ready = page.getByRole('button', { name: /¡Estoy listo!|Listo · esperando/i }).first();
+  const readyCta = page.getByRole('button', { name: messagesEsAr.mesa.markReadyCta });
+  const confirmed = page.getByTestId('mesa-ready-confirmed');
   const card = page.locator('svg[data-card-id]').first();
-  const deadline = Date.now() + 120_000;
-  while (Date.now() < deadline) {
-    // La mesa ya repartió: la partida arrancó (por ejemplo en un reintento) y no hay nada que marcar.
-    if (await card.isVisible().catch(() => false)) return;
-    if (await ready.isVisible().catch(() => false)) {
-      if (await ready.isEnabled().catch(() => false)) {
-        await ready.click({ timeout: 10_000 }).catch(() => undefined);
-      }
-      // Confirmación del servidor: el control queda deshabilitado al registrar el «listo».
-      await expect(ready)
-        .toBeDisabled({ timeout: 30_000 })
-        .catch(() => undefined);
-      return;
-    }
-    await page.waitForTimeout(400);
+
+  await page
+    .getByRole('region', { name: /Mesa de truco en vivo/i })
+    .waitFor({ timeout: 60_000 })
+    .catch(() => undefined);
+
+  // Cualquiera de las tres señales sirve: la mesa repartió, ya estaba confirmado, o hay que marcar.
+  if (await card.isVisible().catch(() => false)) return;
+  if (await confirmed.isVisible().catch(() => false)) return;
+
+  if (await readyCta.isVisible().catch(() => false)) {
+    await readyCta.click({ timeout: 10_000 });
   }
-  const text = await page
-    .locator('body')
-    .innerText()
-    .then((value) => value.replace(/\s+/g, ' ').slice(0, 400))
-    .catch(() => 'sin texto');
-  throw new Error(`La mesa no ofreció marcar «listo» ni repartió cartas. Pantalla: ${text}`);
+  // El servidor es la única fuente del «listo»: aparece el cartel o llega la mano.
+  await Promise.race([
+    confirmed.waitFor({ timeout: 60_000 }),
+    card.waitFor({ timeout: 60_000 }),
+  ]).catch(() => undefined);
 }
 
 /**
- * Espera la mano de un jugador y, si no llega, vuelve a entrar a la mesa una vez.
+ * Espera la mano del jugador; si no llega, vuelve a entrar a la mesa una vez.
  *
- * No es maquillaje: entrar a la sala mientras el otro cliente todavía está montando su conexión
- * puede dejar a uno de los dos sin reparto (el «listo» viaja por WebSocket y el asiento se
- * confirma con el servidor). Recargar la mesa entrando por la misma sala es lo que hace una
- * persona; el reintento queda en el log si la segunda vez tampoco reparte.
+ * No es maquillaje: los cuatro clientes de la liga marcan listo en paralelo y un «listo» que viaja
+ * tarde deja a ese jugador sin reparto hasta la mano siguiente. Re-entrar por la misma sala es lo
+ * que hace una persona y reactiva su asiento.
  */
 async function waitForHand(page: Page, matchUrl: string): Promise<void> {
   const card = page.locator('svg[data-card-id]').first();
   try {
-    await card.waitFor({ timeout: 60_000 });
+    await card.waitFor({ timeout: 90_000 });
     return;
   } catch {
     console.warn('[liga] la mano no llegó; se vuelve a entrar a la mesa una vez');
   }
   await page.goto(matchUrl);
-  await page.getByRole('region', { name: /Mesa de truco en vivo/i }).waitFor({ timeout: 60_000 });
   await readyUp(page);
   await card.waitFor({ timeout: 90_000 });
 }

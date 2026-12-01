@@ -203,3 +203,43 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   `server` de `preview`.
 - **Qué falta / a vigilar:** `'unsafe-inline'` en `script-src` desactiva buena parte de la protección
   de la CSP contra XSS. Nunca debe activarse en `preview`, en `nginx` ni con `production: true`.
+
+### ISSUE-013: el CI falló por `docs/openapi.v1.json` desactualizado, no por el código
+
+- **Detalle:** el commit `5f54b0e` (pantallas web de M11a) hizo fallar el job «Lint, Typecheck, Fast
+  Tests & Build» en un solo test: `serves GET /v1/openapi.json in exact parity with docs/openapi.v1.json`
+  (`users-authz-and-privacy.spec.ts`). El documento servido tenía las rutas nuevas de comunidades y el
+  archivo versionado era anterior. Los otros **331** tests pasaban.
+- **Por qué no lo detectó el spec de OpenAPI:** `openapi-coverage.spec.ts` verifica que el documento
+  generado coincida con el **router real**; la paridad con el **archivo versionado** la verifica otro
+  spec, en otro módulo. Agregar rutas y correr sólo la suite de OpenAPI deja el hueco abierto.
+- **Por qué el mensaje no ayudaba:** el diff de la aserción imprime el documento entero; GitHub lo
+  truncó y la anotación del check-run llegó cortada. Lo que sirvió fue mirar las anotaciones del
+  check-run (`check-runs/<id>/annotations`), no los logs del job: la descarga de logs por API devolvió
+  `EOF` del blob de Azure.
+- **Resolución:** se regeneró con `npx tsx scripts/generate-openapi.mjs` dentro de `apps/api`
+  **después** de compilar (el script importa `dist/modules/openapi/openapi.document.js`; con `dist/`
+  ausente falla con `ERR_MODULE_NOT_FOUND`). Documento resultante: 0.9.0, 130 paths, 149 operaciones,
+  206 esquemas. Commiteado con la moderación de comunidades (`beba26c`).
+- **Qué falta / a vigilar:** no hay chequeo local que avise «cambiaste rutas y no regeneraste el
+  documento». Candidato: paso de `pnpm test` en el spec de cobertura que compare contra el archivo
+  versionado, para que el fallo aparezca en el `pnpm openapi` de siempre y no en un job de CI.
+
+### ISSUE-014: los tests de la API no typechequean, así que `admin.adminId` pasó la suite y rompió el build
+
+- **Detalle:** la moderación de comunidades registraba el actor del staff con `admin.adminId` en el
+  `detail` de la bitácora. `AdminPrincipal` **no tiene** ese campo: tiene `userId`, `sessionId`,
+  `nickname`, `email`, `role` y `permissions`. Los **9** tests de `communities-admin.spec.ts` pasaban
+  (Vitest transpila con esbuild, sin chequear tipos) y quien falló fue `tsc -p tsconfig.build.json`
+  dentro de `pnpm build`: **4 errores `TS2339`** y el job «Build workspace packages and apps» en
+  **cinco** jobs de CI a la vez, incluidos los E2E que no tienen nada que ver.
+- **Por qué es peligroso:** el dato quedaba como `undefined` en el JSON de la bitácora, no como error.
+  Un test que sólo mira el `action` no lo detecta nunca; un build sí, pero tarde y en el job
+  equivocado.
+- **Resolución:** el actor se registra como `adminUserId: admin.userId` (además del `actorId` de
+  `audit_logs`, que ya usaba `userId` porque tiene clave foránea a `users`). Verificado con
+  `pnpm typecheck` (**12/12**), `pnpm build` (**7/7**) y la suite completa de la API
+  (**333 passed, 8 skipped, 0 failed**).
+- **Qué falta / a vigilar:** correr `pnpm typecheck` **antes** de commitear no es opcional en este
+  repo, y `vitest run` no lo reemplaza. Candidato: que el script `test` de `apps/api` encadene
+  `tsc --noEmit` (o que el pre-commit hook lo haga) para que la brecha no dependa de la disciplina.

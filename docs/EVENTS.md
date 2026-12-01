@@ -340,3 +340,58 @@ El aviso de partida pendiente sale **después** de que la sala existe: avisar an
 jugador a una mesa que todavía no se puede abrir. Un barrido repetido no duplica ninguno de los tres
 avisos, porque `social_notifications` tiene único por `(usuario, tipo, reference_id)` y la inserción
 usa `onConflictDoNothing`.
+
+---
+
+## Comunidades y equipos (M11a)
+
+Las comunidades no introducen un bus de eventos ni un worker propio: **reutilizan la cola de
+notificaciones sociales de M9a** (`social_notifications` + `lobby.social.notification`). Eso evita
+dos bandejas para el jugador y dos formas de marcar leído.
+
+### Tipos nuevos
+
+| Tipo                         | Cuándo                               | `referenceId`  | Payload                                  |
+| ---------------------------- | ------------------------------------ | -------------- | ---------------------------------------- |
+| `COMMUNITY_REQUEST_APPROVED` | Un moderador aprueba una solicitud   | `communityId`  | `communityId`, `communityName`           |
+| `COMMUNITY_REQUEST_REJECTED` | Un moderador rechaza una solicitud   | `communityId`  | `communityId`, `communityName`, `reason` |
+| `COMMUNITY_ROLE_CHANGED`     | El dueño cambia el rol de un miembro | `communityId`  | `communityId`, `communityName`, `role`   |
+| `TEAM_INVITATION_RECEIVED`   | El capitán invita a un jugador       | `invitationId` | `teamId`, `teamName`, `mode`             |
+| `TEAM_INVITATION_ACCEPTED`   | El invitado acepta                   | `invitationId` | `teamId`, `teamName`, `userId`           |
+
+Migración de tipos: `apps/api/drizzle/0017_m11a_community_notification_types.sql` (reemplaza el
+CHECK igual que 0012 y 0015).
+
+### Por qué el rol va en el `payload` y no en la referencia
+
+`social_notifications.reference_id` es `uuid` y tiene clave foránea lógica con el recurso. El rol
+(`MODERATOR`/`MEMBER`) **no es un uuid**: va en el `payload`. La referencia es la comunidad, así que
+la deduplicación `(usuario, tipo, referencia)` evita avisar dos veces la misma aprobación, pero sí
+permite avisar un cambio de rol posterior (el tipo es distinto).
+
+### Emisión en vivo, sin perder el aviso
+
+La notificación se **persiste** y después se emite por WebSocket, en ese orden:
+
+1. `INSERT … ON CONFLICT DO NOTHING` en `social_notifications`. Si ya existía, no se emite nada.
+2. `lobby.emitSocialNotification(usuario, evento)`.
+
+Si el jugador está desconectado, el evento en vivo se pierde pero la fila queda: al abrir la bandeja
+aparece. Es la misma garantía que usan torneos y ligas.
+
+### Eventos que **no** se emiten
+
+- **Ingreso a la comunidad**: no se avisa al dueño. Un grupo de 50 personas generaría 50 avisos por
+  día y la bandeja dejaría de ser útil; el padrón y el contador ya lo muestran.
+- **Publicación en el tablón**: se consulta al abrir la comunidad, no se empuja. Evita que una
+  comunidad activa sature la bandeja de todos sus miembros.
+- **Salida de un miembro**: visible en el padrón, sin aviso.
+
+Estas tres decisiones están en ADR-039 con su motivo; si más adelante se quiere un «resumen diario»,
+va por otro camino (push por lote), no por esta cola.
+
+### Efectos en las estadísticas
+
+No hay evento de «resultado» para la clasificación interna ni para las estadísticas de equipo: ambas
+se **derivan** de `matches`/`match_players` al consultarlas. Un evento de resultado sería una segunda
+fuente de verdad que puede desincronizarse (y una puerta para que un cliente «declare» un resultado).

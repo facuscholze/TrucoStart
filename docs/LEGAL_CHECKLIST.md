@@ -289,6 +289,49 @@ Puntos que la revisión profesional debe mirar:
 
 ---
 
+### 2.8.3 Comunidades y equipos — M11a
+
+Las comunidades introducen la primera superficie de **contenido generado por usuarios (UGC)** de
+texto libre y de **pertenencia declarada** entre jugadores. Es un cambio de categoría respecto de
+todo lo anterior: hasta M10c, el texto libre se limitaba al motivo de reprogramación de una liga.
+
+| Tabla                                         | Qué guarda                                                               | Dato personal implicado                                         |
+| --------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `communities`                                 | Nombre, descripción, etiqueta, visibilidad, dueño, cupo y estado         | Texto libre de usuario + identificador del dueño                |
+| `community_members`                           | Quién integra la comunidad, con qué rol y qué estado                     | **Pertenencia a un grupo** (dato personal relevante; ver abajo) |
+| `community_bulletin_posts`                    | Anuncios y eventos publicados por dueño y moderadores                    | Texto libre de usuario + autoría                                |
+| `community_rooms` / `community_room_waitlist` | Salas permanentes y quién espera para jugar                              | Identificador de cuenta + actividad                             |
+| `teams` / `team_members`                      | Equipo, modo, capitán e integrantes activos o históricos                 | **Pertenencia a un equipo**, con historial de salidas           |
+| `team_invitations`                            | Quién invitó a quién, cuándo y con qué resultado                         | Relación entre dos cuentas                                      |
+| `community_reports`                           | Reportes de comunidad, publicación o miembro, con motivo y deduplicación | Denunciante, denunciado y texto libre                           |
+| `team_stats`                                  | Marcador agregado del plantel                                            | Ninguno propio: se deriva de partidas ya declaradas             |
+| `community_audit_log`                         | Acciones sensibles dentro de la comunidad, con actor y detalle           | Identificador de cuenta + acción                                |
+
+Puntos que la revisión profesional debe mirar:
+
+- **Pertenencia = dato personal.** Saber que alguien integra «Truco del Barrio» es información sobre
+  esa persona, y en un grupo pequeño puede ser sensible. Por eso: no hay comunidades públicas
+  anónimas, el padrón de una privada sólo lo ven sus miembros y la gestión, y el descubrimiento no
+  expone miembros, sólo el conteo.
+- **El UGC se modera, no se pre-moderar.** Un anuncio se publica y se revisa después (por reportes o
+  por el panel). El filtro automático bloquea términos, HTML y enlaces externos, pero **no** decide
+  sobre el sentido. La política de moderación tiene que estar escrita en los términos de uso antes de
+  abrir al público: qué se considera contenido prohibido, en qué plazo se responde un reporte y cómo
+  se apela una suspensión.
+- **Sin imágenes ni enlaces externos** en el tablón: reduce el riesgo de contenido ilegal alojado y
+  el phishing, a costa de menos expresividad. Es una decisión de producto conservadora (ADR-039).
+- **Disolver no borra.** El registro de la comunidad y su bitácora se conservan para poder responder
+  un reclamo o un requerimiento. Hay que fijar plazo de retención y documentarlo en la política de
+  privacidad: hoy no se borra automáticamente.
+- **El jugador puede salir y llevarse el historial de su paso por el equipo** (`team_members` queda
+  con `is_active = false`): el historial deportivo del equipo no se borra al irse una persona, pero
+  deja de listarla como integrante activa.
+- **Cuentas invitadas fuera de las comunidades.** Sin email verificado no hay forma de recuperar la
+  cuenta ni de responder por lo que publica; por eso no crean comunidades, no se unen ni publican.
+- **Reportes dentro de la comunidad**: la tabla `community_reports` está creada, pero la conexión con
+  la cola de reportes del panel (M7) desde la web todavía no está expuesta como ruta. Está anotado en
+  `docs/STATE.md`: es lo primero que falta para que la moderación del UGC sea completa.
+
 ## 3. Mecanismos técnicos ya implementados
 
 | Requisito                               | Implementación                                                                                                                      | Estado                                                                           |

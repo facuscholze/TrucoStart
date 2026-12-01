@@ -831,3 +831,155 @@ misma cola que ya usa el panel (`GET /v1/admin/competitive-reviews`). Señales: 
 (`REPEATED_TOURNAMENT_PAIR`, `REPEATED_LEAGUE_PAIR`), resultados que favorecen a un tercero
 (`BENEFITS_THIRD_PARTY`) y desempeño anómalo (`ANOMALOUS_PERFORMANCE`). Ninguna aplica sanciones ni
 altera resultados: la decisión es humana (ADR-037).
+
+---
+
+## 13. Comunidades y equipos — M11a
+
+Una comunidad es un grupo con nombre, tablón de anuncios, salas privadas permanentes y una
+clasificación interna. Un equipo (clan) es un plantel de jugadores con capitán que puede inscribirse
+en torneos. **Nada de esto se paga**: no hay cuota, suscripción, compra de cupo ni beneficio por
+dinero (regla 13).
+
+### Roles y permisos
+
+La matriz vive en `packages/shared/src/community/community.schema.ts`
+(`COMMUNITY_ROLE_PERMISSIONS`) y **la verifica el servidor en cada petición**, no el cliente.
+
+| Permiso                           | Dueño |          Moderador          | Miembro |
+| --------------------------------- | :---: | :-------------------------: | :-----: |
+| Ver tablón, clasificación y salas |  Sí   |             Sí              |   Sí    |
+| Publicar en el tablón             |  Sí   |             Sí              |   No    |
+| Aprobar/rechazar solicitudes      |  Sí   |             Sí              |   No    |
+| Expulsar miembros                 |  Sí   | Sí (sólo de rango inferior) |   No    |
+| Crear salas permanentes           |  Sí   |             Sí              |   No    |
+| Editar nombre y descripción       |  Sí   |             Sí              |   No    |
+| Rotar código y enlaces            |  Sí   |             Sí              |   No    |
+| Cambiar roles                     |  Sí   |             No              |   No    |
+| Transferir la propiedad           |  Sí   |             No              |   No    |
+| Disolver la comunidad             |  Sí   |             No              |   No    |
+
+Dos invariantes que el servidor hace cumplir aunque el cliente mienta:
+
+- **Nadie modera a alguien de su misma jerarquía o superior** (`outranksCommunityRole`): un moderador
+  no expulsa ni degrada a otro moderador, y nadie toca al dueño.
+- **Siempre hay exactamente un dueño.** Transferir baja al dueño anterior a moderador en la misma
+  transacción; el único parcial `community_members_single_owner_uniq` lo garantiza en la base.
+
+### Rutas de comunidad
+
+| Método   | Ruta                                            | Quién                                         | Resultado                                             |
+| -------- | ----------------------------------------------- | --------------------------------------------- | ----------------------------------------------------- |
+| `GET`    | `/v1/communities?scope=discover\|mine\|pending` | Sesión                                        | Listado con mi rol y si tengo solicitud pendiente.    |
+| `POST`   | `/v1/communities`                               | Sesión (no invitado)                          | Crea la comunidad; el creador queda de dueño.         |
+| `GET`    | `/v1/communities/:id`                           | Miembro, o cualquiera si es pública y activa  | Detalle con mis límites.                              |
+| `PATCH`  | `/v1/communities/:id`                           | Dueño/moderador                               | Nombre, descripción, etiqueta, visibilidad.           |
+| `POST`   | `/v1/communities/:id/join`                      | Sesión                                        | `public`, `code`, `link` o `request`.                 |
+| `POST`   | `/v1/communities/:id/leave`                     | Miembro                                       | Sale, o retira su solicitud. El dueño no puede salir. |
+| `GET`    | `/v1/communities/:id/members`                   | Miembro; padrón completo sólo gestión         | Miembros con rol y estado.                            |
+| `POST`   | `/v1/communities/:id/members/:userId/decision`  | Dueño/moderador                               | `APPROVE` o `REJECT` (con motivo).                    |
+| `DELETE` | `/v1/communities/:id/members/:userId`           | Dueño/moderador                               | Expulsa (o rechaza la solicitud).                     |
+| `PATCH`  | `/v1/communities/:id/members/:userId/role`      | Sólo dueño                                    | `MODERATOR` o `MEMBER`.                               |
+| `POST`   | `/v1/communities/:id/transfer`                  | Sólo dueño                                    | Pasa la propiedad a un miembro activo.                |
+| `POST`   | `/v1/communities/:id/dissolve`                  | Sólo dueño                                    | Exige `{ "confirmation": "DISOLVER" }`.               |
+| `GET`    | `/v1/communities/:id/code`                      | Dueño/moderador                               | Código vigente (lo genera si no hay).                 |
+| `POST`   | `/v1/communities/:id/code/rotate`               | Dueño/moderador                               | Código nuevo; el anterior deja de servir.             |
+| `POST`   | `/v1/communities/:id/link`                      | Dueño/moderador                               | Enlace firmado con vencimiento.                       |
+| `GET`    | `/v1/communities/:id/bulletin`                  | Miembro                                       | Anuncios y eventos.                                   |
+| `POST`   | `/v1/communities/:id/bulletin`                  | Dueño/moderador                               | `ANNOUNCEMENT` o `EVENT`.                             |
+| `DELETE` | `/v1/communities/:id/bulletin/:postId`          | Dueño/moderador                               | Oculta (no borra).                                    |
+| `GET`    | `/v1/communities/:id/standings`                 | Miembro                                       | Clasificación interna.                                |
+| `GET`    | `/v1/communities/:id/rooms`                     | Miembro                                       | Salas permanentes con su espera.                      |
+| `POST`   | `/v1/communities/:id/rooms`                     | Dueño/moderador                               | Crea una sala.                                        |
+| `POST`   | `/v1/communities/:id/rooms/:roomId/queue`       | Miembro                                       | Entra a la lista de espera.                           |
+| `GET`    | `/v1/communities/:id/teams`                     | Miembro, o público si la comunidad es pública | Equipos de la comunidad.                              |
+
+### Cómo se entra
+
+| Método    | Cuándo                                           | Qué pasa                                                                                                                 |
+| --------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `public`  | Sólo comunidad **pública**                       | Membresía `ACTIVE` en el acto. En una privada devuelve **403**: no se convierte una entrada en una solicitud sin avisar. |
+| `code`    | Comunidad privada con código                     | Membresía `ACTIVE`; un código inválido no consume cupo ni crea fila.                                                     |
+| `link`    | Comunidad privada con enlace firmado             | Membresía `ACTIVE` si la firma y el vencimiento son válidos.                                                             |
+| `request` | Sólo comunidad **privada**, con mensaje opcional | Queda `PENDING` hasta que un moderador la apruebe.                                                                       |
+
+Quien fue **expulsado** no vuelve a entrar solo: necesita que un moderador lo readmita. Quien
+**salió** puede volver a pedir ingreso.
+
+### Cupo y concurrencia
+
+El contador `communities.member_count` lo mantiene el trigger `community_members_counter_trg` a
+partir de las filas `ACTIVE` **y** `PENDING`: una solicitud pendiente ocupa lugar, porque si no el
+dueño podría aprobar a más gente de la que cabe. La reserva del último lugar se resuelve con
+`SELECT … FOR UPDATE` sobre la comunidad y la verificación del cupo antes del `INSERT`, dentro de la
+misma transacción; el que llega segundo espera y recibe `409` con `code: "ROOM_FULL"`.
+(Ver ADR-038: el diseño original sumaba el lugar en el `UPDATE` y el trigger lo sumaba otra vez.)
+
+### Tablón
+
+- `ANNOUNCEMENT`: sólo texto, 1–280 caracteres.
+- `EVENT`: además **título** (3–80) y **fecha futura**; la base exige los tres juntos y prohíbe
+  título o fecha en un anuncio (`community_bulletin_event_chk`).
+- Sin imágenes, sin HTML y **sin enlaces externos**: los rechaza el filtro del servidor
+  (`community-content-policy.ts`) con `VALIDATION_ERROR` y un motivo legible.
+- Los nombres de comunidad y de equipo pasan por el **mismo** filtro de términos que los apodos,
+  incluido el normalizador que deshace leetspeak (`P3l0tud0` se bloquea igual que `pelotudo`).
+
+### Clasificación interna
+
+Derivada **sólo de partidas reales**: partidas con `ended_at`, no de práctica, sin bots, y donde
+**todos** los asientos son miembros activos de la comunidad. Puntos = `victorias × 3 + derrotas`.
+Ventana de 90 días y 50 filas. El cliente no puede enviar resultados: no hay ningún campo para eso.
+
+### Equipos
+
+| Método   | Ruta                                          | Quién      | Notas                                               |
+| -------- | --------------------------------------------- | ---------- | --------------------------------------------------- |
+| `GET`    | `/v1/teams?communityId=&mode=`                | Sesión     | Plantel de comunidad privada: sólo miembros.        |
+| `POST`   | `/v1/teams`                                   | Sesión     | El creador es capitán.                              |
+| `GET`    | `/v1/teams/:id`                               | Sesión     | Plantel y estadísticas.                             |
+| `POST`   | `/v1/teams/:id/invitations`                   | Capitán    | Invitación válida 7 días.                           |
+| `GET`    | `/v1/teams/invitations`                       | Sesión     | Mis invitaciones pendientes.                        |
+| `POST`   | `/v1/teams/invitations/:invitationId/respond` | Invitado   | Una sola vez.                                       |
+| `POST`   | `/v1/teams/:id/leave`                         | Integrante | El capitán no puede salir.                          |
+| `DELETE` | `/v1/teams/:id/members/:userId`               | Capitán    | Expulsa a un integrante.                            |
+| `POST`   | `/v1/teams/:id/captaincy`                     | Capitán    | `{ targetUserId }`.                                 |
+| `DELETE` | `/v1/teams/:id`                               | Capitán    | Disuelve: el equipo queda `DISBANDED`, no se borra. |
+
+**Un jugador tiene un solo equipo activo por modo**, garantizado por el índice parcial
+`team_members_one_active_per_mode_uniq (user_id, mode) WHERE is_active`. El tamaño del plantel es el
+mismo que el del equipo de torneo (`TEAM_ROSTER_SIZE`: 1 en `1v1`, 2 en `2v2`), para que un equipo
+de comunidad pueda inscribirse en un torneo de M10a sin quedar corto ni sobrado.
+
+Las estadísticas del equipo se **recalculan** desde `matches`/`match_players`
+(`TeamsRepository.recomputeTeamStats`), no se incrementan: un reintento no las desborda. Sólo cuentan
+partidas cerradas, no de práctica, donde todos los asientos son del plantel.
+
+### Administración (staff)
+
+| Método | Ruta                                              | Permiso                | Notas                                                           |
+| ------ | ------------------------------------------------- | ---------------------- | --------------------------------------------------------------- |
+| `GET`  | `/v1/admin/communities?status=`                   | `communities:moderate` | Incluye suspendidas y disueltas; con dueño y reportes abiertos. |
+| `GET`  | `/v1/admin/communities/:id/audit`                 | `communities:moderate` | Bitácora de la comunidad.                                       |
+| `POST` | `/v1/admin/communities/:id/suspend`               | `communities:moderate` | Reversible. Exige motivo.                                       |
+| `POST` | `/v1/admin/communities/:id/unsuspend`             | `communities:moderate` | —                                                               |
+| `POST` | `/v1/admin/communities/:id/dissolve`              | `communities:moderate` | Definitivo. Exige motivo.                                       |
+| `POST` | `/v1/admin/communities/:id/bulletin/:postId/hide` | `communities:moderate` | Oculta una publicación.                                         |
+
+Toda acción del staff queda **dos veces** registrada: en la bitácora de la comunidad (lo que ve el
+dueño) y en `audit_logs` del panel (lo que ve el staff), con el motivo. Nada se borra.
+
+### Códigos de error
+
+| Situación                                     | HTTP    | `code`                    |
+| --------------------------------------------- | ------- | ------------------------- |
+| No soy miembro / mi rol no permite            | 403     | `FORBIDDEN`               |
+| Comunidad privada, código o enlace inválidos  | 403     | `FORBIDDEN`               |
+| Cupo de la comunidad o de la espera agotado   | 409     | `ROOM_FULL`               |
+| Tope de comunidades, miembros o equipos       | 409     | `CONFLICT`                |
+| Solicitud ya resuelta / ya estoy en un equipo | 409     | `CONFLICT`                |
+| Comunidad suspendida o disuelta               | 403/404 | `FORBIDDEN` / `NOT_FOUND` |
+| Texto rechazado por el filtro                 | 400     | `VALIDATION_ERROR`        |
+| Demasiadas acciones por ventana               | 429     | `RATE_LIMITED`            |
+
+No se agregaron códigos nuevos: se reutilizan los existentes del catálogo compartido.

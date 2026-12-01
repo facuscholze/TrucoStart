@@ -60,8 +60,10 @@ Estas dos oportunidades del [`UX_AUDIT_M0-M9C.md`](./UX_AUDIT_M0-M9C.md) **no se
 
 ## Etapa 4 — Ecosistema
 
-1. **Comunidades y equipos (`communities`, `community_members`):**
-   - Clubes/peñas de truco con rankings internos y mesas de comunidad.
+1. **Comunidades y equipos (`communities`, `community_members`):** ✅ **M11a (2026-11-26)** — clubes
+   con tablón, salas permanentes, clasificación interna y equipos con un único equipo activo por
+   modo. Queda: reportes de comunidad conectados al panel, las salas abriendo mesa y el precálculo de
+   estadísticas de equipo (ver `docs/STATE.md`, «Pendiente de esta entrega»).
 2. **Tienda cosmética, pase de temporada y suscripción premium:**
    - Dorsos de cartas, paños de mesa, avatares, marcos y emotes originales. **Cero ventaja competitiva.**
 3. **Eventos temáticos temporales:**

@@ -609,3 +609,126 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
   6. **El barrido es explícito:** `POST /admin/competitive-reviews/sweep` con `sinceHours` (por defecto 72), permiso `competitive:review` y respuesta con cuántas partidas miró y cuántas señales encontró.
 - **Alternativas consideradas:** sancionar automáticamente por incomparecencia repetida (rechazado de plano: el sistema no distingue abandono de emergencia, y una sanción errónea en una liga de club es un daño irreversible); no dar señal a las ligas privadas (rechazado: es donde más fácil se arregla una tabla, justamente porque el organizador elige a los participantes); analizar en tiempo real en cada cruce (rechazado para esta etapa: agrega trabajo al camino de la partida sin mejorar la revisión, que es humana y diaria).
 - **Consecuencias:** el anti-abuso de competencia queda completo en señalización y deliberadamente incompleto en castigo. Cualquier automatismo futuro necesita un ADR que describa la apelación, porque hoy no existe.
+
+## ADR-038: El cupo de la comunidad lo cuenta el trigger, y la reserva es un cerrojo de fila
+
+- **Fecha:** 2026-11-26
+- **Estado:** Aceptado (corrige un defecto detectado en la propia entrega)
+- **Contexto:** Para resolver el «ingreso al último cupo» de una comunidad se escribió primero un
+  `UPDATE communities SET member_count = member_count + 1 WHERE id = ? AND member_count < max_members`,
+  tomando `rowCount = 1` como «lugar reservado». En paralelo, la migración 0016 instaló el trigger
+  `community_members_counter_trg`, que mantiene `member_count` a partir de las filas `ACTIVE` y
+  `PENDING` para que el contador no dependa de la aplicación. Los dos mecanismos contaban el mismo
+  lugar: un miembro real valía **dos** asientos y una comunidad de cupo 2 rechazaba al segundo
+  jugador. Lo detectaron los tests de concurrencia, no la revisión a ojo.
+- **Decisión:**
+  1. **Una sola fuente de verdad del contador: el trigger.** La aplicación no escribe
+     `member_count` nunca; las transiciones de estado de la membresía (`PENDING` → `ACTIVE`,
+     `ACTIVE` → `LEFT`, etc.) se reflejan solas.
+  2. **La reserva es un `SELECT … FOR UPDATE` sobre la comunidad** (`lockSlotTx`) seguido de la
+     verificación del cupo, dentro de la misma transacción que inserta la membresía. La segunda
+     transacción concurrente espera el cerrojo, vuelve a leer el contador ya actualizado por el
+     trigger del primero y recibe `409 ROOM_FULL`.
+  3. **Una solicitud pendiente ocupa lugar.** Si no, el dueño podría aprobar a más gente de la que
+     cabe.
+  4. **Efecto colateral aceptado:** el número de lugares ocupados aparece un instante después que la
+     fila (fin de la transacción), no antes. Con el cerrojo de por medio, nadie más lo ve.
+- **Alternativas consideradas:** quitar el trigger y contar desde la aplicación (rechazado: cualquier
+  script, migración o borrado en cascada dejaría el contador mentiroso, y el cupo es una regla de
+  producto que debe sobrevivir a la aplicación); `SERIALIZABLE` en todas las altas (rechazado: más
+  conflictos y reintentos para un caso que el cerrojo de fila resuelve con menos trabajo); contar
+  `SELECT COUNT(*)` antes del `INSERT` sin cerrojo (rechazado: es exactamente la carrera que el test
+  de concurrencia reproduce).
+
+## ADR-039: La comunidad reutiliza la cola de notificaciones y no avisa todo lo que pasa
+
+- **Fecha:** 2026-11-26
+- **Estado:** Aceptado
+- **Contexto:** M11a agrega cinco avisos nuevos (aprobación y rechazo de solicitud, cambio de rol,
+  invitación de equipo y aceptación). Al mismo tiempo, una comunidad activa genera mucho movimiento:
+  ingresos, publicaciones, salidas. La bandeja social de M9a ya existe y el jugador la consulta; una
+  segunda bandeja «de comunidades» obligaría a dos veces «marcar leído» y a dos formas de no
+  enterarse.
+- **Decisión:**
+  1. **Se reutiliza `social_notifications` y el evento `lobby.social.notification`.** No hay bus,
+     worker ni tabla nuevos.
+  2. **Se avisa lo que requiere acción de una persona:** una solicitud que espera aprobación (al
+     decidirse), un rol que cambió y una invitación de equipo. Son cosas que el jugador tiene que
+     responder o de las que tiene que enterarse para jugar.
+  3. **No se avisa el ingreso, la publicación ni la salida.** El padrón, el contador y el tablón ya
+     los muestran al abrir la comunidad. Avisar los ingresos convertiría la bandeja en ruido en un
+     grupo de 50 personas.
+  4. **Primero se persiste, después se emite.** El `INSERT` con `ON CONFLICT DO NOTHING` decide si se
+     emite: un aviso que ya existía no se vuelve a mandar, y uno que se pierde por estar desconectado
+     queda en la bandeja.
+  5. **El rol viaja en el `payload`, no en `reference_id`**, que es `uuid` y apunta a la comunidad.
+  6. **La clasificación interna y las estadísticas de equipo no son eventos**: se derivan de
+     `matches`/`match_players` al consultarlas. Un «evento de resultado» sería una segunda fuente de
+     verdad y una puerta para que un cliente declare un resultado.
+- **Alternativas consideradas:** un namespace WebSocket propio de comunidades (rechazado: duplica
+  presencia y reconexión sin necesidad); notificar cada publicación (rechazado: saturación; si el
+  producto quiere «novedades», va como resumen diario, no por esta cola); avisar al dueño de cada
+  ingreso (rechazado por el mismo motivo).
+
+## ADR-040: El tablón no admite imágenes ni enlaces y el UGC se modera después
+
+- **Fecha:** 2026-11-26
+- **Estado:** Aceptado
+- **Contexto:** El tablón de la comunidad es la primera superficie de contenido generado por usuarios
+  con alcance a terceros. Hay dos extremos: pre-moderar todo (nada se publica hasta que un humano lo
+  lee) o publicar sin filtro y confiar en los reportes. El primero mata la utilidad de un tablón de
+  club —«se juega el jueves» no puede esperar—; el segundo convierte la plataforma en un alojador de
+  contenido que nadie revisó.
+- **Decisión:**
+  1. **Se publica y se modera después.** Anuncios y eventos están limitados a 280 caracteres, sin
+     imágenes, sin HTML y **sin enlaces externos**. Un enlace externo es a la vez phishing y contenido
+     que la plataforma no puede revisar.
+  2. **Filtro de términos en el servidor**, con el mismo normalizador que los apodos (deshace
+     leetspeak y separadores): `P3l0tud0` se bloquea igual que `pelotudo`. También bloquea la
+     suplantación de la plataforma («Soporte Oficial», «Admin Truco»), que es el vector de phishing
+     más obvio dentro de un producto social.
+  3. **El rechazo explica el motivo**, nunca «limpia» el texto en silencio: quien escribió tiene que
+     saber qué cambiar.
+  4. **El staff modera el contenido, no lo borra.** Ocultar una publicación la marca con motivo y
+     autor; suspender es reversible; disolver conserva el registro. Toda acción queda en la bitácora de
+     la comunidad **y** en la auditoría del panel.
+  5. **El dueño y los moderadores de la comunidad son la primera línea** (pueden ocultar y expulsar);
+     el staff es la segunda (puede suspender y disolver). La política de contenido prohibido y el
+     plazo de respuesta a un reporte tienen que estar en los términos de uso antes de abrir al
+     público: está anotado en `LEGAL_CHECKLIST.md` § 2.8.3.
+  6. **Las cuentas invitadas no participan.** Sin email verificado no hay forma de recuperar la cuenta
+     ni de responder por lo que publica.
+- **Alternativas consideradas:** pre-moderación de todo el tablón (rechazado: rompe el uso real y
+  sobrecarga al staff); permitir imágenes con revisión (rechazado para esta etapa: alojar imágenes
+  exige política de contenido ilegal, hashing de material conocido y borrado verificable, que es un
+  proyecto en sí mismo); permitir enlaces «sólo a dominios conocidos» (rechazado: una lista de
+  confianza es un blanco móvil y confunde al jugador); delegar la moderación del todo al dueño
+  (rechazado: el dueño puede ser el problema).
+
+## ADR-041: Un jugador, un equipo activo por modo, con un índice único parcial
+
+- **Fecha:** 2026-11-26
+- **Estado:** Aceptado
+- **Contexto:** Un equipo (clan) es la unidad que se inscribe en torneos 2v2 (M10a). Sin restricción,
+  un jugador podría figurar en varios equipos del mismo modo y jugar dos veces el mismo torneo con
+  identidades de equipo distintas, además de romper el sentido del ranking por equipo.
+- **Decisión:**
+  1. **Un solo equipo activo por persona y por modo**, garantizado por
+     `team_members_one_active_per_mode_uniq (user_id, mode) WHERE is_active`. Se desnormaliza el modo
+     en `team_members` a propósito: así el índice parcial no necesita un JOIN.
+  2. **Salir no borra la fila:** se marca `is_active = false` con `left_at`. El índice deja de
+     cubrirla y la persona puede entrar a otro equipo del mismo modo, sin perder el historial.
+  3. **El servicio verifica antes para dar un error legible**; la base es la que manda si hay carrera.
+     El test inserta a mano la segunda membresía activa y comprueba que la base la rechaza.
+  4. **El tamaño del plantel es el mismo del torneo** (`TEAM_ROSTER_SIZE`: 1 en `1v1`, 2 en `2v2`).
+     Antes de esta entrega, torneos tenía su propia copia de la constante; ahora ambas leen de
+     `@truco/shared` para que no puedan divergir.
+  5. **El capitán es un campo del equipo** (`teams.captain_user_id`), no un atributo del plantel: no
+     puede haber dos capitanes ni ninguno, y transferir la capitanía es un solo `UPDATE`.
+  6. **Disolver no borra:** el equipo queda `DISBANDED` porque las inscripciones de torneo apuntan a
+     su id y borrarlo dejaría el cuadro huérfano.
+- **Alternativas consideradas:** permitir varios equipos por modo y desambiguar en la inscripción
+  (rechazado: el jugador no sabría cuál de sus equipos quedó inscripto, y el ranking por equipo
+  perdería sentido); borrar la fila al salir (rechazado: se pierde el historial y se rompen las
+  estadísticas ya calculadas); columna `is_captain` en el plantel (rechazado: dos fuentes de verdad
+  para lo mismo y riesgo de dos capitanes a la vez).

@@ -92,7 +92,7 @@ export class CommunitiesAdminService {
         communityId,
         actorId: null,
         action: 'PLATFORM_SUSPENDED',
-        detail: { reason, adminId: admin.adminId },
+        detail: { reason, adminUserId: admin.userId },
         now,
       });
     });
@@ -119,7 +119,7 @@ export class CommunitiesAdminService {
         communityId,
         actorId: null,
         action: 'PLATFORM_REACTIVATED',
-        detail: { adminId: admin.adminId },
+        detail: { adminUserId: admin.userId },
         now,
       });
     });
@@ -149,7 +149,7 @@ export class CommunitiesAdminService {
         communityId,
         actorId: null,
         action: 'PLATFORM_DISSOLVED',
-        detail: { reason, adminId: admin.adminId },
+        detail: { reason, adminUserId: admin.userId },
         now,
       });
     });
@@ -181,7 +181,7 @@ export class CommunitiesAdminService {
         communityId,
         actorId: null,
         action: 'PLATFORM_HID_BULLETIN_POST',
-        detail: { postId, reason, adminId: admin.adminId },
+        detail: { postId, reason, adminUserId: admin.userId },
         now,
       });
     });

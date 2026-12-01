@@ -752,3 +752,94 @@ está en `docs/REPORTE-M10B-ENTREGA2.md`.
   (`screenshots:m10b`), pero el sandbox no puede bajar Chromium (falta `libnss3.so`) ni tiene salida
   al CDN de Playwright, así que no se ejecutaron. La auditoría axe equivalente **sí** está en CI.
 - Historial de audiencia (quién miró qué): riesgo abierto, no implementado.
+
+---
+
+## Etapa 4 · M11a — Comunidades, tablón, salas y equipos (2026-11-26)
+
+Primer módulo de la Etapa 4. Entrega **social de permanencia**: un grupo al que se pertenece y se
+vuelve, en contraste con la mesa (M1–M6), la cola (M4/M9b) y la competencia organizada (M10a–M10c).
+
+### Qué se construyó
+
+1. **Contrato (`@truco/shared`)** — `community/community.schema.ts` (roles, permisos por rol,
+   `outranksCommunityRole`, límites y `TEAM_ROSTER_SIZE`) y `community/community.rest.ts`
+   (contratos estrictos de todas las rutas, incluida la unión discriminada de ingreso por
+   `method: 'public' | 'code' | 'link' | 'request'`). Torneos dejó de tener su copia de la
+   constante de plantel: ahora reexporta `TEAM_ROSTER_SIZE` como `TEAM_SIZE`.
+2. **Base (migraciones `0016`/`0017`)**: 12 tablas (`communities`, `community_members`,
+   `community_bulletin_posts`, `community_rooms`, `community_room_waitlist`, `community_reports`,
+   `community_audit_log`, `teams`, `team_members`, `team_invitations`, `team_stats`,
+   `team_stats_jobs`), el trigger `community_members_counter_trg` como única autoridad de
+   `member_count`, los chequeos de tablón (`community_bulletin_event_chk`) y los índices parciales
+   de nombre activo y de equipo único por modo. `0017` reemplaza el CHECK de tipos de notificación.
+3. **API**: `communities` (descubrimiento, alta, detalle, ingreso por cuatro métodos, salida,
+   padrón, decisiones de solicitud, expulsión, cambio de rol, transferencia, disolución, código y
+   rotación, enlace firmado, tablón, clasificación, salas con espera y equipos) más los equipos
+   (creación, invitaciones, respuesta, salida, capitanía y disolución).
+4. **Moderación del staff**: permiso nuevo `communities:moderate` (MODERATOR y ADMIN) con seis rutas
+   de panel (listar incluyendo suspendidas y disueltas, auditoría, suspender, levantar, disolver y
+   ocultar publicación), todas con **motivo obligatorio de 5–300 caracteres** y registro doble en la
+   bitácora de la comunidad y en `audit_logs`.
+5. **Web**: pantalla de comunidades (descubrimiento y mis comunidades), detalle con pestañas de
+   tablón, miembros, clasificación, salas y equipos, y las acciones de dueño y moderador.
+6. **Panel de administración**: vista «Comunidades» con filtro por estado, suspensión con motivo,
+   levantamiento, disolución con confirmación por nombre, ocultamiento de publicaciones y bitácora.
+
+### Defectos reales encontrados y corregidos en esta entrega
+
+Los cinco se encontraron con tests, no en revisión a ojo:
+
+1. **Cupo contado dos veces.** El servicio sumaba el lugar con `UPDATE` y el trigger
+   `community_members_counter_trg` lo sumaba de nuevo: una comunidad de cupo 2 rechazaba al segundo
+   miembro. Ahora el contador lo mueve **sólo** el trigger (ADR-038).
+2. **Deadlock por segunda conexión.** La verificación del cupo abría otra conexión mientras la
+   transacción tenía un `FOR UPDATE` sobre la misma fila. Los conteos ahora aceptan el `tx` de la
+   transacción en curso.
+3. **Espera de sala comprobada tarde.** El tope de la espera se miraba **después** del `INSERT`; ahora
+   se mira antes y dentro de la transacción con el cerrojo de fila.
+4. **Ingreso silencioso a una comunidad privada.** `method: 'public'` sobre una privada creaba una
+   solicitud sin decírselo al jugador; ahora devuelve **403** y sólo `request` pide aprobación.
+5. **Nombre de tabla inexistente.** El servicio referenciaba `communityAuditLogTable`; el export real
+   es `communityAuditTable`. Lo detectó el arranque de la app, no el typecheck.
+
+Además, el arranque de la API falló por dos motivos encadenados que conviene registrar porque
+volverán a aparecer: importar `AdminModule` desde otro módulo **duplica los controladores** y Fastify
+rechaza las rutas repetidas; y el módulo nuevo tiene que proveer explícitamente `ADMIN_RUNTIME_CONFIG`,
+`AdminRepository`, `PasswordHasher`, `AdminAuthService` y `AuditRepository` (este último **no** lo
+exporta `AuditModule`). Y `audit_logs.actor_id` tiene clave foránea a `users`: el actor se registra
+con `admin.userId`, no con `admin.adminId`.
+
+### Verificación
+
+| Comprobación                                                 | Resultado                                      |
+| ------------------------------------------------------------ | ---------------------------------------------- |
+| `@truco/shared` (esquemas, permisos, contratos)              | **213 / 213**                                  |
+| API comunidades                                              | **27 / 27** (`communities.spec`, `teams.spec`) |
+| Política de contenido                                        | **10 / 10** (`content-policy.spec`)            |
+| Administración de comunidades                                | **9 / 9** (`communities-admin.spec`)           |
+| OpenAPI (paridad con el router y con `docs/openapi.v1.json`) | **3 / 3** + spec de paridad de M3              |
+| Arranque de la app con ligas (`leagues-boot`)                | **5 / 5**                                      |
+| Web (pantallas de comunidad)                                 | **107 / 107**                                  |
+| `tsc` de web y de admin                                      | limpio                                         |
+| `pnpm --filter @truco/web run build`                         | OK                                             |
+
+**OpenAPI**: 0.9.0, **130 paths / 149 operaciones / 206 esquemas**.
+
+Un defecto de proceso que también conviene anotar: el commit de la API agregó rutas y esquemas sin
+regenerar `docs/openapi.v1.json`, y el CI lo detectó en el spec de paridad de M3 (no en el de
+OpenAPI, que valida el router). La regeneración es `npx tsx scripts/generate-openapi.mjs` dentro de
+`apps/api`, **después de compilar**, porque el script lee `dist/`.
+
+### Pendiente de esta entrega
+
+- **Reportes dentro de la comunidad**: la tabla `community_reports` existe con su deduplicación, pero
+  no hay ruta que la conecte con la cola del panel desde la web. Es la pieza que falta para que la
+  moderación del UGC sea completa.
+- **Las salas no abren mesa**: la espera se gestiona con tope y cerrojo, pero «entrar a jugar» todavía
+  no llama a `LobbyService.createTable`; la integración queda para la próxima entrega.
+- **Precálculo de estadísticas de equipo**: hoy `team_stats` se recalcula al consultar; la tabla
+  `team_stats_jobs` está creada para el job que lo precalcule.
+- **Capturas 360/1200** de las pantallas nuevas: mismo límite del sandbox que en M10c (sin Chromium).
+- **Sin prueba de carga** de las comunidades: no hay escenario en `load-ws.mjs` para muchas
+  comunidades activas con tablón.

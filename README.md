@@ -11,7 +11,10 @@ Plataforma web (PWA, mobile-first) de **truco argentino online en tiempo real**,
 Requisitos previos: **Node.js >= 20.11**, **pnpm >= 9** y **Docker Desktop / Docker Engine** en ejecución.
 
 ```bash
-# 1. Instalar dependencias del monorepo
+# 0. (sólo la primera vez) habilitar pnpm si no lo tenés instalado
+corepack enable
+
+# 1. Instalar dependencias del monorepo (obligatorio antes de todo lo demás)
 pnpm install
 
 # 2. Levantar todo el stack local en un solo comando:
@@ -24,7 +27,37 @@ pnpm install
 pnpm dev:all
 ```
 
-> Si ya tenés PostgreSQL 16 y Redis 7 corriendo por fuera de Docker Compose, podés usar `pnpm dev:all -- --skip-docker`.
+`.env` se crea solo a partir de `.env.example` y **no hace falta editar nada** para desarrollo local:
+los secretos de ejemplo ya cumplen el mínimo de 32 caracteres que valida el esquema de entorno.
+
+#### Flags de `pnpm dev:all`
+
+| Flag            | Qué hace                                                                          |
+| --------------- | --------------------------------------------------------------------------------- |
+| `--skip-docker` | No ejecuta `docker compose up -d`; usa PostgreSQL y Redis ya corriendo.           |
+| `--skip-seed`   | No vuelve a cargar las cuentas de prueba (útil si ya las creaste o las editaste). |
+| `--dry-run`     | Imprime los pasos que ejecutaría, sin levantar nada. Sirve para diagnosticar.     |
+
+Se pasan después de `--` para que pnpm no se los coma: `pnpm dev:all -- --skip-docker --skip-seed`.
+El panel **Admin no arranca con `dev:all`**: se levanta aparte (ver «Comandos de verificación»).
+
+> **Windows (PowerShell, CMD o Git Bash).** El arranque está probado para que funcione sin ajustes:
+> `scripts/dev-all.mjs` invoca a pnpm a través del CLI real (`node pnpm.cjs`) y no del shim `.cmd`,
+> que es lo que produce `spawnSync pnpm ENOENT` si se lo llama desde otro proceso. Además,
+> [`.gitattributes`](./.gitattributes) fuerza finales de línea LF en los scripts: sin eso, una
+> descarga ZIP en Windows puede convertir `scripts/dev-all.mjs` a CRLF y Node falla con
+> `SyntaxError: Invalid or unexpected token` en el shebang. Requisitos extra: **Docker Desktop
+> iniciado** (el ícono de la ballena, no sólo instalado) y el repo clonado con `git clone`.
+
+#### Si algo falla
+
+| Síntoma                                                             | Causa y solución                                                                                               |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `spawnSync pnpm ENOENT` / `✖ No se pudo ejecutar "pnpm"`            | pnpm no está instalado: `corepack enable`, o corré el script con `pnpm dev:all` en vez de `node`.              |
+| `SyntaxError: Invalid or unexpected token` en `scripts/dev-all.mjs` | El archivo tiene CRLF por una copia previa. Recloná con `git clone` (respeta `.gitattributes`).                |
+| `✖ Faltan las dependencias del monorepo (node_modules)`             | `pnpm install` (el script corta antes de Docker para no perder tiempo).                                        |
+| `✖ No se pudo conectar a PostgreSQL / Redis`                        | Docker Desktop no está corriendo, o los puertos 5432/6379 están ocupados: `docker compose ps` y revisá `.env`. |
+| `ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL` en un build                     | Versión de Node fuera de rango: `node --version` debe ser >= 20.11.                                            |
 
 ### Servicios locales por defecto
 
@@ -32,7 +65,7 @@ pnpm dev:all
 - **Mesa solo desarrollo vs. bots (`DEV`):** `http://localhost:5173/dev/mesa`
 - **API HTTP (`@truco/api`):** `http://localhost:3001/v1/health`
 - **Game Server WS (`@truco/game-server`):** `http://localhost:3002/health`
-- **Panel Admin (`@truco/admin`, cuando se levanta con `pnpm dev`):** `http://localhost:5174`
+- **Panel Admin (`@truco/admin`):** `http://localhost:5174` — **no** lo levanta `dev:all`; en otra terminal: `pnpm --filter @truco/admin dev`
 
 ---
 
@@ -46,6 +79,33 @@ El seed de desarrollo (bloqueado automáticamente si `NODE_ENV=production`) crea
 | `lucia@truco.local`   | `TrucoDev2026!` | `LuciaDelSur` | Jugador 2        |
 | `martin@truco.local`  | `TrucoDev2026!` | `TinchoMano`  | Jugador 3 (2v2)  |
 | `sofia@truco.local`   | `TrucoDev2026!` | `SofiEnvido`  | Jugador 4 (2v2)  |
+
+> Para **3v3** (truco de 6, 6 asientos) estas 4 cuentas no alcanzan. Completá los asientos
+> restantes entrando como **invitado** en ventanas privadas, o probá el modo contra bots en
+> [`/dev/mesa`](http://localhost:5173/dev/mesa), que sí soporta 3v3 sin más sesiones.
+
+### Truco de 6 (`3v3`) — fuera del ranking
+
+- Mesa de **6 asientos y 3 equipos de 2**; el compañero queda enfrentado (asientos 0-3, 1-4, 2-5)
+  y el turno alterna los tres equipos. La geometría vive en un único lugar
+  (`packages/shared/src/lobby/game-mode.ts`) y la comparten API, game-server y web.
+- Es **social**: no suma Glicko-2, no entra en torneos ni en ligas y no aparece en el ranking
+  (`/ranking` valida el modo y rechaza `3v3` en vez de devolver una lista vacía). Los contadores
+  de estadísticas sí lo registran.
+- Se elige desde **Inicio** (acceso rápido) o al crear/unirse a una mesa en el Lobby.
+
+### Torneos, ligas y espectadores (M10a / M10b / M10c)
+
+- **Torneos** ([`/torneos`](http://localhost:5173/torneos)): inscripción por equipo, brackets y
+  avance de rondas. En esta etapa los torneos son de **1v1 y 2v2** (los equipos son de 2).
+- **Ligas** ([`/ligas`](http://localhost:5173/ligas)): temporadas con tabla de posiciones y
+  programación de partidas; el detalle de cada liga muestra sus integrantes y resultados.
+- **Espectadores** (`/mesa/:roomId/mirar`): una mesa pública se puede mirar desde el Lobby con el
+  botón **Mirar**. Las mesas privadas usan un **enlace firmado con vencimiento**
+  (`POST /v1/tables/:id/spectators/link`, sólo el dueño); el enlace es
+  `/mesa/<roomId>/mirar?expires=<ts>&link=<id>&sig=<hmac>`. La vista aplica un **retraso
+  configurable** a las jugadas (no es tiempo real) y avisa cuando la sala se cierra o el acceso
+  fue denegado.
 
 ### Competitivo, ratings y rankings (M9b)
 

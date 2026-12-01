@@ -1,0 +1,27 @@
+# Normalización de fin de línea.
+#
+# Sin este archivo, un clon o una descarga ZIP en Windows puede aplicar
+# `core.autocrlf` a los scripts ejecutables y a los archivos POSIX. Dos síntomas
+# reales que esto provoca:
+#
+#   - `scripts/dev-all.mjs` con CRLF rompe el shebang `#!/usr/bin/env node` y
+#     Node falla con «SyntaxError: Invalid or unexpected token».
+#   - `infra/**/*.sh` y los hooks de `.husky/` dejan de ser ejecutables dentro de
+#     los contenedores Linux.
+#
+# Los `.bat` y `.cmd` son la excepción: en Windows se esperan con CRLF.
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binarios: nunca normalizar.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+pnpm-lock.yaml -text merge=union

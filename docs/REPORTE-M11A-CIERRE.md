@@ -2,15 +2,15 @@
 
 ## REPORTE DE CIERRE
 
-**Rama / commit final / PR:** rama `arena/e58e94f8-trucostart`, commit final `0d0c2c6`, PR **sin
+**Rama / commit final / PR:** rama `arena/e58e94f8-trucostart`, commit final `c362b1a`, PR **sin
 abrir** (la rama se pushea; la apertura queda a decisión del usuario, como en M10b y M10c).
 
-**CI:** corrida **`46735826033`** sobre `0d0c2c6` — **success (7 / 7 jobs)**:
+**CI:** corrida **`46741446200`** sobre `c362b1a` — **success (7 / 7 jobs)**:
 «Lint, Typecheck, Fast Tests & Build» **success**, «Playwright (a11y 360/1200 + responsive)»
 **success**, «Tournament E2E (1v1 y 2v2 con equipos)» **success**, «League E2E (jornada, tabla y
 cierre)» **success**, «Perímetro (Caddy + IP real) sobre el compose» **success**, «Respaldo y
 restauración de PostgreSQL» **success**, «Engine slow tests (benchmarks, simulations)» **success**.
-Antes de esa corrida hubo tres rojos, todos diagnósticados y corregidos: `5f54b0e` (OpenAPI
+La corrida `46735826033` sobre `0d0c2c6` también fue verde. Antes hubo tres rojos, todos diagnósticados y corregidos: `5f54b0e` (OpenAPI
 desactualizado, ISSUE-013), `beba26c` (typecheck del build, ISSUE-014) y `29f7333` (aviso de `ws`,
 ISSUE-015).
 

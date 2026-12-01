@@ -124,3 +124,29 @@
 - **Qué falta:** subir `/tmp/tests.log` como artefacto del job para poder reconstruir el caso
   completo (no sólo el resumen), y decidir si la suite de la API necesita más margen por archivo en
   el runner de CI (hoy el límite global de Vitest es 5 s por test, con `ISSUE-007` ya exceptuado).
+
+### ISSUE-010: Dos avisos de seguridad nuevos tumbaron el gate de `pnpm audit`
+
+- **Severidad:** Alta en engine.io (es el transporte de todos los WebSocket del juego), baja en
+  cross-spawn (sólo dev, y el vector es Windows).
+- **Estado:** **Resuelto** en la misma rama, fijando los parches con `pnpm.overrides`.
+- **Detalle:** el PR #10 abrió con el gate `pnpm audit --prod --audit-level=high` en rojo por dos
+  avisos publicados **después** de la última corrida verde, sin relación con el diff:
+  - `cross-spawn` 7.0.6 → [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)
+    (crítico, inyección de comandos en Windows), vulnerable `>=7.0.0 <7.1.0`, parche `>=7.1.0`.
+  - `engine.io` 6.6.11 → [GHSA-v775-f652-7rv6](https://github.com/advisories/GHSA-v775-f652-7rv6)
+    (alto, DoS por error de upgrade no manejado), parche `>=6.6.12`.
+- **Por qué no alcanzaba con actualizar el padre:** `engine.io` lo trae `socket.io@4.8.4`, que ya es
+  la última versión y sigue pidiendo `6.6.11`; `cross-spawn` lo traen `eslint`, `lint-staged` y
+  `typescript-eslint`. Ninguno de los dos padres tiene hoy una versión que fije el parche.
+- **Resolución:** `pnpm.overrides` en el `package.json` de la raíz —
+  `cross-spawn: 7.1.2` y `engine.io: 6.6.13` (el parche mínimo no vulnerable de cada línea). Se
+  fijó la versión en vez de silenciar el aviso con `auditConfig.ignoreGhsas`: el escáner de
+  seguridad del proyecto no se debilita (regla del proyecto desde M8c).
+- **Verificación:** `pnpm audit --prod --audit-level=high` → «No known vulnerabilities found».
+  Con las dependencias parcheadas: `game-server` **51 passed / 3 skipped** (los tests de WebSocket,
+  que son los que ejercitan engine.io), API **287 passed / 8 skipped**, web **107 passed**, y
+  `pnpm build` de los 7 paquetes.
+- **Qué falta / a vigilar:** `cross-spawn` 7.1.x sigue siendo la línea 7; cuando los padres migren a
+  la 8 (o a `execa` 9) el override se puede retirar. Conviene revisar el aviso en cada corrida: un
+  gate de auditoría que falla por un aviso del día anterior es información, no ruido.

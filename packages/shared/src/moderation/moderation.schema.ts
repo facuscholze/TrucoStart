@@ -123,6 +123,14 @@ export const AdminPermissionSchema = z.enum([
   'tournaments:manage',
   /** M10b: ligas oficiales, cierre de jornada y cierre de temporada. */
   'leagues:manage',
+  /**
+   * M11a: moderación de comunidades y del contenido que publican sus miembros.
+   *
+   * Es el permiso del **staff**: puede suspender o disolver una comunidad y ocultar
+   * publicaciones del tablón. No confundir con los permisos internos de la comunidad
+   * (`community:publish`, `community:dissolve`), que los ejerce su dueño.
+   */
+  'communities:moderate',
 ]);
 export type AdminPermission = z.infer<typeof AdminPermissionSchema>;
 
@@ -152,6 +160,7 @@ export const ADMIN_ROLE_PERMISSIONS: Readonly<Record<AdminRole, readonly AdminPe
       'audit:read',
       'tournaments:manage',
       'leagues:manage',
+      'communities:moderate',
     ] as const),
     ADMIN: Object.freeze([
       'dashboard:read',
@@ -170,6 +179,7 @@ export const ADMIN_ROLE_PERMISSIONS: Readonly<Record<AdminRole, readonly AdminPe
       'gamification:configure',
       'tournaments:manage',
       'leagues:manage',
+      'communities:moderate',
     ] as const),
   });
 

@@ -1,6 +1,7 @@
 import {
   ADMIN_ROLE_PERMISSIONS,
   type AdminAuditEntry,
+  type AdminCommunityListResponse,
   type AdminDashboardMetrics,
   type AdminMatchReplay,
   type AdminReportDetail,
@@ -435,6 +436,23 @@ export function createDemoClient(): AdminClient {
     cancelTournament: async () => ({ cancelled: true }),
     advanceTournament: async () => ({ advanced: true }),
     resolveTournamentIncident: async () => ({ resolved: true }),
+    listCommunities: async () => DEMO_COMMUNITIES,
+    communityAudit: async () => ({
+      items: [
+        {
+          id: '019a7e40-0000-7000-8000-00000000d001',
+          action: 'COMMUNITY_CREATED',
+          actorId: DEMO_COMMUNITIES.items[0]!.ownerId,
+          targetUserId: null,
+          detail: null,
+          createdAt: '2027-01-05T12:00:00.000Z',
+        },
+      ],
+    }),
+    suspendCommunity: async () => DEMO_COMMUNITIES.items[0]!,
+    unsuspendCommunity: async () => DEMO_COMMUNITIES.items[0]!,
+    dissolveCommunity: async () => DEMO_COMMUNITIES.items[0]!,
+    hideCommunityPost: async () => ({ hidden: true }),
     listLeagues: async () => DEMO_LEAGUES,
     leagueAudit: async () => ({
       leagueId: DEMO_LEAGUES.items[0]!.id,
@@ -465,6 +483,44 @@ export function createDemoClient(): AdminClient {
  * Liga de ejemplo para las capturas del panel: una en juego con división, cupo y organizador.
  * Sirve para ver la pantalla con datos realistas sin depender de una base sembrada.
  */
+/**
+ * Comunidades de ejemplo para la vista previa del panel.
+ *
+ * Incluyen una suspendida para que se vea el estado y el motivo: es el caso que el staff
+ * necesita reconocer de un vistazo.
+ */
+const DEMO_COMMUNITIES: AdminCommunityListResponse = {
+  items: [
+    {
+      id: '019a7e40-0000-7000-8000-00000000d101',
+      name: 'Los del Fondo',
+      ownerId: '019a7e40-0000-7000-8000-00000000d201',
+      ownerNickname: 'ManoBrava',
+      visibility: 'PUBLIC',
+      status: 'ACTIVE',
+      memberCount: 24,
+      maxMembers: 50,
+      reportCount: 0,
+      createdAt: '2026-11-02T18:00:00.000Z',
+      suspendedReason: null,
+    },
+    {
+      id: '019a7e40-0000-7000-8000-00000000d102',
+      name: 'Truco del Barrio',
+      ownerId: '019a7e40-0000-7000-8000-00000000d202',
+      ownerNickname: 'SieteOro',
+      visibility: 'PRIVATE',
+      status: 'SUSPENDED',
+      memberCount: 41,
+      maxMembers: 50,
+      reportCount: 6,
+      createdAt: '2026-10-18T21:30:00.000Z',
+      suspendedReason: 'Reportes reiterados por lenguaje ofensivo en el tablón',
+    },
+  ],
+  nextCursor: null,
+};
+
 const DEMO_LEAGUES: LeagueListResponse = {
   nextCursor: null,
   items: [

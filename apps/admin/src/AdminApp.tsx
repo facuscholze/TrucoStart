@@ -17,6 +17,9 @@ import {
   type AdminLeagueAuditResponse,
   type LeagueListResponse,
   type LeagueStatus,
+  type AdminCommunityAuditResponse,
+  type AdminCommunityListResponse,
+  type CommunityStatus,
 } from '@truco/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { AuditView } from './components/AuditView.js';
@@ -27,6 +30,7 @@ import { LoginView } from './components/LoginView.js';
 import { ReportDetailView } from './components/ReportDetailView.js';
 import { ReportsView } from './components/ReportsView.js';
 import { LeaguesAdminView } from './components/LeaguesAdminView.js';
+import { CommunitiesAdminView } from './components/CommunitiesAdminView.js';
 import { TournamentsView } from './components/TournamentsView.js';
 import { UserDetailPanel, UsersView } from './components/UsersView.js';
 import { Button, StatusPill } from './components/primitives.js';
@@ -42,6 +46,7 @@ type View =
   | { readonly name: 'progression' }
   | { readonly name: 'tournaments'; readonly status?: TournamentStatus | undefined }
   | { readonly name: 'leagues'; readonly status?: LeagueStatus | undefined }
+  | { readonly name: 'communities'; readonly status?: CommunityStatus | undefined }
   | { readonly name: 'audit' };
 
 const NAV: ReadonlyArray<{
@@ -55,7 +60,8 @@ const NAV: ReadonlyArray<{
     | 'competitive:review'
     | 'gamification:configure'
     | 'tournaments:manage'
-    | 'leagues:manage';
+    | 'leagues:manage'
+    | 'communities:moderate';
 }> = [
   { key: 'dashboard', label: 'Dashboard', permission: 'dashboard:read' },
   { key: 'reports', label: 'Reportes', permission: 'reports:read' },
@@ -64,6 +70,7 @@ const NAV: ReadonlyArray<{
   { key: 'progression', label: 'Gamificación', permission: 'gamification:configure' },
   { key: 'tournaments', label: 'Torneos', permission: 'tournaments:manage' },
   { key: 'leagues', label: 'Ligas', permission: 'leagues:manage' },
+  { key: 'communities', label: 'Comunidades', permission: 'communities:moderate' },
   { key: 'audit', label: 'Auditoría', permission: 'audit:read' },
 ];
 
@@ -113,6 +120,8 @@ export function AdminApp({
   const [tournamentDetail, setTournamentDetail] = useState<TournamentDetailResponse | null>(null);
   const [leagueList, setLeagueList] = useState<LeagueListResponse | null>(null);
   const [leagueAudit, setLeagueAudit] = useState<AdminLeagueAuditResponse | null>(null);
+  const [communityList, setCommunityList] = useState<AdminCommunityListResponse | null>(null);
+  const [communityAudit, setCommunityAudit] = useState<AdminCommunityAuditResponse | null>(null);
 
   useEffect(() => {
     if (!demoMode) {
@@ -200,6 +209,10 @@ export function AdminApp({
           const list = await activeClient.listLeagues({ status: view.status });
           if (cancelled) return;
           setLeagueList(list);
+        } else if (view.name === 'communities') {
+          const list = await activeClient.listCommunities({ status: view.status });
+          if (cancelled) return;
+          setCommunityList(list);
         } else {
           const audit = await activeClient.listAudit({});
           if (cancelled) return;
@@ -650,6 +663,54 @@ export function AdminApp({
                     `Temporada cerrada: ${result.promoted.length} ascenso(s), ` +
                       `${result.relegated.length} descenso(s), ${result.awardedPrizes} premio(s).`,
                   );
+                })
+              }
+            />
+          )}
+
+          {view.name === 'communities' && communityList && (
+            <CommunitiesAdminView
+              data={communityList}
+              filters={{ status: view.status }}
+              audit={communityAudit}
+              busy={busy}
+              error={error}
+              onFilterChange={(status) => {
+                setCommunityAudit(null);
+                navigate({ name: 'communities', status });
+              }}
+              onOpenAudit={(communityId) =>
+                void withBusy(async () => {
+                  setCommunityAudit(await activeClient.communityAudit(communityId));
+                })
+              }
+              onCloseAudit={() => setCommunityAudit(null)}
+              onSuspend={(communityId, reason) =>
+                void withBusy(async () => {
+                  await activeClient.suspendCommunity(communityId, { reason });
+                  setCommunityList(await activeClient.listCommunities({ status: view.status }));
+                  setNotice('Comunidad suspendida; el motivo quedó en la auditoría.');
+                })
+              }
+              onUnsuspend={(communityId) =>
+                void withBusy(async () => {
+                  await activeClient.unsuspendCommunity(communityId);
+                  setCommunityList(await activeClient.listCommunities({ status: view.status }));
+                  setNotice('Suspensión levantada.');
+                })
+              }
+              onDissolve={(communityId, reason) =>
+                void withBusy(async () => {
+                  await activeClient.dissolveCommunity(communityId, { reason });
+                  setCommunityList(await activeClient.listCommunities({ status: view.status }));
+                  setNotice('Comunidad disuelta; el historial se conserva.');
+                })
+              }
+              onHidePost={(communityId, postId, reason) =>
+                void withBusy(async () => {
+                  await activeClient.hideCommunityPost(communityId, postId, { reason });
+                  setCommunityAudit(await activeClient.communityAudit(communityId));
+                  setNotice('Publicación oculta; no se borró.');
                 })
               }
             />

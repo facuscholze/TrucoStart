@@ -419,3 +419,64 @@ export const TeamListResponseSchema = z.object({
   nextCursor: z.string().uuid().nullable(),
 });
 export type TeamListResponse = z.infer<typeof TeamListResponseSchema>;
+
+// --------------------------------------------------------------------------- administración
+
+/**
+ * Fila del listado de comunidades en el panel de staff (M11a).
+ *
+ * Se distingue de `CommunitySummary` porque el panel ve lo que el jugador no: el dueño, el
+ * motivo de la suspensión y cuántos reportes acumula la comunidad. No incluye datos
+ * personales de los miembros.
+ */
+export const AdminCommunitySummarySchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  ownerId: z.string().uuid(),
+  ownerNickname: z.string(),
+  visibility: CommunityVisibilitySchema,
+  status: CommunityStatusSchema,
+  memberCount: z.number().int().nonnegative(),
+  maxMembers: z.number().int().positive(),
+  /** Reportes abiertos contra la comunidad o su contenido. */
+  reportCount: z.number().int().nonnegative(),
+  createdAt: z.string(),
+  suspendedReason: z.string().nullable(),
+});
+export type AdminCommunitySummary = z.infer<typeof AdminCommunitySummarySchema>;
+
+export const AdminCommunityListResponseSchema = z.object({
+  items: z.array(AdminCommunitySummarySchema),
+  nextCursor: z.string().uuid().nullable(),
+});
+export type AdminCommunityListResponse = z.infer<typeof AdminCommunityListResponseSchema>;
+
+export const AdminCommunityListQuerySchema = z
+  .object({
+    status: CommunityStatusSchema.optional(),
+    search: z.string().trim().max(40).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+export type AdminCommunityListQuery = z.infer<typeof AdminCommunityListQuerySchema>;
+
+/** Toda acción de moderación del staff exige un motivo: sin motivo no hay sanción. */
+export const AdminCommunityModerationRequestSchema = z
+  .object({ reason: z.string().trim().min(5).max(300) })
+  .strict();
+export type AdminCommunityModerationRequest = z.infer<typeof AdminCommunityModerationRequestSchema>;
+
+export const AdminCommunityAuditEntrySchema = z.object({
+  id: z.string().uuid(),
+  action: z.string(),
+  actorId: z.string().uuid().nullable(),
+  targetUserId: z.string().uuid().nullable(),
+  detail: z.record(z.string(), z.unknown()).nullable(),
+  createdAt: z.string(),
+});
+export type AdminCommunityAuditEntry = z.infer<typeof AdminCommunityAuditEntrySchema>;
+
+export const AdminCommunityAuditResponseSchema = z.object({
+  items: z.array(AdminCommunityAuditEntrySchema),
+});
+export type AdminCommunityAuditResponse = z.infer<typeof AdminCommunityAuditResponseSchema>;

@@ -593,7 +593,7 @@ export class CommunitiesRepository {
   async hideBulletinPostTx(
     tx: AppTransaction,
     id: string,
-    input: { readonly hiddenBy: string; readonly reason: string; readonly now: Date },
+    input: { readonly hiddenBy: string | null; readonly reason: string; readonly now: Date },
   ): Promise<void> {
     await tx
       .update(communityBulletinTable)
@@ -1077,6 +1077,77 @@ export class CommunitiesRepository {
       })
       .returning({ id: communityReportsTable.id });
     return inserted.length > 0;
+  }
+
+  // ------------------------------------------------------------------ panel de staff
+
+  /**
+   * Listado para el panel de moderación.
+   *
+   * Muestra también las disueltas y las suspendidas, que el jugador no ve. El conteo de
+   * reportes abiertos se resuelve con una subconsulta para no traer las filas de reportes.
+   */
+  async listForAdmin(query: {
+    readonly status?: 'ACTIVE' | 'SUSPENDED' | 'DISSOLVED' | undefined;
+    readonly search?: string | undefined;
+    readonly limit: number;
+    readonly ids?: readonly string[] | undefined;
+  }): Promise<(CommunityRow & { ownerNickname: string; reportCount: number })[]> {
+    const conditions = [];
+    if (query.status !== undefined) conditions.push(eq(communitiesTable.status, query.status));
+    if (query.search !== undefined && query.search.length > 0) {
+      conditions.push(sql`${communitiesTable.name} ILIKE ${`%${query.search}%`}`);
+    }
+    if (query.ids !== undefined && query.ids.length > 0) {
+      conditions.push(inArray(communitiesTable.id, [...query.ids]));
+    }
+
+    const reportCount = sql<number>`(
+      SELECT COUNT(*)::int FROM ${communityReportsTable} r
+       WHERE r.community_id = ${communitiesTable.id} AND r.status = 'OPEN'
+    )`;
+
+    const rows = await this.db
+      .select({
+        id: communitiesTable.id,
+        name: communitiesTable.name,
+        description: communitiesTable.description,
+        tag: communitiesTable.tag,
+        visibility: communitiesTable.visibility,
+        status: communitiesTable.status,
+        ownerId: communitiesTable.ownerId,
+        joinCode: communitiesTable.joinCode,
+        joinCodeRotatedAt: communitiesTable.joinCodeRotatedAt,
+        maxMembers: communitiesTable.maxMembers,
+        memberCount: communitiesTable.memberCount,
+        suspendedReason: communitiesTable.suspendedReason,
+        suspendedAt: communitiesTable.suspendedAt,
+        suspendedBy: communitiesTable.suspendedBy,
+        dissolvedAt: communitiesTable.dissolvedAt,
+        createdAt: communitiesTable.createdAt,
+        updatedAt: communitiesTable.updatedAt,
+        ownerNickname: sql<string>`COALESCE(${usersTable.nickname}, 'Cuenta eliminada')`,
+        reportCount,
+      })
+      .from(communitiesTable)
+      .leftJoin(usersTable, eq(usersTable.id, communitiesTable.ownerId))
+      .where(conditions.length > 0 ? and(...conditions) : sql`true`)
+      .orderBy(desc(communitiesTable.createdAt))
+      .limit(query.limit);
+    return rows as (CommunityRow & { ownerNickname: string; reportCount: number })[];
+  }
+
+  /** Bitácora de la comunidad, de la más reciente a la más antigua. */
+  async listAudit(
+    communityId: string,
+    limit: number,
+  ): Promise<(typeof communityAuditTable.$inferSelect)[]> {
+    return this.db
+      .select()
+      .from(communityAuditTable)
+      .where(eq(communityAuditTable.communityId, communityId))
+      .orderBy(desc(communityAuditTable.createdAt))
+      .limit(limit);
   }
 
   // ------------------------------------------------------------------ notificaciones

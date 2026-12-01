@@ -1,5 +1,8 @@
 import type {
   AdminAuditListResponse,
+  AdminCommunityAuditResponse,
+  AdminCommunityListResponse,
+  AdminCommunitySummary,
   AdminDashboardMetrics,
   AdminMatchReplay,
   AdminPermission,
@@ -23,6 +26,7 @@ import type {
   AdminLeagueAuditResponse,
   LeagueCloseResult,
   LeagueListResponse,
+  CommunityStatus as AdminCommunityStatus,
   LeagueStatus,
   TournamentSummary,
   ResolveReportRequest,
@@ -115,6 +119,16 @@ export interface AdminClient {
   startLeague(leagueId: string, input: { reason: string }): Promise<{ started: true }>;
   closeLeagueRound(roundId: string, input: { reason: string }): Promise<{ closed: true }>;
   closeLeagueSeason(leagueId: string, input: { reason: string }): Promise<LeagueCloseResult>;
+  listCommunities(params: { status?: AdminCommunityStatus }): Promise<AdminCommunityListResponse>;
+  communityAudit(communityId: string): Promise<AdminCommunityAuditResponse>;
+  suspendCommunity(communityId: string, input: { reason: string }): Promise<AdminCommunitySummary>;
+  unsuspendCommunity(communityId: string): Promise<AdminCommunitySummary>;
+  dissolveCommunity(communityId: string, input: { reason: string }): Promise<AdminCommunitySummary>;
+  hideCommunityPost(
+    communityId: string,
+    postId: string,
+    input: { reason: string },
+  ): Promise<{ hidden: boolean }>;
 }
 
 export class AdminApiError extends Error {
@@ -312,6 +326,40 @@ export const httpAdminClient: AdminClient = {
   },
   listLeagues(params) {
     return request<LeagueListResponse>(withQuery('/leagues', { status: params.status }));
+  },
+  listCommunities(params) {
+    return request<AdminCommunityListResponse>(
+      withQuery('/communities', { status: params.status }),
+    );
+  },
+  communityAudit(communityId) {
+    return request<AdminCommunityAuditResponse>(
+      `/communities/${encodeURIComponent(communityId)}/audit`,
+    );
+  },
+  suspendCommunity(communityId, input) {
+    return request<AdminCommunitySummary>(
+      `/communities/${encodeURIComponent(communityId)}/suspend`,
+      { method: 'POST', body: JSON.stringify(input) },
+    );
+  },
+  unsuspendCommunity(communityId) {
+    return request<AdminCommunitySummary>(
+      `/communities/${encodeURIComponent(communityId)}/unsuspend`,
+      { method: 'POST', body: JSON.stringify({}) },
+    );
+  },
+  dissolveCommunity(communityId, input) {
+    return request<AdminCommunitySummary>(
+      `/communities/${encodeURIComponent(communityId)}/dissolve`,
+      { method: 'POST', body: JSON.stringify(input) },
+    );
+  },
+  hideCommunityPost(communityId, postId, input) {
+    return request<{ hidden: boolean }>(
+      `/communities/${encodeURIComponent(communityId)}/bulletin/${encodeURIComponent(postId)}/hide`,
+      { method: 'POST', body: JSON.stringify(input) },
+    );
   },
   leagueAudit(leagueId) {
     return request<AdminLeagueAuditResponse>(`/leagues/${encodeURIComponent(leagueId)}/audit`);

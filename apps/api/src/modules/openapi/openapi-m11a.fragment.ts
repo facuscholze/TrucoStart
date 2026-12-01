@@ -33,6 +33,12 @@ import {
   UpdateCommunityRequestSchema,
 } from '@truco/shared';
 import {
+  AdminCommunityListResponseSchema,
+  AdminCommunityModerationRequestSchema,
+  AdminCommunitySummarySchema,
+} from '@truco/shared';
+import {
+  ADMIN_SECURITY,
   errorResponse,
   inlineObject,
   inlineResponse,
@@ -101,6 +107,9 @@ export const OPENAPI_M11A_SCHEMAS: Record<string, unknown> = {
   CommunityRemovedResponse: inlineObject({ removed: { type: 'boolean', const: true } }),
   CommunityHiddenResponse: inlineObject({ hidden: { type: 'boolean', const: true } }),
   CommunityDissolvedResponse: inlineObject({ dissolved: { type: 'boolean', const: true } }),
+  AdminCommunitySummary: jsonSchemaOf(AdminCommunitySummarySchema, 'output'),
+  AdminCommunityListResponse: jsonSchemaOf(AdminCommunityListResponseSchema, 'output'),
+  AdminCommunityModerationRequest: jsonSchemaOf(AdminCommunityModerationRequestSchema, 'input'),
 };
 
 const COMMUNITY_TAG = 'Comunidades';
@@ -610,6 +619,115 @@ export const OPENAPI_M11A_PATHS: Record<string, unknown> = {
           properties: { removed: { type: 'boolean', const: true } },
         }),
         403: FORBIDDEN,
+        404: NOT_FOUND,
+      },
+    },
+  },
+  '/admin/communities': {
+    get: {
+      tags: ['Admin · Comunidades'],
+      summary: 'Listar comunidades para moderación (incluye suspendidas y disueltas)',
+      description:
+        'Requiere el permiso `communities:moderate`. Muestra el dueño, el motivo de la suspensión y los reportes abiertos; no expone datos personales de los miembros.',
+      security: ADMIN_SECURITY,
+      parameters: [
+        {
+          name: 'status',
+          in: 'query',
+          required: false,
+          schema: { type: 'string', enum: ['ACTIVE', 'SUSPENDED', 'DISSOLVED'] },
+        },
+        {
+          name: 'search',
+          in: 'query',
+          required: false,
+          schema: { type: 'string', maxLength: 40 },
+        },
+        intQuery('limit', 1, 100, 50),
+      ],
+      responses: {
+        200: jsonResponse('Comunidades', 'AdminCommunityListResponse'),
+        403: errorResponse('Sin el permiso `communities:moderate`'),
+      },
+    },
+  },
+  '/admin/communities/{id}/audit': {
+    get: {
+      tags: ['Admin · Comunidades'],
+      summary: 'Bitácora de una comunidad (acciones de dueños y del staff)',
+      security: ADMIN_SECURITY,
+      parameters: [uuidPath('id')],
+      responses: {
+        200: inlineResponse('Entradas de auditoría', {
+          type: 'object',
+          properties: { items: { type: 'array', items: { type: 'object' } } },
+        }),
+        403: errorResponse('Sin permiso'),
+        404: NOT_FOUND,
+      },
+    },
+  },
+  '/admin/communities/{id}/suspend': {
+    post: {
+      tags: ['Admin · Comunidades'],
+      summary: 'Suspender una comunidad (reversible, exige motivo)',
+      description:
+        'Una comunidad suspendida no admite cambios ni ingresos. Queda registrado en la bitácora de la comunidad y en la auditoría del panel.',
+      security: ADMIN_SECURITY,
+      parameters: [uuidPath('id')],
+      requestBody: jsonBody('AdminCommunityModerationRequest'),
+      responses: {
+        200: jsonResponse('Comunidad suspendida', 'AdminCommunitySummary'),
+        403: errorResponse('Sin permiso'),
+        404: NOT_FOUND,
+        409: CONFLICT,
+      },
+    },
+  },
+  '/admin/communities/{id}/unsuspend': {
+    post: {
+      tags: ['Admin · Comunidades'],
+      summary: 'Levantar la suspensión de una comunidad',
+      security: ADMIN_SECURITY,
+      parameters: [uuidPath('id')],
+      responses: {
+        200: jsonResponse('Comunidad reactivada', 'AdminCommunitySummary'),
+        403: errorResponse('Sin permiso'),
+        409: errorResponse('La comunidad no está suspendida'),
+      },
+    },
+  },
+  '/admin/communities/{id}/dissolve': {
+    post: {
+      tags: ['Admin · Comunidades'],
+      summary: 'Disolver una comunidad por decisión de la plataforma (definitivo)',
+      description:
+        'No se borra nada: la comunidad queda `DISSOLVED`, el código se invalida y el historial se conserva para auditoría.',
+      security: ADMIN_SECURITY,
+      parameters: [uuidPath('id')],
+      requestBody: jsonBody('AdminCommunityModerationRequest'),
+      responses: {
+        200: jsonResponse('Comunidad disuelta', 'AdminCommunitySummary'),
+        403: errorResponse('Sin permiso'),
+        409: CONFLICT,
+      },
+    },
+  },
+  '/admin/communities/{id}/bulletin/{postId}/hide': {
+    post: {
+      tags: ['Admin · Comunidades'],
+      summary: 'Ocultar una publicación del tablón por moderación de plataforma',
+      description:
+        'La publicación no se borra: queda marcada como oculta con el motivo, para poder revisar la decisión.',
+      security: ADMIN_SECURITY,
+      parameters: [uuidPath('id'), uuidPath('postId')],
+      requestBody: jsonBody('AdminCommunityModerationRequest'),
+      responses: {
+        200: inlineResponse('Publicación oculta', {
+          type: 'object',
+          properties: { hidden: { type: 'boolean', const: true } },
+        }),
+        403: errorResponse('Sin permiso'),
         404: NOT_FOUND,
       },
     },

@@ -824,12 +824,24 @@ con `admin.userId`, no con `admin.adminId`.
 | `tsc` de web y de admin                                      | limpio                                         |
 | `pnpm --filter @truco/web run build`                         | OK                                             |
 
+| `pnpm typecheck` (monorepo) | **12 / 12** |
+| `pnpm build` (monorepo) | **7 / 7** |
+| Suite completa de la API | **333 passed, 8 skipped, 0 failed** |
+| `pnpm lint`, `pnpm format:check`, escaneo de secretos, regla 13 | limpios |
+
 **OpenAPI**: 0.9.0, **130 paths / 149 operaciones / 206 esquemas**.
 
-Un defecto de proceso que también conviene anotar: el commit de la API agregó rutas y esquemas sin
-regenerar `docs/openapi.v1.json`, y el CI lo detectó en el spec de paridad de M3 (no en el de
-OpenAPI, que valida el router). La regeneración es `npx tsx scripts/generate-openapi.mjs` dentro de
-`apps/api`, **después de compilar**, porque el script lee `dist/`.
+Dos defectos de **proceso** que costaron una corrida de CI cada uno y están anotados como ISSUE-013 y
+ISSUE-014:
+
+- El commit de la API agregó rutas y esquemas sin regenerar `docs/openapi.v1.json`, y lo detectó el
+  spec de paridad de M3 (no el de OpenAPI, que valida el router). La regeneración es
+  `npx tsx scripts/generate-openapi.mjs` dentro de `apps/api`, **después de compilar**, porque el
+  script lee `dist/`.
+- La moderación registraba al actor con `admin.adminId`, un campo que `AdminPrincipal` no tiene. Los
+  **9** tests pasaban porque Vitest no chequea tipos y el valor quedaba en `undefined` dentro del
+  JSON; lo que falló fue `tsc` dentro de `pnpm build`, y con él **cinco** jobs de CI. Se corrigió a
+  `adminUserId: admin.userId`. **`vitest run` no reemplaza a `pnpm typecheck`.**
 
 ### Pendiente de esta entrega
 

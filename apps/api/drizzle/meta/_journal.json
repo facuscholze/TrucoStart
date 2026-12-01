@@ -113,6 +113,20 @@
       "when": 1795814334327,
       "tag": "0015_m10b_league_notification_types",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796151808778,
+      "tag": "0016_m11a_communities",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795900000000,
+      "tag": "0017_m11a_community_notification_types",
+      "breakpoints": true
     }
   ]
 }

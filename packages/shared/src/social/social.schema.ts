@@ -113,6 +113,16 @@ export const SocialNotificationTypeSchema = z.enum([
   'LEAGUE_MATCH_PENDING',
   /** M10b: la temporada de la liga cerró con su tabla final. */
   'LEAGUE_SEASON_FINISHED',
+  /** M11a: un moderador aprobó la solicitud de ingreso a la comunidad. */
+  'COMMUNITY_REQUEST_APPROVED',
+  /** M11a: se rechazó la solicitud de ingreso. */
+  'COMMUNITY_REQUEST_REJECTED',
+  /** M11a: un directivo promovió al jugador a moderador de la comunidad. */
+  'COMMUNITY_ROLE_CHANGED',
+  /** M11a: el jugador recibió una invitación para sumarse a un equipo. */
+  'TEAM_INVITATION_RECEIVED',
+  /** M11a: la invitación al equipo fue aceptada (aviso al capitán). */
+  'TEAM_INVITATION_ACCEPTED',
 ]);
 export type SocialNotificationType = z.infer<typeof SocialNotificationTypeSchema>;
 

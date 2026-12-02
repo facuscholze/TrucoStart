@@ -65,12 +65,13 @@ function WaitingRoomConnected({
     }
   }, [detail.joinCode, detail.roomId, isGameActive]);
 
-  // Refrescar detalle HTTP cuando cambia la ocupación del room en vivo
+  // Refrescar el detalle HTTP cuando cambia quién está sentado en la sala en vivo. Se depende
+  // sólo de esa firma: `session.seats` trae también los asientos vacíos y `occupiedSeats` no
+  // cuenta a los bots, así que comparar ambos números no converge nunca.
+  const liveOccupants = session.seats.map((s) => s.userId ?? '').join('|');
   useEffect(() => {
-    if (session.seats.length > 0 && session.seats.length !== detail.occupiedSeats) {
-      onReloadDetail();
-    }
-  }, [detail.occupiedSeats, onReloadDetail, session.seats.length]);
+    if (liveOccupants !== '') onReloadDetail();
+  }, [liveOccupants, onReloadDetail]);
 
   const handleLeave = async () => {
     setBusyAction(true);
@@ -453,6 +454,9 @@ export function WaitingRoomScreen({
     void loadDetail();
   }, [loadDetail]);
 
+  // Identidad estable: una función nueva por render re-dispararía el efecto de recarga.
+  const reloadDetail = useCallback(() => void loadDetail(), [loadDetail]);
+
   if (loading && !detail) {
     return (
       <AppShell activeSection="lobby" currentUser={currentUser} onNavigate={onNavigate}>
@@ -494,7 +498,7 @@ export function WaitingRoomScreen({
     <WaitingRoomConnected
       detail={detail}
       currentUser={currentUser}
-      onReloadDetail={() => void loadDetail()}
+      onReloadDetail={reloadDetail}
       onNavigate={onNavigate}
     />
   );

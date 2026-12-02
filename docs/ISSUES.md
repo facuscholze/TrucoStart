@@ -295,3 +295,16 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   `WAITING` y todavía no entró por WebSocket conserva el asiento en la base hasta que la mesa vence.
   No puede jugar: el game-server rechaza su `table.join`.
 - **Arreglo probable:** al suspender o expulsar, liberar desde la API sus asientos en mesas `WAITING`.
+
+### ISSUE-021: Los E2E del panel administrativo fallan
+
+- **Severidad:** Media (accesibilidad real y una prueba que no está en CI, así que nadie lo veía).
+- **Estado:** Abierto (2026-12-02). Reproducido igual en `main` (`47c293a`).
+- **Detalle:**
+  1. `accessibility-audit.spec.ts`: contraste 3.85 (se exige 4.5) en texto de 10 px, color `#78837a`
+     sobre `#122a22`.
+  2. `admin-panel.spec.ts`: `getByRole('status')` encuentra dos elementos tras tomar un caso.
+  3. Al correr las dos pruebas seguidas, la segunda puede reutilizar el código TOTP de la misma
+     ventana de 30 s y recibe «Código 2FA inválido o ya utilizado».
+- **Arreglo probable:** subir el contraste, afinar el selector y esperar la ventana TOTP siguiente.
+  Después, sumar estas pruebas al CI.

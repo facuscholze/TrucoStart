@@ -216,6 +216,7 @@ máquina). El juego levantó y se pudo usar. Hallazgos, con detalle en `docs/ISS
 | Recarga fallida reemplaza la sala de espera                 | ISSUE-018 | Abierto  |
 | Cola de emparejamiento compartida entre tests               | ISSUE-019 | Abierto  |
 | Asiento de lobby no liberado al sancionar                   | ISSUE-020 | Abierto  |
+| E2E del panel admin en rojo (también en `main`)             | ISSUE-021 | Abierto  |
 
 ## Próximos pasos inmediatos
 

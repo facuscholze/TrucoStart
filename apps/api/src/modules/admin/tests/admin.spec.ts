@@ -22,6 +22,11 @@ import {
   walletTransactionsTable,
 } from '../../../db/schema/index.js';
 import { PasswordHasher } from '../../auth/security/password-hasher.js';
+import { InMemoryMatchmakingStore } from '../../matchmaking/store/in-memory-matchmaking-store.js';
+import {
+  MATCHMAKING_STORE,
+  type MatchmakingStore,
+} from '../../matchmaking/store/matchmaking-store.interface.js';
 import { buildCookieHeader, extractAuthCookies } from '../../auth/tests/test-cookie-jar.js';
 import {
   decryptTotpSecret,
@@ -47,6 +52,8 @@ describe('M7 — panel administrativo: RBAC, 2FA, sanciones, replay y auditoría
     app = await createApiApp({
       dbHandle,
       trustProxyCidrs: ['127.0.0.1/32'],
+      // Cola propia: la de Redis usa un prefijo común y las entradas sobreviven a la suite.
+      lobbyOptions: { matchmakingStore: new InMemoryMatchmakingStore() },
       authOptions: {
         runtimeConfig: { sessionSecret: SESSION_SECRET, nowFn: () => clockMs },
         rateLimitConfig: { maxPerIp: 900, maxPerAccount: 900, nowFn: () => clockMs },
@@ -696,6 +703,99 @@ describe('M7 — panel administrativo: RBAC, 2FA, sanciones, replay y auditoría
       );
     expect(logs.length).toBeGreaterThan(0);
     expect(logs[0]?.reason).toContain('Abandono reiterado');
+  });
+
+  it('una suspensión saca al jugador de la cola de emparejamiento (ISSUE-013)', async () => {
+    const queuedId = await createUser({ email: 'encola@truco.ar', nickname: 'EnCola' });
+    await createUser({ email: 'despues@truco.ar', nickname: 'LlegaDespues' });
+    const modId = await createUser({
+      email: 'moderador9@truco.ar',
+      nickname: 'ModeradorNueve',
+      role: 'MODERATOR',
+      withTotp: true,
+    });
+    const modCookieHeader = await adminCookie(modId, 'moderador9@truco.ar');
+    const joinQueue = async (email: string) => {
+      const login = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/login',
+        payload: { email, password: ADMIN_PASSWORD },
+      });
+      const cookie = buildCookieHeader(extractAuthCookies(login.headers['set-cookie']).map);
+      return app.inject({
+        method: 'POST',
+        url: '/v1/matchmaking/queue',
+        headers: { cookie },
+        payload: { mode: '1v1', rulesetCode: 'ar-corto-15-v1' },
+      });
+    };
+    expect((await joinQueue('encola@truco.ar')).json().status).toBe('QUEUED');
+
+    const sanction = await app.inject({
+      method: 'POST',
+      url: `/v1/admin/users/${queuedId}/sanctions`,
+      headers: { cookie: modCookieHeader },
+      payload: { type: 'SUSPEND', reason: 'Abandono reiterado en cola', durationHours: 24 },
+    });
+    expect(sanction.statusCode).toBe(201);
+
+    // La partida que arranca después no puede sentar a quien ya está suspendido.
+    expect((await joinQueue('despues@truco.ar')).json().status).toBe('QUEUED');
+  });
+
+  it('una sanción en pleno alta a la cola no deja al jugador encolado (ISSUE-013)', async () => {
+    const userId = await createUser({ email: 'carrera@truco.ar', nickname: 'EnCarrera' });
+    const modId = await createUser({
+      email: 'moderador10@truco.ar',
+      nickname: 'ModeradorDiez',
+      role: 'MODERATOR',
+      withTotp: true,
+    });
+    const modCookieHeader = await adminCookie(modId, 'moderador10@truco.ar');
+    const login = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/login',
+      payload: { email: 'carrera@truco.ar', password: ADMIN_PASSWORD },
+    });
+    const cookie = buildCookieHeader(extractAuthCookies(login.headers['set-cookie']).map);
+
+    // El alta ya pasó la autenticación y queda detenida justo antes de escribir en la cola.
+    const store = app.get<MatchmakingStore>(MATCHMAKING_STORE, { strict: false });
+    const original = store.enqueueAndTryMatch.bind(store);
+    let release!: () => void;
+    let markReached!: () => void;
+    const opened = new Promise<void>((resolve) => (release = resolve));
+    const reached = new Promise<void>((resolve) => (markReached = resolve));
+    store.enqueueAndTryMatch = async (...args) => {
+      markReached();
+      await opened;
+      return original(...args);
+    };
+
+    try {
+      const queueing = app.inject({
+        method: 'POST',
+        url: '/v1/matchmaking/queue',
+        headers: { cookie },
+        payload: { mode: '2v2', rulesetCode: 'ar-corto-15-v1' },
+      });
+      // `inject` es perezoso: hay que pedir el resultado para que el pedido arranque.
+      const response = queueing.then((res) => res);
+      await reached;
+      const sanction = await app.inject({
+        method: 'POST',
+        url: `/v1/admin/users/${userId}/sanctions`,
+        headers: { cookie: modCookieHeader },
+        payload: { type: 'SUSPEND', reason: 'Conducta grave durante la cola', durationHours: 24 },
+      });
+      expect(sanction.statusCode).toBe(201);
+      release();
+
+      expect((await response).statusCode).toBe(403);
+      expect((await store.getUserQueue(userId, clockMs)).status).toBe('IDLE');
+    } finally {
+      store.enqueueAndTryMatch = original;
+    }
   });
 
   it('resuelve reportes con control de concurrencia y audita el replay', async () => {

@@ -203,3 +203,22 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   `server` de `preview`.
 - **Qué falta / a vigilar:** `'unsafe-inline'` en `script-src` desactiva buena parte de la protección
   de la CSP contra XSS. Nunca debe activarse en `preview`, en `nginx` ni con `production: true`.
+
+---
+
+### ISSUE-013: Una sanción durante el arranque de la partida dejaba al sancionado adentro
+
+- **Severidad:** Media (ventana corta).
+- **Estado:** Resuelto (2026-12-02). Se registró primero en la rama `chore/verification-skills`.
+- **Detalle (game-server):** `RoomActor.evictUser` no pasaba por `enqueue`, así que rompía el «un
+  solo escritor por sala». Si llegaba mientras `startMatchIfAllReady` esperaba al store, el
+  `SYSTEM_ABANDON` se perdía y la partida arrancaba con el sancionado sentado. La misma carrera
+  existía mientras un `table.join` esperaba la consulta de moderación.
+- **Detalle (API):** una suspensión o expulsión no sacaba al usuario de la cola de emparejamiento, y
+  quien llegaba después quedaba emparejado con él.
+- **Arreglo:** `evictUser` se encola en la sala. La sanción borra la entrada de la cola, y el alta
+  relee el estado de la cuenta después de encolar.
+- **Regresión:** `apps/game-server/tests/moderation-eviction.spec.ts` y los dos casos `ISSUE-013` de
+  `apps/api/src/modules/admin/tests/admin.spec.ts`.
+- **Queda:** si la sanción cae entre que se guarda el estado y que se borra la entrada, y justo en ese
+  instante otro pedido forma el cruce, la mesa se crea igual. El game-server le impide sentarse.

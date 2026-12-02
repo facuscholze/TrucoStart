@@ -25,6 +25,10 @@ import { ADMIN_RUNTIME_CONFIG, type AdminRuntimeConfig } from './admin.config.js
 import { AdminRepository } from './admin.repository.js';
 import { summarizeReplay, toReplayEvents } from './replay.js';
 import { USER_EVICTION, type UserEvictionPort } from './ports/user-eviction.js';
+import {
+  MATCHMAKING_STORE,
+  type MatchmakingStore,
+} from '../matchmaking/store/matchmaking-store.interface.js';
 
 const NEUTRAL_NICKNAME_PREFIX = 'Jugador';
 
@@ -35,6 +39,7 @@ export class AdminService {
     @Inject(AdminRepository) private readonly repo: AdminRepository,
     @Inject(AuditRepository) private readonly audit: AuditRepository,
     @Inject(USER_EVICTION) private readonly eviction: UserEvictionPort,
+    @Inject(MATCHMAKING_STORE) private readonly matchmakingStore: MatchmakingStore,
   ) {}
 
   private canSeePii(principal: AdminPrincipal): boolean {
@@ -287,6 +292,12 @@ export class AdminService {
     // Si la cuenta sancionada tiene rol de panel, también se le revocan las sesiones de admin.
     if (target.role !== 'PLAYER' && (input.type === 'SUSPEND' || input.type === 'BAN')) {
       sessionsRevoked += await this.repo.revokeAllAdminSessionsForUser(userId, now);
+    }
+
+    // Sin esto, quien llegue después a la cola queda emparejado con el sancionado (ISSUE-013).
+    // Va después de guardar el estado: `MatchmakingService.enqueue` relee ese estado.
+    if (input.type === 'SUSPEND' || input.type === 'BAN') {
+      await this.matchmakingStore.cancelUserQueue(userId).catch(() => false);
     }
 
     // Expulsión inmediata del game-server: no espera al caché de moderación (15 s).

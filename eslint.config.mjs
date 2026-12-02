@@ -20,6 +20,12 @@ export default [
     rules: { 'no-console': 'off' },
   },
   {
+    // Skills del proyecto: CLIs de verificación; `page.evaluate` corre en el navegador.
+    files: ['.claude/skills/**/*.{mjs,mts}'],
+    languageOptions: { globals: { navigator: 'readonly', localStorage: 'readonly' } },
+    rules: { 'no-console': 'off' },
+  },
+  {
     // Scripts de medición: el código de `page.evaluate` corre en el navegador.
     files: ['apps/web/scripts/**/*.mjs'],
     languageOptions: {

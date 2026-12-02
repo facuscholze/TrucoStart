@@ -222,3 +222,16 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   `apps/api/src/modules/admin/tests/admin.spec.ts`.
 - **Queda:** si la sanción cae entre que se guarda el estado y que se borra la entrada, y justo en ese
   instante otro pedido forma el cruce, la mesa se crea igual. El game-server le impide sentarse.
+
+---
+
+### ISSUE-014: Tests de la API que pasaban los 5 s en una máquina de muchos núcleos
+
+- **Severidad:** Baja (sólo tests), pero dejaba la suite completa en rojo al azar.
+- **Estado:** Resuelto (2026-12-02).
+- **Detalle:** en una PC de 12 hilos, tests de `ratings.service.spec.ts` que solos tardan menos de
+  0,6 s superaban el límite global de 5 s, y no siempre los mismos. Dos causas: cada test migraba una
+  base desde cero (unos 900 ms) y todos los hilos compartían un solo PostgreSQL.
+- **Arreglo:** `globalSetup` migra una base plantilla por corrida y cada test la copia (mediana de
+  105 ms con la suite completa), y Vitest usa como máximo 6 hilos. No se subió ningún timeout.
+

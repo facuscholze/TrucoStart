@@ -2,10 +2,10 @@
 
 ## REPORTE DE CIERRE
 
-**Rama / commit final / PR:** rama `arena/e58e94f8-trucostart`, commit final `c362b1a`, PR **sin
+**Rama / commit final / PR:** rama `arena/e58e94f8-trucostart`, commit final `da7d8af`, PR **sin
 abrir** (la rama se pushea; la apertura queda a decisión del usuario, como en M10b y M10c).
 
-**CI:** corrida **`46741446200`** sobre `c362b1a` — **success (7 / 7 jobs)**:
+**CI:** corrida **`46743904676`** sobre `da7d8af` — **success (7 / 7 jobs)**:
 «Lint, Typecheck, Fast Tests & Build» **success**, «Playwright (a11y 360/1200 + responsive)»
 **success**, «Tournament E2E (1v1 y 2v2 con equipos)» **success**, «League E2E (jornada, tabla y
 cierre)» **success**, «Perímetro (Caddy + IP real) sobre el compose» **success**, «Respaldo y

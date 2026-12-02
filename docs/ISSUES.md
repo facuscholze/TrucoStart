@@ -203,3 +203,16 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   `server` de `preview`.
 - **Qué falta / a vigilar:** `'unsafe-inline'` en `script-src` desactiva buena parte de la protección
   de la CSP contra XSS. Nunca debe activarse en `preview`, en `nginx` ni con `production: true`.
+
+### ISSUE-013: Una expulsión por sanción durante el arranque deja al sancionado en la partida
+
+- **Severidad:** Media (ventana corta: sólo mientras `startMatchIfAllReady` espera al store).
+- **Estado:** Abierto (2026-12-02). Encontrado por `.claude/skills/room-single-writer`; sin cambios de producto.
+- **Detalle:** `RoomActor.evictUser` no pasa por `enqueue`, así que rompe el «un solo escritor por
+  sala». Si llega después de que `startMatchIfAllReady` puso `status = 'IN_GAME'` y antes de que
+  asigne `gameState`, `onTableLeave` llama a `applyEngineActionInternal`, que sale sin hacer nada, y
+  la partida arranca con el sancionado sentado. El `SYSTEM_ABANDON` se pierde.
+- **Evidencia:** `node .claude/skills/room-single-writer/check/run.mjs sancion-al-arrancar` falla en
+  2 de 27 órdenes. Es una proporción de órdenes explorados, no una probabilidad en producción.
+- **Arreglo probable:** encolar `evictUser`. Con ese cambio aplicado de forma temporal, los cinco
+  escenarios pasaron. Falta el arreglo definitivo con su test de regresión.

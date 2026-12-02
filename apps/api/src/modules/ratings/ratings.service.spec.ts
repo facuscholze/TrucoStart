@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { DomainApiException } from '../../common/api-exception.js';
 import { generateUuidV7 } from '../../common/uuidv7.js';
@@ -156,6 +156,10 @@ async function insertMatch(input: {
   await input.handle.db.insert(matchPlayersTable).values(playerValues);
   return matchId;
 }
+
+// Cada caso hace decenas de transacciones en un PostgreSQL real. Solo tarda menos de 1 s; con todo
+// el monorepo corriendo a la vez llegó a 5,02 s sin que nada estuviera roto (ISSUE-014).
+vi.setConfig({ testTimeout: 20_000 });
 
 describe('RatingsService — durable competitive rating lifecycle', () => {
   it('keeps the repeat-opponent signal threshold reachable before matchmaking blocks rematches', () => {

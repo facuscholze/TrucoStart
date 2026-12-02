@@ -239,7 +239,9 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   0,6 s superaban el límite global de 5 s, y no siempre los mismos. Dos causas: cada test migraba una
   base desde cero (unos 900 ms) y todos los hilos compartían un solo PostgreSQL.
 - **Arreglo:** `globalSetup` migra una base plantilla por corrida y cada test la copia (mediana de
-  105 ms con la suite completa), y Vitest usa como máximo 6 hilos. No se subió ningún timeout.
+  105 ms con la suite completa), y Vitest usa como máximo 6 hilos. Con eso la suite de la API quedó
+  estable sola, pero con todo el monorepo en paralelo un caso de ratings llegó a 5,02 s (1 de 6
+  corridas). Por eso ese bloque declara 20 s. El límite global sigue en 5 s.
 
 ---
 

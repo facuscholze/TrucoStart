@@ -244,6 +244,43 @@ describe('M8 — expulsión inmediata de usuarios sancionados', () => {
     expect(await store.getUserActiveRoom(SANCTIONED)).toBeNull();
   });
 
+  it('una sala trabada no demora la expulsión en las demás', { timeout: 25_000 }, async () => {
+    const gate = createGate();
+    const busyRoomId = ROOM_ID;
+    const otherRoomId = '019a7e40-0000-7000-8000-000000000e02';
+    const store = new InMemoryGameStore();
+    const setActiveRoom = store.setUserActiveRoom.bind(store);
+    store.setUserActiveRoom = async (userId, roomId) => {
+      if (roomId === busyRoomId) await gate.wait();
+      await setActiveRoom(userId, roomId);
+    };
+    const port = await startServer({ store });
+    await server!.provisionRoom({ ...buildSpec(), roomId: otherRoomId });
+    const rival = client(port, RIVAL, 'Rival', 1);
+    const sanctioned = client(port, SANCTIONED, 'Sancionado', 0);
+    clients.push(rival, sanctioned);
+    await rival.connectToPort(port);
+    await sanctioned.connectToPort(port);
+
+    // La primera sala queda con una escritura que no vuelve.
+    rival.send('table.join', { roomId: busyRoomId });
+    await gate.reached;
+    sanctioned.send('table.join', { roomId: otherRoomId });
+    await sanctioned.waitFor((env) => env.type === 'table.state', 'table.state propio');
+
+    const eviction = evict(port, SANCTIONED, { reason: 'suspensión', disconnect: true });
+    try {
+      await sanctioned.waitFor(
+        (env) => env.type === 'error' && env.payload['code'] === 'FORBIDDEN',
+        'expulsión sin esperar a la sala trabada',
+        3_000,
+      );
+    } finally {
+      gate.release();
+    }
+    expect((await eviction).status).toBe(200);
+  });
+
   it('rechaza expulsiones sin firma válida o con nonce repetido', async () => {
     const port = await startServer();
 

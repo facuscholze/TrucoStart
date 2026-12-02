@@ -340,16 +340,18 @@ export class RoomManager {
     reason: string,
     disconnect: boolean,
   ): Promise<{ rooms: string[]; sockets: number }> {
-    const affected: string[] = [];
     const socketIds = new Set<string>();
     for (const [socketId, tracked] of this.socketToRooms) {
       if (tracked.userId === userId) socketIds.add(socketId);
     }
 
-    for (const [roomId, actor] of this.rooms) {
-      const evicted = await actor.evictUser(userId, reason, disconnect);
-      if (evicted) affected.push(roomId);
-    }
+    // En paralelo: cada sala espera su propia cola y una trabada no demora a las demás.
+    const results = await Promise.all(
+      [...this.rooms].map(async ([roomId, actor]) =>
+        (await actor.evictUser(userId, reason, disconnect)) ? roomId : null,
+      ),
+    );
+    const affected = results.filter((roomId): roomId is string => roomId !== null);
 
     if (disconnect) {
       for (const socketId of socketIds) {

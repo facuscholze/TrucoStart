@@ -218,12 +218,16 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   existía mientras un `table.join` esperaba la consulta de moderación.
 - **Detalle (API):** una suspensión o expulsión no sacaba al usuario de la cola de emparejamiento, y
   quien llegaba después quedaba emparejado con él.
-- **Arreglo:** `evictUser` se encola en la sala. La sanción borra la entrada de la cola, y el alta
+- **Arreglo:** `evictUser` se encola en la sala (las salas se recorren en paralelo, para que una
+  trabada no demore a las demás). La sanción borra la entrada de la cola, y el alta
   relee el estado de la cuenta después de encolar.
 - **Regresión:** `apps/game-server/tests/moderation-eviction.spec.ts` y los dos casos `ISSUE-013` de
   `apps/api/src/modules/admin/tests/admin.spec.ts`.
-- **Queda:** si la sanción cae entre que se guarda el estado y que se borra la entrada, y justo en ese
-  instante otro pedido forma el cruce, la mesa se crea igual. El game-server le impide sentarse.
+- **Queda:** el estado de la cuenta se relee sólo cuando el pedido queda encolado. Si la sanción cae
+  mientras otro pedido (o el del propio sancionado) está formando el cruce, la mesa se crea con él
+  adentro. El game-server le impide sentarse, y los demás esperan en una mesa que no arranca hasta
+  que vence. La ventana es de milisegundos y ya existía antes. Arreglo probable: releer el estado de
+  todos antes de crear la mesa y devolver a la cola a los demás. Ver también ISSUE-020.
 
 ---
 
@@ -282,3 +286,12 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   queda encolada puede emparejarse en otra suite o en la corrida siguiente (en CI Redis nace vacío).
   `admin.spec.ts` ya usa su propia cola.
 - **Arreglo probable:** prefijo aleatorio bajo Vitest, como hace `createAdaptiveRateLimitStore`.
+
+### ISSUE-020: Una sanción no libera el asiento de lobby que el jugador todavía no ocupó
+
+- **Severidad:** Baja.
+- **Estado:** Abierto (2026-12-02). Ya existía antes de `fix/post-verification`.
+- **Detalle:** la expulsión actúa sobre los asientos del game-server. Quien está sentado en una mesa
+  `WAITING` y todavía no entró por WebSocket conserva el asiento en la base hasta que la mesa vence.
+  No puede jugar: el game-server rechaza su `table.join`.
+- **Arreglo probable:** al suspender o expulsar, liberar desde la API sus asientos en mesas `WAITING`.

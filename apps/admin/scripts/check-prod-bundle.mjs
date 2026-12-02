@@ -9,6 +9,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,8 +32,13 @@ function listBuildFiles(dir) {
 const env = { ...process.env };
 delete env['VITE_ADMIN_DEMO'];
 
+// Se ejecuta Vite con este mismo Node: en Windows `corepack` y `pnpm` son archivos `.cmd`
+// que `execFileSync` no encuentra.
+const viteDir = path.dirname(createRequire(import.meta.url).resolve('vite/package.json'));
+const viteBin = path.join(viteDir, 'bin', 'vite.js');
+
 fs.rmSync(OUT_DIR, { recursive: true, force: true });
-execFileSync('corepack', ['pnpm', 'exec', 'vite', 'build', '--outDir', OUT_DIR, '--emptyOutDir'], {
+execFileSync(process.execPath, [viteBin, 'build', '--outDir', OUT_DIR, '--emptyOutDir'], {
   cwd: APP_DIR,
   env: { ...env, VITE_ADMIN_DEMO: '', NODE_ENV: 'production' },
   stdio: 'pipe',

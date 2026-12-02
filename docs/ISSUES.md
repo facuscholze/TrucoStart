@@ -16,7 +16,7 @@
   4. En **M2 (`apps/game-server`)** se implementó la interfaz limpia `GameStore` (`apps/game-server/src/store/game-store.interface.ts`) con dos adaptadores de producción/testing: `InMemoryGameStore` (clonado profundo para tests locales sin Docker) y `RedisGameStore` (transacciones atómicas `MULTI/EXEC` y scripts Lua sobre `ioredis`). La suite compartida de contrato `apps/game-server/tests/game-store.contract.spec.ts` corre siempre contra `InMemoryGameStore` y se ejecuta automáticamente contra `RedisGameStore` real cada vez que `REDIS_URL` está definido en el entorno (como en `.github/workflows/ci.yml`).
   5. En **M3 (`apps/api`)** se implementó un conector adaptativo (`createAdaptiveTestDatabase` en `apps/api/src/db/database.provider.ts`) que ejecuta **exactamente las mismas migraciones SQL de Drizzle (`apps/api/drizzle/*.sql`)**:
      - En desarrollo local / sandbox sin Docker: sobre **PGlite (`@electric-sql/pglite`)**, motor PostgreSQL real compilado a WASM en memoria (con soporte completo de `uuid`, `jsonb`, `timestamptz`, claves foráneas `ON DELETE CASCADE` e índices únicos).
-     - En CI / entornos con `DATABASE_URL` definido: sobre **PostgreSQL 16 real (`pg.Pool`)**, aislando cada suite en un esquema dedicado (`CREATE SCHEMA test_<id>` + `search_path`) para ejecución paralela determinista y verificando que `CI=true` jamás omita `DATABASE_URL`.
+     - En CI / entornos con `DATABASE_URL` definido: sobre **PostgreSQL 16 real (`pg.Pool`)**, aislando cada test en una base efímera propia (`CREATE DATABASE truco_test_<id>`, copiada de una plantilla migrada; ver ISSUE-014) para ejecución paralela determinista y verificando que `CI=true` jamás omita `DATABASE_URL`.
 
 ### ISSUE-002: Cumplimiento normativo Ley 25.326 (Protección de Datos Personales — Argentina)
 
@@ -65,6 +65,8 @@
 - **Mitigación aplicada:** el caso declara `{ timeout: 20_000 }` con la justificación en el propio
   test, en vez de relajar el límite global del proyecto. Se midió después del cambio: 5662 ms, con
   margen de ~3,5×.
+- **Actualización (2026-12-02):** el costo de crear bases bajó con ISSUE-014. El `timeout` de 20 s del
+  caso se mantiene.
 - **Deuda pendiente (si se quiere bajar el costo, no sólo el límite):** compartir una sola base
   entre los tres escenarios del test lo dejaría en ~2 s, pero cambia el aislamiento: los tres
   caminos de respaldo dejan filas en `rating_redis_outbox` y hoy no se pisan. Antes de hacerlo hay
@@ -84,7 +86,7 @@
   rutas registradas en Fastify y exige que cada una esté declarada, que cada declarada exista y que
   cada excepción tenga motivo escrito y siga existiendo. Con M10c el documento va en **97 paths /
   110 operaciones / 159 esquemas** (versión `0.9.0`).
-- **Detalle:** `docs/openapi.v1.json` se mantiene en paridad **exacta** con lo que sirve
+- **Detalle (situación anterior al arreglo):** `docs/openapi.v1.json` se mantiene en paridad **exacta** con lo que sirve
   `GET /v1/openapi.json` —hay un test que compara path por path y esquema por esquema
   (`users-authz-and-privacy.spec.ts`)—, pero el documento describe el producto hasta M9c. Los
   caminos de torneos (M10a) y de ligas (M10b) existen, funcionan y están documentados en
@@ -235,3 +237,48 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - **Arreglo:** `globalSetup` migra una base plantilla por corrida y cada test la copia (mediana de
   105 ms con la suite completa), y Vitest usa como máximo 6 hilos. No se subió ningún timeout.
 
+---
+
+### ISSUE-015: La sala de espera pedía el detalle de la mesa en un bucle
+
+- **Severidad:** Alta (bloqueaba el despliegue).
+- **Estado:** Resuelto (2026-12-02).
+- **Detalle:** `table.state` incluye los asientos vacíos, y la pantalla recargaba mientras la cantidad
+  de asientos difiriera de los ocupados. Pasaba en **toda** sala con un asiento libre (medido: 1506
+  `GET /v1/tables/:id` en 10 s con un jugador esperando) y también al salir de una práctica. Además,
+  «Salir» en práctica no liberaba el asiento.
+- **Arreglo:** la recarga depende de quién está sentado, y «Salir» en práctica libera el asiento.
+- **Regresión:** `apps/web/tests/table-leave-and-reload.spec.tsx`.
+- **Otras pantallas:** el detalle de torneo (cada 5 s) y de liga (cada 15 s) refrescan a ritmo fijo y
+  se detienen al salir; las listas y la vista de espectador no repiten pedidos.
+
+### ISSUE-016: La API no tenía límite HTTP general
+
+- **Severidad:** Alta (bloqueaba el despliegue).
+- **Estado:** Resuelto (2026-12-02, ADR-038).
+- **Detalle:** `RATE_LIMIT_HTTP_MAX` estaba en el esquema de entorno y nadie lo leía.
+- **Regresión:** `apps/api/src/common/rate-limit/tests/http-rate-limit.spec.ts`.
+
+### ISSUE-017: `check:bundle` del panel fallaba en Windows
+
+- **Severidad:** Baja.
+- **Estado:** Resuelto (2026-12-02).
+- **Detalle:** `execFileSync('corepack', …)` daba `ENOENT` porque en Windows es un `.cmd`. Ahora se
+  ejecuta el binario de Vite con el mismo Node.
+
+### ISSUE-018: Una recarga fallida reemplaza la sala de espera por un error
+
+- **Severidad:** Baja.
+- **Estado:** Abierto (2026-12-02).
+- **Detalle:** `WaitingRoomScreen` usa la misma carga para la primera vez y para las recargas. Si una
+  recarga falla (red, `429`), toda la sala se cambia por la pantalla de error aunque ya hubiera datos.
+- **Arreglo probable:** conservar el último detalle y avisar sin reemplazar la pantalla.
+
+### ISSUE-019: Los tests de la API comparten la cola de emparejamiento de Redis
+
+- **Severidad:** Baja (sólo tests).
+- **Estado:** Abierto (2026-12-02).
+- **Detalle:** sin un store inyectado, todas las suites usan el prefijo `truco:mm:`. Una entrada que
+  queda encolada puede emparejarse en otra suite o en la corrida siguiente (en CI Redis nace vacío).
+  `admin.spec.ts` ya usa su propia cola.
+- **Arreglo probable:** prefijo aleatorio bajo Vitest, como hace `createAdaptiveRateLimitStore`.

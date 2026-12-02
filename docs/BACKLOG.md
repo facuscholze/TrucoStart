@@ -45,13 +45,13 @@ Estas dos oportunidades del [`UX_AUDIT_M0-M9C.md`](./UX_AUDIT_M0-M9C.md) **no se
 
 ## Etapa 3 — Competitividad
 
-1. **Torneos automatizados:**
+1. **Torneos automatizados — Entregado en M10a (eliminación simple y doble). Suizo sin implementar.**
    - Formatos eliminación simple, eliminación doble y suizo; inscripción, check-in, llaves con semillas y avance automático; premios exclusivamente cosméticos o monedas virtuales.
-2. **Ligas y temporadas (`seasons`):**
+2. **Ligas y temporadas (`seasons`) — Entregado en M10b (entrega 2).**
    - Divisiones competitivas con ascensos/descensos y cierres de temporada auditables.
-3. **Truco de 6 jugadores (3v3 / pica-pica):**
+3. **Truco de 6 jugadores (3v3) — Entregado en M10b (entrega 1). Pica-pica sin implementar.**
    - Extensión de modos sobre el motor N-asientos ya preparado desde M1.
-4. **Modo espectador con retraso:**
+4. **Modo espectador con retraso — Entregado en M10c.**
    - Transmisión diferida sin exposición de manos activas en tiempo real para impedir asistencia externa.
 5. **Ampliar detección de colusión y anomalías más allá de M9b — Pendiente.**
    - M9b ya registra indicios de rivalidades repetidas, partidas cortas, abandonos coordinados y posible feeding en una cola de revisión humana; ampliar análisis estadístico (incluidos patrones de señas) manteniendo siempre la intervención humana antes de sancionar.

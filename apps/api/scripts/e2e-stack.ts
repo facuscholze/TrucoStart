@@ -62,6 +62,12 @@ function raiseTournamentLimitsForE2E(): void {
     process.env['TOURNAMENTS_REGISTER_PER_ACCOUNT'] ?? '200';
 }
 
+/** Las suites E2E entran todas desde 127.0.0.1: el límite general se eleva igual que el resto. */
+function raiseHttpRateLimitForE2E(): void {
+  process.env['RATE_LIMIT_HTTP_MAX'] = process.env['RATE_LIMIT_HTTP_MAX'] ?? '5000';
+  process.env['RATE_LIMIT_HTTP_IP_MAX'] = process.env['RATE_LIMIT_HTTP_IP_MAX'] ?? '20000';
+}
+
 /**
  * Lo mismo para las ligas: la suite crea y juega ligas desde la misma IP del runner en pocos
  * minutos, y con los topes de producción (3 activas por creador, 5 altas por cuenta, 10 por IP)
@@ -217,6 +223,7 @@ async function main() {
   // Antes de crear la app: la configuración de torneos se arma al construir el módulo.
   raiseTournamentLimitsForE2E();
   raiseLeagueLimitsForE2E();
+  raiseHttpRateLimitForE2E();
   const dbHandle = await createAdaptiveTestDatabase();
   const inMemoryBus = new InMemoryMatchLifecycleBus();
 

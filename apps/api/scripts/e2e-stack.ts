@@ -3,6 +3,7 @@ import { ADMIN_ROLE_PERMISSIONS } from '@truco/shared';
 import { eq } from 'drizzle-orm';
 import {
   adminTwoFactorTable,
+  competitiveReviewCasesTable,
   matchEventsTable,
   matchPlayersTable,
   matchesTable,
@@ -218,6 +219,20 @@ async function seedAdminPanelFixtures(
       },
     ]);
   }
+
+  // Un caso de fair play con partida vinculada: sin él la vista queda vacía y axe no la mide.
+  await dbHandle.db
+    .insert(competitiveReviewCasesTable)
+    .values({
+      id: '019a7e40-0000-7000-8000-0000000000e4',
+      fingerprint: 'e2e-competitive-review',
+      severity: 'MEDIUM',
+      signals: ['REPEATED_PAIR'],
+      userIds: [E2E_REPORTER_ID, E2E_TARGET_ID],
+      matchIds: [E2E_MATCH_ID],
+      evidence: { matches: 1 },
+    })
+    .onConflictDoNothing();
 
   process.stdout.write(
     `E2E_ADMIN_READY email=${E2E_ADMIN_EMAIL} password=${E2E_ADMIN_PASSWORD} role=ADMIN match=${E2E_MATCH_ID} permissions=${ADMIN_ROLE_PERMISSIONS.ADMIN.length}\n`,

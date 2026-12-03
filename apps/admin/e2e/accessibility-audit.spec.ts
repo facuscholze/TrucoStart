@@ -179,14 +179,20 @@ test('audita el panel admin — WCAG 2.2 A/AA, teclado y responsive', async ({ p
         await scan('ficha-de-usuario');
       }
 
-      for (const [label, route] of [
-        ['fair-play', 'Fair play'],
-        ['gamificacion', 'Gamificación'],
-        ['auditoria', 'Auditoría'],
-        ['torneos', 'Torneos'],
-        ['ligas', 'Ligas'],
+      // Se espera el contenido de cada vista: auditar el estado de carga no mide nada.
+      for (const [label, section, content] of [
+        ['fair-play', 'Fair play', page.getByText('partida 1', { exact: true })],
+        [
+          'gamificacion',
+          'Gamificación',
+          page.getByRole('heading', { name: /Progresión simbólica/ }),
+        ],
+        ['auditoria', 'Auditoría', page.getByText('ADMIN_REPLAY_ACCESSED').first()],
+        ['torneos', 'Torneos', page.getByRole('heading', { name: /Torneos/ }).last()],
+        ['ligas', 'Ligas', page.getByRole('heading', { name: /Ligas/ }).last()],
       ] as const) {
-        await page.getByRole('button', { name: route, exact: true }).click();
+        await page.getByRole('button', { name: section, exact: true }).click();
+        await content.waitFor();
         await scan(label);
       }
     }

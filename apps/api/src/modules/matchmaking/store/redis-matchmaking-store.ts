@@ -1,4 +1,5 @@
-import { Redis } from 'ioredis';
+import type { Redis } from 'ioredis';
+import { createRedisClient } from '../../../common/redis/redis-client.js';
 import type {
   CompetitiveMatchingOptions,
   EnqueueAttemptOutcome,
@@ -326,7 +327,7 @@ export class RedisMatchmakingStore implements MatchmakingStore {
   constructor(redisUrlOrClient: string | Redis, options: RedisMatchmakingStoreOptions = {}) {
     this.redis =
       typeof redisUrlOrClient === 'string'
-        ? new Redis(redisUrlOrClient, { maxRetriesPerRequest: 2 })
+        ? createRedisClient('matchmaking', redisUrlOrClient, { maxRetriesPerRequest: 2 })
         : redisUrlOrClient;
     this.prefix = options.keyPrefix ?? 'truco:mm:';
   }

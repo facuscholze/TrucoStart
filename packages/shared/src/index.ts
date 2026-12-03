@@ -21,6 +21,7 @@ export * from './tournaments/topology.js';
 export * from './tournaments/tournament.schema.js';
 export * from './observability/logging.js';
 export * from './observability/metrics.js';
+export * from './observability/redis-errors.js';
 export * from './observability/security-headers.js';
 export * from './observability/tracing.js';
 export * from './tutorial/tutorial.schema.js';

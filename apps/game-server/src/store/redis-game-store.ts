@@ -1,4 +1,5 @@
-import { Redis } from 'ioredis';
+import type { Redis } from 'ioredis';
+import { createRedisClient } from '../redis-client.js';
 import type {
   GameStore,
   PersistedRoomSnapshot,
@@ -37,7 +38,7 @@ export class RedisGameStore implements GameStore {
   constructor(redisUrlOrClient: string | Redis, options: RedisGameStoreOptions = {}) {
     this.redis =
       typeof redisUrlOrClient === 'string'
-        ? new Redis(redisUrlOrClient, { maxRetriesPerRequest: 2 })
+        ? createRedisClient('game-store', redisUrlOrClient, { maxRetriesPerRequest: 2 })
         : redisUrlOrClient;
     this.prefix = options.keyPrefix ?? 'truco:gs:';
     this.roomTtlSeconds = options.roomTtlSeconds ?? DEFAULT_ROOM_TTL_SECONDS;

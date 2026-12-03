@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { LOCKOUT_DURATIONS_MS, LOCKOUT_THRESHOLD_ATTEMPTS } from '@truco/shared';
-import { Redis } from 'ioredis';
+import type { Redis } from 'ioredis';
+import { createRedisClient } from '../redis/redis-client.js';
 import type {
   ProgressiveLockoutState,
   RateLimitConsumeResult,
@@ -126,7 +127,7 @@ export class RedisRateLimitStore implements RateLimitStore {
   constructor(redisUrlOrClient: string | Redis, options: RedisRateLimitStoreOptions = {}) {
     this.redis =
       typeof redisUrlOrClient === 'string'
-        ? new Redis(redisUrlOrClient, { maxRetriesPerRequest: 2 })
+        ? createRedisClient('rate-limit', redisUrlOrClient, { maxRetriesPerRequest: 2 })
         : redisUrlOrClient;
     this.prefix = options.keyPrefix ?? 'truco:rl:';
     this.nowFn = options.nowFn ?? Date.now;

@@ -3,8 +3,9 @@ import {
   type MatchLifecycleEvent,
   MatchLifecycleEventSchema,
 } from '@truco/shared';
-import { Queue } from 'bullmq';
-import { Redis } from 'ioredis';
+import type { Queue } from 'bullmq';
+import type { Redis } from 'ioredis';
+import { createRedisClient, createRedisQueue } from '../redis-client.js';
 
 export interface MatchLifecyclePublisher {
   publish(event: MatchLifecycleEvent): Promise<void>;
@@ -85,18 +86,24 @@ export class BullMqMatchLifecyclePublisher implements MatchLifecyclePublisher {
   private closed = false;
 
   constructor(redisUrl: string, options: BullMqMatchLifecyclePublisherOptions = {}) {
-    this.connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
-    this.queue = new Queue(options.queueName ?? MATCH_LIFECYCLE_QUEUE_NAME, {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      connection: this.connection as any,
-      ...(options.prefix ? { prefix: options.prefix } : {}),
-      defaultJobOptions: {
-        attempts: options.attempts ?? 5,
-        backoff: { type: 'exponential', delay: options.backoffDelayMs ?? 500 },
-        removeOnComplete: 500,
-        removeOnFail: 1000,
-      },
+    this.connection = createRedisClient('lifecycle-publisher', redisUrl, {
+      maxRetriesPerRequest: null,
     });
+    this.queue = createRedisQueue(
+      'lifecycle-publisher',
+      options.queueName ?? MATCH_LIFECYCLE_QUEUE_NAME,
+      {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        connection: this.connection as any,
+        ...(options.prefix ? { prefix: options.prefix } : {}),
+        defaultJobOptions: {
+          attempts: options.attempts ?? 5,
+          backoff: { type: 'exponential', delay: options.backoffDelayMs ?? 500 },
+          removeOnComplete: 500,
+          removeOnFail: 1000,
+        },
+      },
+    );
   }
 
   async publish(event: MatchLifecycleEvent): Promise<void> {

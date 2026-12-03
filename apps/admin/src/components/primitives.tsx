@@ -51,7 +51,7 @@ export function EntityHandle({
       <span className="rounded border border-sky/35 bg-sky/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold tracking-wide text-sky">
         {prefix}-{shortId}
       </span>
-      <code className="break-all font-mono text-[10px] text-ivory/45">{id}</code>
+      <code className="break-all font-mono text-[10px] text-ivory/60">{id}</code>
       {label && <span className="text-[11px] text-ivory/60">{label}</span>}
     </span>
   );

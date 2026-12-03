@@ -308,6 +308,12 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   2. `admin-panel.spec.ts`: `getByRole('status')` encuentra dos elementos tras tomar un caso.
   3. Al correr las dos pruebas seguidas, la segunda puede reutilizar el código TOTP de la misma
      ventana de 30 s y recibe «Código 2FA inválido o ya utilizado».
+- **Por qué el CI no los detecta:** no los corre. `ci.yml` ejecuta Playwright sólo sobre
+  `@truco/web`; del panel corre el build, los tests de Vitest y `check:bundle`.
+- **El contraste no depende de la máquina (2026-12-03):** el color sale de `text-ivory/45` en
+  `apps/admin/src/components/primitives.tsx` (`IdChip`, 10 px). El panel declara `color-scheme: dark`
+  y su CSS compilado no tiene `prefers-color-scheme`; medido en Chromium con tema claro y oscuro da
+  lo mismo (`#78837a` sobre `#122a22`, 3,86). En otra máquina fallaría igual si se corriera.
 - **Arreglo probable:** subir el contraste, afinar el selector y esperar la ventana TOTP siguiente.
   Después, sumar estas pruebas al CI.
 
@@ -326,3 +332,23 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - **A vigilar:** retirar el override cuando los padres pidan `ws >=8.23.0`.
 - **Fuera del gate:** `pnpm audit` sin `--prod` todavía lista avisos en herramientas de desarrollo
   (`vitest`, `tinypool`, `vite`, entre otras).
+
+---
+
+### ISSUE-023: `write ECONNABORTED` de ioredis sin manejar
+
+- **Severidad:** Baja en los tests (no los hace fallar). En el servidor queda sin registrar como
+  corresponde cualquier error de conexión.
+- **Estado:** Abierto (2026-12-03).
+- **Quién lo emite:** el proceso de Vitest de `@truco/api`, no el game-server ni la API en marcha.
+- **Cuándo:** durante `src/modules/lobby/tests/lobby-rate-limit-and-caps.spec.ts` (límite por IP en
+  `/lobby`). Es intermitente: corriendo ese archivo solo apareció en 2 de 6 intentos, y en 12 de 17
+  logs de la suite completa guardados en una PC con Windows.
+- **Traza:** `RedisUserPresenceStore.isOnline` (`redis-presence-store.ts:69`), que se llama desde
+  `handlePresenceDisconnect` del gateway de lobby al desconectarse los sockets.
+- **Causa probable (inferida, no comprobada):** el test desconecta los sockets y cierra la app sin
+  esperar esos manejadores, así que escriben en una conexión que se está cerrando.
+- **Por qué sale como «Unhandled error event»:** ningún cliente de ioredis de `apps/api` ni de
+  `apps/game-server` registra `on('error')`. La promesa sí está atrapada.
+- **Arreglo probable:** un `on('error')` con log en cada cliente, y que el apagado espere las
+  desconexiones pendientes.

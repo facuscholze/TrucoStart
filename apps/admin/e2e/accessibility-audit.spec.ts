@@ -1,11 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Browser } from '@playwright/test';
 import { generateTotpCode } from '../../api/src/modules/admin/security/totp.js';
 import { launchIsolatedChromium } from '../../web/e2e/support/launch.js';
 
 const ADMIN_BASE = 'http://localhost:5174';
 const API_BASE = 'http://127.0.0.1:3001';
-const ADMIN_EMAIL = 'e2e-admin@truco.ar';
+// Administrador propio: el otro spec usa `e2e-admin` y el servidor no acepta un TOTP repetido.
+const ADMIN_EMAIL = 'e2e-admin-a11y@truco.ar';
 const ADMIN_PASSWORD = 'E2eAdminPanel2026!';
 const ADMIN_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 const REPORTER_EMAIL = 'e2e-reporter@truco.ar';
@@ -14,6 +15,7 @@ const TARGET_ID = '019a7e40-0000-7000-8000-0000000000e3';
 const MATCH_ID = '019a7e40-0000-7000-8000-0000000000e1';
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
 const MOBILE = { label: 'mobile-360', width: 360, height: 800, isMobile: true } as const;
+const TABLET = { label: 'tablet-768', width: 768, height: 1024, isMobile: false } as const;
 const DESKTOP = { label: 'desktop-1200', width: 1200, height: 900, isMobile: false } as const;
 
 test('audita el panel admin — WCAG 2.2 A/AA, teclado y responsive', async ({ playwright }) => {
@@ -112,16 +114,17 @@ test('audita el panel admin — WCAG 2.2 A/AA, teclado y responsive', async ({ p
       expect(focused?.height).toBeGreaterThan(0);
     }
 
-    currentViewport = DESKTOP;
-    await page.setViewportSize({ width: DESKTOP.width, height: DESKTOP.height });
-    await scan('login');
+    for (const viewport of [TABLET, DESKTOP] as const) {
+      currentViewport = viewport;
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await scan('login');
+    }
 
     await page.getByLabel('Email').fill(ADMIN_EMAIL);
     await page.getByLabel('Contraseña').fill(ADMIN_PASSWORD);
-    const nextTotpStep = (Math.floor(Date.now() / 30_000) + 1) * 30_000 + 1_000;
     await page
       .getByLabel('Código 2FA (TOTP)')
-      .fill(generateTotpCode(ADMIN_TOTP_SECRET, nextTotpStep));
+      .fill(generateTotpCode(ADMIN_TOTP_SECRET, Date.now()));
     const adminLoginResponse = page.waitForResponse((response) =>
       response.url().endsWith('/v1/admin/auth/login'),
     );
@@ -148,7 +151,7 @@ test('audita el panel admin — WCAG 2.2 A/AA, teclado y responsive', async ({ p
     await page.keyboard.press('Enter');
     await page.getByText('Cola de reportes', { exact: true }).waitFor();
 
-    for (const viewport of [DESKTOP, MOBILE] as const) {
+    for (const viewport of [DESKTOP, TABLET, MOBILE] as const) {
       currentViewport = viewport;
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
@@ -180,6 +183,8 @@ test('audita el panel admin — WCAG 2.2 A/AA, teclado y responsive', async ({ p
         ['fair-play', 'Fair play'],
         ['gamificacion', 'Gamificación'],
         ['auditoria', 'Auditoría'],
+        ['torneos', 'Torneos'],
+        ['ligas', 'Ligas'],
       ] as const) {
         await page.getByRole('button', { name: route, exact: true }).click();
         await scan(label);

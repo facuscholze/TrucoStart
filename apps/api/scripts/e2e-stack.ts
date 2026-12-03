@@ -36,6 +36,8 @@ const E2E_ADMIN_TOTP_SECRET =
   process.env['E2E_ADMIN_TOTP_SECRET'] ?? 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 /** Clave de cifrado del secreto TOTP: la misma para sembrar y para arrancar la API. */
 const E2E_ADMIN_TOTP_KEY = process.env['ADMIN_TOTP_ENCRYPTION_KEY'] ?? SHARED_SECRET;
+/** Segundo administrador, sólo para la auditoría de accesibilidad: un TOTP no se reutiliza. */
+const E2E_A11Y_ADMIN_EMAIL = 'e2e-admin-a11y@truco.ar';
 const E2E_MATCH_ID = '019a7e40-0000-7000-8000-0000000000e1';
 const E2E_REPORTER_ID = '019a7e40-0000-7000-8000-0000000000e2';
 const E2E_TARGET_ID = '019a7e40-0000-7000-8000-0000000000e3';
@@ -92,20 +94,23 @@ async function seedAdminPanelFixtures(
   const now = new Date();
   const hasher = new PasswordHasher();
   const passwordHash = await hasher.hashPassword(E2E_ADMIN_PASSWORD);
-  const adminId = generateUuidV7(now.getTime());
-
-  const [existing] = await dbHandle.db
-    .select()
-    .from(usersTable)
-    .where(eq(usersTable.email, E2E_ADMIN_EMAIL));
-  if (!existing) {
+  for (const admin of [
+    { email: E2E_ADMIN_EMAIL, nickname: 'E2eAdmin' },
+    { email: E2E_A11Y_ADMIN_EMAIL, nickname: 'E2eAdminA11y' },
+  ]) {
+    const [existing] = await dbHandle.db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.email, admin.email));
+    if (existing) continue;
+    const adminId = generateUuidV7(now.getTime());
     await dbHandle.db.insert(usersTable).values({
       id: adminId,
-      email: E2E_ADMIN_EMAIL,
+      email: admin.email,
       emailVerifiedAt: now,
       passwordHash,
-      nickname: 'E2eAdmin',
-      nicknameLower: 'e2eadmin',
+      nickname: admin.nickname,
+      nicknameLower: admin.nickname.toLowerCase(),
       isGuest: false,
       role: 'ADMIN',
       status: 'ACTIVE',

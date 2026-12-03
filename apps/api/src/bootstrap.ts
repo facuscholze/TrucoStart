@@ -8,13 +8,32 @@ import {
   buildRequestLogFields,
   CORRELATION_ID_HEADER,
   createCorrelationId,
+  DEFAULT_INTERNAL_RPC_MAX_SKEW_MS,
+  ACCESS_COOKIE_NAME,
   ipInCidr,
   MetricsRegistry,
   parseCidr,
   pickCorrelationId,
+  verifyInternalRpcSignatureAndWindow,
 } from '@truco/shared';
+import type { FastifyRequest } from 'fastify';
 import { AppModule, type CreateAppModuleOptions } from './app.module.js';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
+import {
+  buildHttpRateLimitConfig,
+  type HttpRateLimitConfig,
+  registerHttpRateLimit,
+} from './common/rate-limit/http-rate-limit.js';
+import {
+  RATE_LIMIT_STORE,
+  type RateLimitStore,
+} from './common/rate-limit/rate-limit-store.interface.js';
+import { AUTH_RUNTIME_CONFIG, type AuthRuntimeConfig } from './modules/auth/auth.config.js';
+import { verifyAccessSessionCookie } from './modules/auth/security/token-crypto.js';
+import {
+  MODERATION_RUNTIME_CONFIG,
+  type ModerationRuntimeConfig,
+} from './modules/moderation/moderation.service.js';
 import type {
   ApiLoggerLike,
   ObservabilityModuleOptions,
@@ -29,6 +48,8 @@ export interface CreateApiAppOptions extends CreateAppModuleOptions {
    */
   readonly trustProxyCidrs?: readonly string[];
   readonly corsOrigins?: string[];
+  /** Límite HTTP general; lo que falte sale del entorno (ADR-038). */
+  readonly httpRateLimit?: Partial<HttpRateLimitConfig>;
   /** Logger estructurado (pino). Sin logger no se emiten líneas de request. */
   readonly logger?: ApiLoggerLike;
   /** Registro de métricas compartido con `/v1/metrics`. */
@@ -95,7 +116,67 @@ export async function createApiApp(
   app.enableShutdownHooks();
 
   registerObservabilityHooks(app, { ...options, metricsRegistry: registry });
+  registerGeneralRateLimit(app, options);
   return app;
+}
+
+const RATE_LIMIT_EXEMPT_PATHS = new Set([`${API_V1_PREFIX}/health`, `${API_V1_PREFIX}/ready`]);
+const INTERNAL_PREFIX = `${API_V1_PREFIX}/internal/`;
+
+/**
+ * RPC interna con firma y reloj válidos. No consume el nonce: eso lo sigue haciendo el
+ * controlador, que es quien rechaza un replay.
+ */
+function isSignedInternalRequest(
+  request: FastifyRequest,
+  path: string,
+  config: ModerationRuntimeConfig,
+): boolean {
+  if (!path.startsWith(INTERNAL_PREFIX)) return false;
+  const header = (name: string): string => {
+    const value = request.headers[name];
+    return typeof value === 'string' ? value : '';
+  };
+  return verifyInternalRpcSignatureAndWindow({
+    method: request.method,
+    path,
+    timestampHeader: header('x-internal-timestamp'),
+    nonceHeader: header('x-internal-nonce'),
+    signatureHeader: header('x-internal-signature'),
+    rawBody: '',
+    secret: config.internalSecret,
+    nowMs: config.nowFn(),
+    maxSkewMs: DEFAULT_INTERNAL_RPC_MAX_SKEW_MS,
+  }).valid;
+}
+
+function registerGeneralRateLimit(app: NestFastifyApplication, options: CreateApiAppOptions): void {
+  const auth = app.get<AuthRuntimeConfig>(AUTH_RUNTIME_CONFIG, { strict: false });
+  const moderation = app.get<ModerationRuntimeConfig>(MODERATION_RUNTIME_CONFIG, {
+    strict: false,
+  });
+
+  registerHttpRateLimit(app.getHttpAdapter().getInstance(), {
+    store: app.get<RateLimitStore>(RATE_LIMIT_STORE, { strict: false }),
+    config: buildHttpRateLimitConfig(options.httpRateLimit),
+    identifyAccount: (request) =>
+      verifyAccessSessionCookie(
+        request.cookies?.[ACCESS_COOKIE_NAME],
+        auth.sessionSecret,
+        auth.nowFn(),
+      )?.userId ?? null,
+    isExempt: (request) => {
+      const path = (request.url ?? '').split('?')[0] ?? '';
+      return (
+        RATE_LIMIT_EXEMPT_PATHS.has(path) || isSignedInternalRequest(request, path, moderation)
+      );
+    },
+    onStoreError: (error) =>
+      options.logger?.error(
+        { service: 'api', errorName: error.name },
+        'rate_limit_store_unavailable',
+      ),
+  });
 }
 
 function registerObservabilityHooks(

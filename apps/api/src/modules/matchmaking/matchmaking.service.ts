@@ -10,6 +10,8 @@ import {
   seatsForMode,
 } from '@truco/shared';
 import { DomainApiException } from '../../common/api-exception.js';
+import { resolveEffectiveAccountStatus } from '../../common/account-status.js';
+import { AuthRepository } from '../auth/auth.repository.js';
 import type { AuthenticatedPrincipal } from '../auth/guards/session-auth.guard.js';
 import { LOBBY_RUNTIME_CONFIG, type LobbyRuntimeConfig } from '../lobby/lobby.config.js';
 import { LobbyRepository } from '../lobby/lobby.repository.js';
@@ -27,7 +29,20 @@ export class MatchmakingService {
     @Inject(LobbyService) private readonly lobbyService: LobbyService,
     @Inject(LobbyRealtimeGateway) private readonly realtimeGateway: LobbyRealtimeGateway,
     @Inject(RatingsService) private readonly ratingsService: RatingsService,
+    @Inject(AuthRepository) private readonly authRepository: AuthRepository,
   ) {}
+
+  /**
+   * Una sanción puede llegar entre la autenticación del pedido y el alta en la cola. Se relee
+   * el estado con la entrada ya escrita: o la sanción la borra, o esta lectura ve la sanción.
+   */
+  private async dropIfSanctioned(userId: string): Promise<void> {
+    const account = await this.authRepository.findUserById(userId);
+    const now = new Date(this.config.nowFn());
+    if (account && resolveEffectiveAccountStatus(account, now).status === 'ACTIVE') return;
+    await this.matchmakingStore.cancelUserQueue(userId);
+    throw new DomainApiException(403, 'FORBIDDEN', 'Tu cuenta no puede buscar partidas.');
+  }
 
   async enqueue(
     principal: AuthenticatedPrincipal,
@@ -94,6 +109,7 @@ export class MatchmakingService {
     }
 
     if (outcome.kind === 'QUEUED') {
+      await this.dropIfSanctioned(principal.userId);
       return {
         httpStatus: 200,
         payload: MatchmakingQueueStatusResponseSchema.parse({

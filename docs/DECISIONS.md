@@ -609,3 +609,18 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
   6. **El barrido es explícito:** `POST /admin/competitive-reviews/sweep` con `sinceHours` (por defecto 72), permiso `competitive:review` y respuesta con cuántas partidas miró y cuántas señales encontró.
 - **Alternativas consideradas:** sancionar automáticamente por incomparecencia repetida (rechazado de plano: el sistema no distingue abandono de emergencia, y una sanción errónea en una liga de club es un daño irreversible); no dar señal a las ligas privadas (rechazado: es donde más fácil se arregla una tabla, justamente porque el organizador elige a los participantes); analizar en tiempo real en cada cruce (rechazado para esta etapa: agrega trabajo al camino de la partida sin mejorar la revisión, que es humana y diaria).
 - **Consecuencias:** el anti-abuso de competencia queda completo en señalización y deliberadamente incompleto en castigo. Cualquier automatismo futuro necesita un ADR que describa la apelación, porque hoy no existe.
+
+---
+
+## ADR-038: Límite HTTP general por IP y por cuenta
+
+- **Fecha:** 2026-12-02
+- **Estado:** Aceptado
+- **Contexto:** `RATE_LIMIT_HTTP_MAX` existía en el esquema de entorno y nadie lo leía. Sólo algunos endpoints (login, altas de mesas, social, torneos, ligas, espectadores) tenían cuota propia. Un defecto del cliente llegó a pedir `GET /v1/tables/:id` unas 150 veces por segundo sin recibir un solo `429`.
+- **Decisión:**
+  1. Un hook `preParsing` de Fastify cubre toda la API, incluidas las rutas inexistentes, sobre el `RateLimitStore` ya existente (memoria o Redis). Corre después de CORS, para que el `429` llegue al navegador con sus cabeceras, y antes de leer el cuerpo.
+  2. Dos topes en la misma ventana: por cuenta (`RATE_LIMIT_HTTP_MAX`, 120) y por IP (`RATE_LIMIT_HTTP_IP_MAX`, 600). El de IP es más alto porque varias personas pueden compartirla (CGNAT, un aula), igual que en ADR-019. La IP es `request.ip`, con la política de proxies confiables de ADR-020. La cuenta sale de la cookie de sesión con firma válida, sin consultar la base.
+  3. Exentos: `/v1/health`, `/v1/ready`, los preflight `OPTIONS` y las RPC `/v1/internal/*` con firma y reloj válidos. Las internas llegan todas desde la IP del game-server, y si recibieran `429` su consulta de moderación fallaría abierta y un sancionado podría jugar.
+  4. Si el store falla o no responde en 500 ms, el pedido pasa y queda un error en el log. Los límites propios de cada módulo no cambian.
+- **Alternativas consideradas:** un solo tope para IP y cuenta (rechazado: con 120 por IP se bloquea a quienes comparten conexión); fallar cerrado si Redis cae (rechazado: convierte una caída de Redis en una caída total); un guard de Nest (rechazado: no ve las rutas inexistentes y corre después de leer el cuerpo).
+- **Consecuencias:** las herramientas que generan carga desde una sola IP (E2E, k6) tienen que elevar los topes por entorno. No protege contra ataques volumétricos: eso sigue siendo del borde (Cloudflare). Un replay de una RPC interna dentro de la ventana de reloj no cuenta contra el límite, aunque el controlador lo rechaza por nonce.

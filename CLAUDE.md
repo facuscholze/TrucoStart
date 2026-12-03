@@ -120,3 +120,9 @@ pnpm build         # Build de producción vía Turborepo
 2. No inventar ids de CI ni números.
 3. Si un comando falló, pegar el error resumido (máximo 10 líneas).
 4. Pegar las salidas pedidas por el usuario (tablas, listados) dentro del reporte, no remitir a un archivo.
+
+**Regla 17 (copia en `output.txt`):** al final de CADA turno, el texto final que se muestra —el REPORTE DE CIERRE o, si el turno no lleva reporte, la respuesta final— queda en `output.txt`, en la raíz del repositorio, sobrescribiendo el contenido anterior.
+
+- Primera línea: `# AAAA-MM-DD HH:MM:SS · rama <rama actual>`, después una línea en blanco y el texto completo, no un resumen.
+- Como el turno no puede terminar en una llamada a herramienta, se escribe el archivo justo antes y se responde con exactamente ese mismo texto.
+- `output.txt` no se versiona. Donde esté configurado, el hook `Stop` local (`.claude/hooks/write-output.mjs`) lo reescribe con el mensaje final exacto.

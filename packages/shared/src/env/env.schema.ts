@@ -89,7 +89,10 @@ export const ServerEnvSchema = z
       ),
 
     RATE_LIMIT_HTTP_WINDOW_MS: PositiveIntFromEnv.default(60_000),
+    /** Tope general por cuenta en la ventana (ADR-038). */
     RATE_LIMIT_HTTP_MAX: PositiveIntFromEnv.default(120),
+    /** Tope general por IP; más alto porque una IP puede ser compartida. */
+    RATE_LIMIT_HTTP_IP_MAX: PositiveIntFromEnv.default(600),
     RATE_LIMIT_AUTH_MAX: PositiveIntFromEnv.default(15),
     RATE_LIMIT_WS_ACTION_MAX: PositiveIntFromEnv.default(30),
     RATE_LIMIT_WS_CHAT_MAX: PositiveIntFromEnv.default(10),

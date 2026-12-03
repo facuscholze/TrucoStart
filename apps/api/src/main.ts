@@ -26,6 +26,11 @@ async function main(): Promise<void> {
 
   const app = await createApiApp({
     corsOrigins,
+    httpRateLimit: {
+      windowMs: env.RATE_LIMIT_HTTP_WINDOW_MS,
+      maxPerAccount: env.RATE_LIMIT_HTTP_MAX,
+      maxPerIp: env.RATE_LIMIT_HTTP_IP_MAX,
+    },
     trustProxyCidrs: env.TRUSTED_PROXY_CIDRS,
     logger,
     observability: {

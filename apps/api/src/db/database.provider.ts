@@ -48,7 +48,12 @@ export interface CreatePostgresConnectionOptions {
   readonly runMigrations?: boolean;
   readonly migrationsFolder?: string;
   readonly isolatedDatabaseName?: string;
+  /** Base ya migrada de la que se copia la efímera (sólo con `isolatedDatabaseName`). */
+  readonly templateDatabaseName?: string;
 }
+
+/** La publica `tests/template-global-setup.ts` para toda la corrida de Vitest. */
+export const TEST_TEMPLATE_DB_ENV = 'TRUCO_TEST_TEMPLATE_DB';
 
 function replaceDatabaseNameInUrl(rawUrl: string, dbName: string): string {
   const parsed = new URL(rawUrl);
@@ -62,8 +67,11 @@ export async function createPostgresDatabase(
   const migrationsFolder = options.migrationsFolder ?? DEFAULT_MIGRATIONS_FOLDER;
   const ephemeralDb = options.isolatedDatabaseName;
 
-  if (ephemeralDb && !/^[a-z0-9_]+$/.test(ephemeralDb)) {
-    throw new Error(`Nombre de base efímera inválido: ${ephemeralDb}`);
+  const template = options.templateDatabaseName;
+  for (const name of [ephemeralDb, template]) {
+    if (name && !/^[a-z0-9_]+$/.test(name)) {
+      throw new Error(`Nombre de base efímera inválido: ${name}`);
+    }
   }
 
   let effectiveUrl = options.databaseUrl;
@@ -71,7 +79,8 @@ export async function createPostgresDatabase(
     const adminClient = new pg.Client({ connectionString: options.databaseUrl });
     await adminClient.connect();
     try {
-      await adminClient.query(`CREATE DATABASE "${ephemeralDb}"`);
+      const from = template ? ` TEMPLATE "${template}"` : '';
+      await adminClient.query(`CREATE DATABASE "${ephemeralDb}"${from}`);
     } finally {
       await adminClient.end();
     }
@@ -187,10 +196,13 @@ export async function createAdaptiveTestDatabase(): Promise<DatabaseConnectionHa
   }
   if (dbUrl && dbUrl.trim().length > 0) {
     const isolatedDatabaseName = `truco_test_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const templateDatabaseName = process.env[TEST_TEMPLATE_DB_ENV];
     return createPostgresDatabase({
       databaseUrl: dbUrl,
-      runMigrations: true,
+      // La plantilla ya viene migrada y sembrada.
+      runMigrations: !templateDatabaseName,
       isolatedDatabaseName,
+      ...(templateDatabaseName ? { templateDatabaseName } : {}),
     });
   }
   return createPgliteDatabase();

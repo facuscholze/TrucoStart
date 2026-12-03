@@ -16,7 +16,7 @@
   4. En **M2 (`apps/game-server`)** se implementó la interfaz limpia `GameStore` (`apps/game-server/src/store/game-store.interface.ts`) con dos adaptadores de producción/testing: `InMemoryGameStore` (clonado profundo para tests locales sin Docker) y `RedisGameStore` (transacciones atómicas `MULTI/EXEC` y scripts Lua sobre `ioredis`). La suite compartida de contrato `apps/game-server/tests/game-store.contract.spec.ts` corre siempre contra `InMemoryGameStore` y se ejecuta automáticamente contra `RedisGameStore` real cada vez que `REDIS_URL` está definido en el entorno (como en `.github/workflows/ci.yml`).
   5. En **M3 (`apps/api`)** se implementó un conector adaptativo (`createAdaptiveTestDatabase` en `apps/api/src/db/database.provider.ts`) que ejecuta **exactamente las mismas migraciones SQL de Drizzle (`apps/api/drizzle/*.sql`)**:
      - En desarrollo local / sandbox sin Docker: sobre **PGlite (`@electric-sql/pglite`)**, motor PostgreSQL real compilado a WASM en memoria (con soporte completo de `uuid`, `jsonb`, `timestamptz`, claves foráneas `ON DELETE CASCADE` e índices únicos).
-     - En CI / entornos con `DATABASE_URL` definido: sobre **PostgreSQL 16 real (`pg.Pool`)**, aislando cada suite en un esquema dedicado (`CREATE SCHEMA test_<id>` + `search_path`) para ejecución paralela determinista y verificando que `CI=true` jamás omita `DATABASE_URL`.
+     - En CI / entornos con `DATABASE_URL` definido: sobre **PostgreSQL 16 real (`pg.Pool`)**, aislando cada test en una base efímera propia (`CREATE DATABASE truco_test_<id>`, copiada de una plantilla migrada; ver ISSUE-014) para ejecución paralela determinista y verificando que `CI=true` jamás omita `DATABASE_URL`.
 
 ### ISSUE-002: Cumplimiento normativo Ley 25.326 (Protección de Datos Personales — Argentina)
 
@@ -65,6 +65,8 @@
 - **Mitigación aplicada:** el caso declara `{ timeout: 20_000 }` con la justificación en el propio
   test, en vez de relajar el límite global del proyecto. Se midió después del cambio: 5662 ms, con
   margen de ~3,5×.
+- **Actualización (2026-12-02):** el costo de crear bases bajó con ISSUE-014. El `timeout` de 20 s del
+  caso se mantiene.
 - **Deuda pendiente (si se quiere bajar el costo, no sólo el límite):** compartir una sola base
   entre los tres escenarios del test lo dejaría en ~2 s, pero cambia el aislamiento: los tres
   caminos de respaldo dejan filas en `rating_redis_outbox` y hoy no se pisan. Antes de hacerlo hay
@@ -84,7 +86,7 @@
   rutas registradas en Fastify y exige que cada una esté declarada, que cada declarada exista y que
   cada excepción tenga motivo escrito y siga existiendo. Con M10c el documento va en **97 paths /
   110 operaciones / 159 esquemas** (versión `0.9.0`).
-- **Detalle:** `docs/openapi.v1.json` se mantiene en paridad **exacta** con lo que sirve
+- **Detalle (situación anterior al arreglo):** `docs/openapi.v1.json` se mantiene en paridad **exacta** con lo que sirve
   `GET /v1/openapi.json` —hay un test que compara path por path y esquema por esquema
   (`users-authz-and-privacy.spec.ts`)—, pero el documento describe el producto hasta M9c. Los
   caminos de torneos (M10a) y de ligas (M10b) existen, funcionan y están documentados en
@@ -203,3 +205,150 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   `server` de `preview`.
 - **Qué falta / a vigilar:** `'unsafe-inline'` en `script-src` desactiva buena parte de la protección
   de la CSP contra XSS. Nunca debe activarse en `preview`, en `nginx` ni con `production: true`.
+
+---
+
+### ISSUE-013: Una sanción durante el arranque de la partida dejaba al sancionado adentro
+
+- **Severidad:** Media (ventana corta).
+- **Estado:** Resuelto (2026-12-02). Se registró primero en la rama `chore/verification-skills`.
+- **Detalle (game-server):** `RoomActor.evictUser` no pasaba por `enqueue`, así que rompía el «un
+  solo escritor por sala». Si llegaba mientras `startMatchIfAllReady` esperaba al store, el
+  `SYSTEM_ABANDON` se perdía y la partida arrancaba con el sancionado sentado. La misma carrera
+  existía mientras un `table.join` esperaba la consulta de moderación.
+- **Detalle (API):** una suspensión o expulsión no sacaba al usuario de la cola de emparejamiento, y
+  quien llegaba después quedaba emparejado con él.
+- **Arreglo:** `evictUser` se encola en la sala (las salas se recorren en paralelo, para que una
+  trabada no demore a las demás). La sanción borra la entrada de la cola, y el alta
+  relee el estado de la cuenta después de encolar.
+- **Regresión:** `apps/game-server/tests/moderation-eviction.spec.ts` y los dos casos `ISSUE-013` de
+  `apps/api/src/modules/admin/tests/admin.spec.ts`.
+- **Queda:** el estado de la cuenta se relee sólo cuando el pedido queda encolado. Si la sanción cae
+  mientras otro pedido (o el del propio sancionado) está formando el cruce, la mesa se crea con él
+  adentro. El game-server le impide sentarse, y los demás esperan en una mesa que no arranca hasta
+  que vence. La ventana es de milisegundos y ya existía antes. Arreglo probable: releer el estado de
+  todos antes de crear la mesa y devolver a la cola a los demás. Ver también ISSUE-020.
+
+---
+
+### ISSUE-014: Tests de la API que pasaban los 5 s en una máquina de muchos núcleos
+
+- **Severidad:** Baja (sólo tests), pero dejaba la suite completa en rojo al azar.
+- **Estado:** Resuelto (2026-12-02).
+- **Detalle:** en una PC de 12 hilos, tests de `ratings.service.spec.ts` que solos tardan menos de
+  0,6 s superaban el límite global de 5 s, y no siempre los mismos. Dos causas: cada test migraba una
+  base desde cero (unos 900 ms) y todos los hilos compartían un solo PostgreSQL.
+- **Arreglo:** `globalSetup` migra una base plantilla por corrida y cada test la copia (mediana de
+  105 ms con la suite completa), y Vitest usa como máximo 6 hilos. Con eso la suite de la API quedó
+  estable sola, pero con todo el monorepo en paralelo un caso de ratings llegó a 5,02 s (1 de 6
+  corridas). Por eso ese bloque declara 20 s. El límite global sigue en 5 s.
+
+---
+
+### ISSUE-015: La sala de espera pedía el detalle de la mesa en un bucle
+
+- **Severidad:** Alta (bloqueaba el despliegue).
+- **Estado:** Resuelto (2026-12-02).
+- **Detalle:** `table.state` incluye los asientos vacíos, y la pantalla recargaba mientras la cantidad
+  de asientos difiriera de los ocupados. Pasaba en **toda** sala con un asiento libre (medido: 1506
+  `GET /v1/tables/:id` en 10 s con un jugador esperando) y también al salir de una práctica. Además,
+  «Salir» en práctica no liberaba el asiento.
+- **Arreglo:** la recarga depende de quién está sentado, y «Salir» en práctica libera el asiento.
+- **Regresión:** `apps/web/tests/table-leave-and-reload.spec.tsx`.
+- **Otras pantallas:** el detalle de torneo (cada 5 s) y de liga (cada 15 s) refrescan a ritmo fijo y
+  se detienen al salir; las listas y la vista de espectador no repiten pedidos.
+
+### ISSUE-016: La API no tenía límite HTTP general
+
+- **Severidad:** Alta (bloqueaba el despliegue).
+- **Estado:** Resuelto (2026-12-02, ADR-038).
+- **Detalle:** `RATE_LIMIT_HTTP_MAX` estaba en el esquema de entorno y nadie lo leía.
+- **Regresión:** `apps/api/src/common/rate-limit/tests/http-rate-limit.spec.ts`.
+
+### ISSUE-017: `check:bundle` del panel fallaba en Windows
+
+- **Severidad:** Baja.
+- **Estado:** Resuelto (2026-12-02).
+- **Detalle:** `execFileSync('corepack', …)` daba `ENOENT` porque en Windows es un `.cmd`. Ahora se
+  ejecuta el binario de Vite con el mismo Node.
+
+### ISSUE-018: Una recarga fallida reemplaza la sala de espera por un error
+
+- **Severidad:** Baja.
+- **Estado:** Abierto (2026-12-02).
+- **Detalle:** `WaitingRoomScreen` usa la misma carga para la primera vez y para las recargas. Si una
+  recarga falla (red, `429`), toda la sala se cambia por la pantalla de error aunque ya hubiera datos.
+- **Arreglo probable:** conservar el último detalle y avisar sin reemplazar la pantalla.
+
+### ISSUE-019: Los tests de la API comparten la cola de emparejamiento de Redis
+
+- **Severidad:** Baja (sólo tests).
+- **Estado:** Abierto (2026-12-02).
+- **Detalle:** sin un store inyectado, todas las suites usan el prefijo `truco:mm:`. Una entrada que
+  queda encolada puede emparejarse en otra suite o en la corrida siguiente (en CI Redis nace vacío).
+  `admin.spec.ts` ya usa su propia cola.
+- **Arreglo probable:** prefijo aleatorio bajo Vitest, como hace `createAdaptiveRateLimitStore`.
+
+### ISSUE-020: Una sanción no libera el asiento de lobby que el jugador todavía no ocupó
+
+- **Severidad:** Baja.
+- **Estado:** Abierto (2026-12-02). Ya existía antes de `fix/post-verification`.
+- **Detalle:** la expulsión actúa sobre los asientos del game-server. Quien está sentado en una mesa
+  `WAITING` y todavía no entró por WebSocket conserva el asiento en la base hasta que la mesa vence.
+  No puede jugar: el game-server rechaza su `table.join`.
+- **Arreglo probable:** al suspender o expulsar, liberar desde la API sus asientos en mesas `WAITING`.
+
+### ISSUE-021: Los E2E del panel administrativo fallan
+
+- **Severidad:** Media (accesibilidad real y una prueba que no está en CI, así que nadie lo veía).
+- **Estado:** Abierto (2026-12-02). Reproducido igual en `main` (`47c293a`).
+- **Detalle:**
+  1. `accessibility-audit.spec.ts`: contraste 3.85 (se exige 4.5) en texto de 10 px, color `#78837a`
+     sobre `#122a22`.
+  2. `admin-panel.spec.ts`: `getByRole('status')` encuentra dos elementos tras tomar un caso.
+  3. Al correr las dos pruebas seguidas, la segunda puede reutilizar el código TOTP de la misma
+     ventana de 30 s y recibe «Código 2FA inválido o ya utilizado».
+- **Por qué el CI no los detecta:** no los corre. `ci.yml` ejecuta Playwright sólo sobre
+  `@truco/web`; del panel corre el build, los tests de Vitest y `check:bundle`.
+- **El contraste no depende de la máquina (2026-12-03):** el color sale de `text-ivory/45` en
+  `apps/admin/src/components/primitives.tsx` (`IdChip`, 10 px). El panel declara `color-scheme: dark`
+  y su CSS compilado no tiene `prefers-color-scheme`; medido en Chromium con tema claro y oscuro da
+  lo mismo (`#78837a` sobre `#122a22`, 3,86). En otra máquina fallaría igual si se corriera.
+- **Arreglo probable:** subir el contraste, afinar el selector y esperar la ventana TOTP siguiente.
+  Después, sumar estas pruebas al CI.
+
+---
+
+### ISSUE-022: `ws` vulnerable tumbó el gate de `pnpm audit`
+
+- **Severidad:** Alta (denegación de servicio por memoria en el transporte de los WebSocket).
+- **Estado:** **Resuelto** (2026-12-03) con `pnpm.overrides`.
+- **Detalle:** [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr), vulnerable
+  `>=8.0.0 <8.23.0`. La 8.21.3 llegaba por `socket.io-adapter` y `engine.io-client`. El CI cortaba en
+  la auditoría y no corría formato, lint, typecheck, tests ni build.
+- **Resolución:** `ws: 8.23.1` en `pnpm.overrides`, como en ISSUE-010. Queda una sola copia de `ws`.
+- **Verificación:** `pnpm audit --prod --audit-level=high` sin avisos. Suite completa 768/768 con
+  PostgreSQL y Redis reales, build, y 6 pruebas E2E de partidas por WebSocket.
+- **A vigilar:** retirar el override cuando los padres pidan `ws >=8.23.0`.
+- **Fuera del gate:** `pnpm audit` sin `--prod` todavía lista avisos en herramientas de desarrollo
+  (`vitest`, `tinypool`, `vite`, entre otras).
+
+---
+
+### ISSUE-023: `write ECONNABORTED` de ioredis sin manejar
+
+- **Severidad:** Baja en los tests (no los hace fallar). En el servidor queda sin registrar como
+  corresponde cualquier error de conexión.
+- **Estado:** Abierto (2026-12-03).
+- **Quién lo emite:** el proceso de Vitest de `@truco/api`, no el game-server ni la API en marcha.
+- **Cuándo:** durante `src/modules/lobby/tests/lobby-rate-limit-and-caps.spec.ts` (límite por IP en
+  `/lobby`). Es intermitente: corriendo ese archivo solo apareció en 2 de 6 intentos, y en 12 de 17
+  logs de la suite completa guardados en una PC con Windows.
+- **Traza:** `RedisUserPresenceStore.isOnline` (`redis-presence-store.ts:69`), que se llama desde
+  `handlePresenceDisconnect` del gateway de lobby al desconectarse los sockets.
+- **Causa probable (inferida, no comprobada):** el test desconecta los sockets y cierra la app sin
+  esperar esos manejadores, así que escriben en una conexión que se está cerrando.
+- **Por qué sale como «Unhandled error event»:** ningún cliente de ioredis de `apps/api` ni de
+  `apps/game-server` registra `on('error')`. La promesa sí está atrapada.
+- **Arreglo probable:** un `on('error')` con log en cada cliente, y que el apagado espere las
+  desconexiones pendientes.

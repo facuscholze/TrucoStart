@@ -26,6 +26,7 @@
     }
   }
   ```
+- **Límite general (ADR-038):** todo pedido a la API cuenta contra una ventana deslizante **por IP** (`RATE_LIMIT_HTTP_IP_MAX`, 600) y, con sesión válida, **por cuenta** (`RATE_LIMIT_HTTP_MAX`, 120), en `RATE_LIMIT_HTTP_WINDOW_MS` (60 s). Al superarla: `429 RATE_LIMITED`, `details.scope` (`ip` o `account`) y cabecera `Retry-After`. Exentos: `/v1/health`, `/v1/ready`, los preflight `OPTIONS` y las RPC `/v1/internal/*` con firma válida.
 - **Rate limiting en Auth:** doble ventana deslizante independiente **por dirección IP** y **por cuenta** (`email` normalizado o `userId`), devolviendo `429 RATE_LIMITED` + cabecera `Retry-After`.
 - **Paginación:** basada en cursor (`cursor`, `limit`, `nextCursor`) ordenada por UUIDv7 descendente, salvo rankings (cursor numérico de posición).
 

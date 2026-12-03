@@ -666,7 +666,18 @@ export class RoomActor {
    * Avisa al socket con el motivo, abandona la partida en curso y libera el asiento.
    * No espera al caché de moderación: el efecto es inmediato.
    */
-  async evictUser(userId: string, reason: string, disconnect: boolean): Promise<boolean> {
+  evictUser(userId: string, reason: string, disconnect: boolean): Promise<boolean> {
+    // Por la cola de la sala (ISSUE-013): fuera de ella caía en medio de un arranque o de un
+    // alta, y el sancionado quedaba adentro.
+    return this.enqueue(() => this.evictSeatedUser(userId, reason, disconnect));
+  }
+
+  private async evictSeatedUser(
+    userId: string,
+    reason: string,
+    disconnect: boolean,
+  ): Promise<boolean> {
+    // Acá dentro, para que una consulta que ya estaba en vuelo no lo deje otra vez en ACTIVE.
     this.moderationCache.delete(userId);
     const seatIdx = this.seats.findIndex((s) => s.userId === userId);
     if (seatIdx === -1) return false;

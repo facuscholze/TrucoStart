@@ -3,7 +3,9 @@ import type { RoomProvisionSpec } from '@truco/shared';
 import { signInternalRequestHeaders } from '@truco/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { InMemoryMatchLifecycleBus } from '../src/events/match-lifecycle-publisher.js';
+import type { ModerationLookup } from '../src/rooms/moderation.js';
 import { createGameServer, type GameServerInstance } from '../src/server.js';
+import { InMemoryGameStore } from '../src/store/in-memory-game-store.js';
 import { TestWsClient } from './helpers/ws-test-client.js';
 
 const SECRET = 'secreto-eviction-m8-minimo-32-caracteres!!';
@@ -37,8 +39,29 @@ describe('M8 — expulsión inmediata de usuarios sancionados', () => {
     }
   });
 
-  async function startServer() {
+  /** Compuerta: deja una operación asíncrona en el aire hasta que el test la suelta. */
+  function createGate() {
+    let release!: () => void;
+    let markReached!: () => void;
+    const opened = new Promise<void>((resolve) => (release = resolve));
+    const reached = new Promise<void>((resolve) => (markReached = resolve));
+    return {
+      release,
+      reached,
+      async wait(): Promise<void> {
+        markReached();
+        await opened;
+      },
+    };
+  }
+
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function startServer(
+    overrides: { store?: InMemoryGameStore; moderationLookup?: ModerationLookup } = {},
+  ) {
     server = createGameServer({
+      ...overrides,
       sessionSecret: SECRET,
       internalSecret: SECRET,
       seedEncryptionKey: SECRET,
@@ -143,6 +166,120 @@ describe('M8 — expulsión inmediata de usuarios sancionados', () => {
       expect(rival.socket.connected).toBe(true);
     },
   );
+
+  it(
+    'una sanción que llega mientras arranca la partida no deja al sancionado adentro',
+    { timeout: 25_000 },
+    async () => {
+      const gate = createGate();
+      let armed = false;
+      const store = new InMemoryGameStore();
+      const setActiveRoom = store.setUserActiveRoom.bind(store);
+      store.setUserActiveRoom = async (userId, roomId) => {
+        if (armed) {
+          armed = false;
+          await gate.wait();
+        }
+        await setActiveRoom(userId, roomId);
+      };
+      const port = await startServer({ store });
+      const sanctioned = client(port, SANCTIONED, 'Sancionado', 0);
+      const rival = client(port, RIVAL, 'Rival', 1);
+      clients.push(sanctioned, rival);
+      await sanctioned.connectToPort(port);
+      await rival.connectToPort(port);
+      sanctioned.send('table.join', { roomId: ROOM_ID });
+      await sanctioned.waitFor((env) => env.type === 'table.state', 'table.state propio');
+      rival.send('table.join', { roomId: ROOM_ID });
+      await rival.waitFor((env) => env.type === 'table.state', 'table.state rival');
+      sanctioned.send('table.ready', { roomId: ROOM_ID, ready: true });
+      await rival.waitFor((env) => env.type === 'table.state', 'ready del sancionado');
+
+      // El arranque queda detenido después de marcar la sala IN_GAME y antes de repartir.
+      armed = true;
+      rival.send('table.ready', { roomId: ROOM_ID, ready: true });
+      await gate.reached;
+      const eviction = evict(port, SANCTIONED, { reason: 'suspensión', disconnect: true });
+      await pause(150);
+      gate.release();
+      expect((await eviction).status).toBe(200);
+
+      const ended = await rival.waitFor(
+        (env) =>
+          env.type === 'game.ended' && String(env.payload['reason'] ?? '').includes('ABANDON'),
+        'game.ended por abandono',
+        8_000,
+      );
+      expect(String(ended.payload['reason'])).toContain('ABANDON');
+      expect(await store.getUserActiveRoom(SANCTIONED)).toBeNull();
+    },
+  );
+
+  it('una sanción que llega mientras se sienta lo saca igual', { timeout: 25_000 }, async () => {
+    const gate = createGate();
+    const store = new InMemoryGameStore();
+    // La consulta ya salió antes de la sanción: responde ACTIVE cuando se la suelta.
+    const moderationLookup: ModerationLookup = async () => {
+      await gate.wait();
+      return {
+        accountStatus: 'ACTIVE',
+        statusReason: null,
+        statusExpiresAt: null,
+        mutedUntilMs: null,
+      };
+    };
+    const port = await startServer({ store, moderationLookup });
+    const sanctioned = client(port, SANCTIONED, 'Sancionado', 0);
+    clients.push(sanctioned);
+    await sanctioned.connectToPort(port);
+    sanctioned.send('table.join', { roomId: ROOM_ID });
+    await gate.reached;
+    const eviction = evict(port, SANCTIONED, { reason: 'suspensión', disconnect: true });
+    await pause(150);
+    gate.release();
+    expect((await eviction).status).toBe(200);
+    await pause(150);
+
+    expect(sanctioned.socket.connected).toBe(false);
+    expect(await store.getUserActiveRoom(SANCTIONED)).toBeNull();
+  });
+
+  it('una sala trabada no demora la expulsión en las demás', { timeout: 25_000 }, async () => {
+    const gate = createGate();
+    const busyRoomId = ROOM_ID;
+    const otherRoomId = '019a7e40-0000-7000-8000-000000000e02';
+    const store = new InMemoryGameStore();
+    const setActiveRoom = store.setUserActiveRoom.bind(store);
+    store.setUserActiveRoom = async (userId, roomId) => {
+      if (roomId === busyRoomId) await gate.wait();
+      await setActiveRoom(userId, roomId);
+    };
+    const port = await startServer({ store });
+    await server!.provisionRoom({ ...buildSpec(), roomId: otherRoomId });
+    const rival = client(port, RIVAL, 'Rival', 1);
+    const sanctioned = client(port, SANCTIONED, 'Sancionado', 0);
+    clients.push(rival, sanctioned);
+    await rival.connectToPort(port);
+    await sanctioned.connectToPort(port);
+
+    // La primera sala queda con una escritura que no vuelve.
+    rival.send('table.join', { roomId: busyRoomId });
+    await gate.reached;
+    sanctioned.send('table.join', { roomId: otherRoomId });
+    await sanctioned.waitFor((env) => env.type === 'table.state', 'table.state propio');
+
+    const eviction = evict(port, SANCTIONED, { reason: 'suspensión', disconnect: true });
+    try {
+      await sanctioned.waitFor(
+        (env) => env.type === 'error' && env.payload['code'] === 'FORBIDDEN',
+        'expulsión sin esperar a la sala trabada',
+        3_000,
+      );
+    } finally {
+      gate.release();
+    }
+    expect((await eviction).status).toBe(200);
+  });
 
   it('rechaza expulsiones sin firma válida o con nonce repetido', async () => {
     const port = await startServer();

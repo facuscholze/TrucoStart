@@ -382,3 +382,26 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - **Estado:** **Resuelto** (2026-12-03).
 - **Causa:** `MetricsRegistry.set` guardaba siempre en los gauges y `render` leía los contadores de
   otro mapa.
+
+---
+
+### ISSUE-026: Los tests de `@truco/web` fallan con Node 25 o superior
+
+- **Severidad:** Baja (sólo en máquinas con esa versión; el CI usa Node 22).
+- **Estado:** Abierto (2026-12-03).
+- **Detalle:** con Node 26.14.0 fallan 21 de 112 pruebas con `Cannot read properties of undefined
+(reading 'clear')`. Con `NODE_OPTIONS=--no-experimental-webstorage` pasan las 112. El `localStorage`
+  global de Node tapa al del entorno de pruebas.
+- **Arreglo probable:** fijar Node 22 (`.nvmrc` y `engines`) o pasar la opción en la config de Vitest.
+
+---
+
+### ISSUE-027: Detalles menores del apagado y de las métricas de Redis
+
+- **Severidad:** Baja.
+- **Estado:** Abierto (2026-12-03), señalados en la revisión de ADR-039.
+- `InternalNonceStoreService` cierra Redis en `onModuleDestroy`, antes de que se cierre HTTP: una RPC
+  interna que llegue en esa ventana falla. Ya pasaba; la espera de presencia alarga la ventana.
+- `truco_redis_errors_total{client="lifecycle-worker"}` cuenta todo `error` del worker de BullMQ,
+  incluidos fallos de bloqueo de jobs que no son de conexión. Conviene mirar el log antes de culpar a
+  Redis.

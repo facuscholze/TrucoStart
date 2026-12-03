@@ -326,4 +326,3 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - **A vigilar:** retirar el override cuando los padres pidan `ws >=8.23.0`.
 - **Fuera del gate:** `pnpm audit` sin `--prod` todavía lista avisos en herramientas de desarrollo
   (`vitest`, `tinypool`, `vite`, entre otras).
-

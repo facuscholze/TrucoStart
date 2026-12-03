@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp, type CreateApiAppOptions } from '../../../bootstrap.js';
@@ -5,6 +6,7 @@ import {
   createAdaptiveTestDatabase,
   type DatabaseConnectionHandle,
 } from '../../../db/database.provider.js';
+import { redisErrors } from '../../../common/redis/redis-client.js';
 
 const SESSION_SECRET = 'm8a-metrics-secret-minimo-32-caracteres!!';
 const METRICS_TOKEN = 'metrics-token-de-prueba-con-32-chars!!';
@@ -85,6 +87,19 @@ describe('M8a — métricas, cabeceras y logs correlacionados', () => {
       headers: { authorization: 'Bearer token-que-no-es-el-correcto-32chars' },
     });
     expect(wrong.statusCode).toBe(401);
+  });
+
+  it('publica los errores de Redis de la API por cliente', async () => {
+    const client = new EventEmitter();
+    redisErrors.attach('presence', client);
+    client.emit('error', new Error('caída'));
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/v1/metrics',
+      headers: { authorization: `Bearer ${METRICS_TOKEN}` },
+    });
+    expect(response.body).toMatch(/truco_redis_errors_total\{client="presence"\} [1-9]/);
   });
 
   it('expone el formato Prometheus con las métricas del MVP', async () => {

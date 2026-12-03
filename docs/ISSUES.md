@@ -405,3 +405,16 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - `truco_redis_errors_total{client="lifecycle-worker"}` cuenta todo `error` del worker de BullMQ,
   incluidos fallos de bloqueo de jobs que no son de conexión. Conviene mirar el log antes de culpar a
   Redis.
+
+---
+
+### ISSUE-028: UUIDv7 puede salir fuera de orden dentro del mismo milisegundo
+
+- **Severidad:** Baja (el id sigue siendo único; se pierde el orden entre dos del mismo milisegundo).
+- **Estado:** Abierto (2026-12-03). Anterior a `fix/admin-ci-and-redis-errors`.
+- **Causa:** `generateUuidV7` arranca el contador de 12 bits en un valor al azar y, al llegar a 4095,
+  vuelve a 0. Medido: 93 pares fuera de orden en 400.000.
+- **Efecto visible:** `database.spec.ts` falla de forma intermitente, cerca de 1 de cada 4096
+  corridas por par comparado.
+- **Arreglo probable:** reservar el bit alto del contador al sortear el valor inicial, o avanzar el
+  timestamp al desbordar.

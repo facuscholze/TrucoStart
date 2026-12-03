@@ -1,4 +1,6 @@
 import { EventEmitter } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp, type CreateApiAppOptions } from '../../../bootstrap.js';
@@ -87,6 +89,45 @@ describe('M8a — métricas, cabeceras y logs correlacionados', () => {
       headers: { authorization: 'Bearer token-que-no-es-el-correcto-32chars' },
     });
     expect(wrong.statusCode).toBe(401);
+  });
+
+  it('sigue leyendo un game-server anterior, que no informa errores de Redis', async () => {
+    const oldGameServer = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          wsConnections: 3,
+          roomsByStatus: {},
+          reconnections: 0,
+          wsErrors: 0,
+          actionLatencyMs: [{ action: 'game.playCard', p95: 20 }],
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => oldGameServer.listen(0, '127.0.0.1', resolve));
+    const { port } = oldGameServer.address() as AddressInfo;
+    const mixed = await createApiApp(
+      buildOptions(await createAdaptiveTestDatabase(), [], {
+        observability: {
+          config: {
+            metricsToken: METRICS_TOKEN,
+            gameServerInternalUrl: `http://127.0.0.1:${port}`,
+          },
+        },
+      }),
+    );
+    await mixed.init();
+    await mixed.getHttpAdapter().getInstance().ready();
+
+    const response = await mixed.inject({
+      method: 'GET',
+      url: '/v1/metrics',
+      headers: { authorization: `Bearer ${METRICS_TOKEN}` },
+    });
+    await mixed.close();
+    oldGameServer.close();
+
+    expect(response.body).toContain('truco_action_duration_seconds_count{action="game.playCard"}');
   });
 
   it('publica los errores de Redis de la API por cliente', async () => {

@@ -310,3 +310,20 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
      ventana de 30 s y recibe «Código 2FA inválido o ya utilizado».
 - **Arreglo probable:** subir el contraste, afinar el selector y esperar la ventana TOTP siguiente.
   Después, sumar estas pruebas al CI.
+
+---
+
+### ISSUE-022: `ws` vulnerable tumbó el gate de `pnpm audit`
+
+- **Severidad:** Alta (denegación de servicio por memoria en el transporte de los WebSocket).
+- **Estado:** **Resuelto** (2026-12-03) con `pnpm.overrides`.
+- **Detalle:** [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr), vulnerable
+  `>=8.0.0 <8.23.0`. La 8.21.3 llegaba por `socket.io-adapter` y `engine.io-client`. El CI cortaba en
+  la auditoría y no corría formato, lint, typecheck, tests ni build.
+- **Resolución:** `ws: 8.23.1` en `pnpm.overrides`, como en ISSUE-010. Queda una sola copia de `ws`.
+- **Verificación:** `pnpm audit --prod --audit-level=high` sin avisos. Suite completa 768/768 con
+  PostgreSQL y Redis reales, build, y 6 pruebas E2E de partidas por WebSocket.
+- **A vigilar:** retirar el override cuando los padres pidan `ws >=8.23.0`.
+- **Fuera del gate:** `pnpm audit` sin `--prod` todavía lista avisos en herramientas de desarrollo
+  (`vitest`, `tinypool`, `vite`, entre otras).
+

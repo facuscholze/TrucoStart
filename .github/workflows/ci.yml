@@ -78,6 +78,11 @@ jobs:
       - name: Audit production dependencies (high/critical)
         run: pnpm audit --prod --audit-level=high
 
+      # Informativo (ISSUE-024): incluye herramientas de desarrollo. No bloquea el job.
+      - name: Audit all dependencies (informational)
+        run: pnpm audit --audit-level=high
+        continue-on-error: true
+
       - name: Scan tracked files for secrets
         run: node scripts/scan-secrets.mjs
 

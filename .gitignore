@@ -40,3 +40,6 @@ perf/reports/
 # Copia local del último reporte y ajustes personales de Claude Code
 output.txt
 .claude/settings.local.json
+
+# Evidencia local de verificaciones manuales
+.verify-evidence/

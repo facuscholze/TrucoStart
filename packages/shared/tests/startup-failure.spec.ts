@@ -4,7 +4,9 @@ import { describeStartupErrorWithoutUrls } from '../src/index.js';
 describe('describeStartupErrorWithoutUrls (ISSUE-035)', () => {
   it('encadena las causas y borra las URLs, que llevan usuario y clave', () => {
     const error = new Error('No se pudo abrir la base de PostgreSQL', {
-      cause: new Error('falló postgresql://truco:secreta@db:5432/truco y redis://:otra@cache:6379'),
+      cause: new Error(
+        'falló postgresql://truco:secreta@127.0.0.1:5432/truco y redis://:otra@cache:6379',
+      ),
     });
 
     const description = describeStartupErrorWithoutUrls(error);

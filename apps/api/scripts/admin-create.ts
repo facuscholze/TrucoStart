@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { generateUuidV7 } from '@truco/shared';
 /**
  * CLI para crear el PRIMER operador del panel (no existe endpoint público de alta).
  *
@@ -19,7 +18,7 @@ import { PasswordHasher } from '../src/modules/auth/security/password-hasher.js'
 import { InMemoryRateLimitStore } from '../src/common/rate-limit/in-memory-rate-limit-store.js';
 import { createPostgresDatabase } from '../src/db/database.provider.js';
 import { profilesTable, usersTable } from '../src/db/schema/index.js';
-import type { AdminRole } from '@truco/shared';
+import { type AdminRole, generateUuidV7 } from '@truco/shared';
 
 interface Args {
   email: string;

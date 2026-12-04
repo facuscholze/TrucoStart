@@ -694,4 +694,18 @@ describe('M9a social graph, privacy and invitations', () => {
     expect(second.json().items.map((item: { id: string }) => item.id)).toEqual([older.id]);
     expect(second.json().nextCursor).toBeNull();
   });
+
+  it('rechaza con 400 un cursor de notificaciones en el formato viejo de id suelto (ISSUE-028)', async () => {
+    const reader = await register('M9CursorViejo');
+
+    const res = await req(
+      reader,
+      'GET',
+      '/v1/social/notifications?cursor=019a0000-0000-7000-8000-000000000001',
+    );
+
+    expect(res.statusCode, res.body).toBe(400);
+    expect(res.json().error.code).toBe('VALIDATION_ERROR');
+    expect(res.json().error.details.issues).toEqual([expect.objectContaining({ path: 'cursor' })]);
+  });
 });

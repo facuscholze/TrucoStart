@@ -436,6 +436,32 @@ describe('M3 Resource Authorization (User A vs User B), Privacy, Export, Deletio
     expect(ids).toEqual(expected.map((match) => match.id));
   });
 
+  it('rechaza con 400 un cursor de historial en el formato viejo de id de partida suelto (ISSUE-028)', async () => {
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/register',
+      headers: { 'x-forwarded-for': '192.0.2.61' },
+      payload: {
+        email: 'historial.cursor.viejo@truco.ar',
+        password: 'ClaveHistorial123',
+        nickname: 'HistorialViejo',
+        legal: TEST_LEGAL_ACCEPTANCE,
+      },
+    });
+    expect(reg.statusCode).toBe(201);
+    const userId = reg.json().user.id as string;
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/v1/users/${userId}/matches?cursor=0192dddd-0000-7000-8000-000000000001`,
+      headers: { cookie: buildCookieHeader(extractAuthCookies(reg.headers['set-cookie']).map) },
+    });
+
+    expect(res.statusCode, res.body).toBe(400);
+    expect(res.json().error.code).toBe('VALIDATION_ERROR');
+    expect(res.json().error.details.issues).toEqual([expect.objectContaining({ path: 'cursor' })]);
+  });
+
   it('serves GET /v1/openapi.json in exact parity with docs/openapi.v1.json', async () => {
     const res = await app.inject({ method: 'GET', url: '/v1/openapi.json' });
     expect(res.statusCode).toBe(200);

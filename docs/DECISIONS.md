@@ -635,3 +635,26 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
 - **Decisión:** el gateway pasa a `beforeApplicationShutdown`. Ahí desconecta los sockets y espera las operaciones de presencia en vuelo. Los stores y la base se cierran después, en `onApplicationShutdown`, como antes.
 - **Alternativas consideradas:** esperar dentro de `onApplicationShutdown` (rechazado: Nest corre en paralelo los hooks de un mismo módulo, así que no demora el cierre del store, y el servidor HTTP seguiría colgado); `forceCloseConnections` en Fastify (rechazado: corta también los pedidos HTTP en curso); sólo registrar el error (rechazado: esconde la escritura tardía).
 - **Consecuencias:** el apagado tarda lo que tarden las escrituras de presencia. Con Redis caído, ioredis las rechaza tras sus reintentos. Con un Redis que acepta la conexión y no responde, el apagado puede demorarse hasta que el orquestador corte el proceso.
+
+---
+
+## ADR-040: Node 26 en desarrollo, CI e imágenes
+
+- **Fecha:** 2026-12-04
+- **Estado:** Aceptado
+- **Contexto:** la CI y las imágenes usaban Node 22, `engines` aceptaba `>=20.11` y la PC de
+  desarrollo corría Node 26. Con dos majors distintas fallaban 21 pruebas de la web sólo en local
+  (ISSUE-026). Node 26 es LTS con soporte hasta abril de 2029.
+- **Decisión:**
+  1. Una sola major, en `.nvmrc` (y `.node-version`): 26. `engines` pide `>=26.0.0 <27`.
+  2. Los workflows leen la versión con `node-version-file: .nvmrc`. Las imágenes usan
+     `node:26-alpine`.
+  3. `scripts/check-node-version.mjs` corta `dev`, `dev:all`, `build` y `test` con un mensaje claro
+     si la major no coincide. Un test del repositorio verifica que `.nvmrc`, `engines`, los workflows
+     y los Dockerfiles no se separen.
+  4. Node 25+ ya no trae corepack: las imágenes instalan pnpm con `npm install -g pnpm@9.15.9`.
+- **Alternativas consideradas:** quedarse en Node 22 (rechazado: termina su soporte en abril de 2027
+  y la PC de desarrollo ya usa 26); `engine-strict` de pnpm (rechazado: también corta la instalación
+  por `engines` de dependencias de terceros); `--no-experimental-webstorage` (rechazado: tapa la
+  causa).
+- **Consecuencias:** quien tenga otra versión necesita `nvm use` o `fnm use`. `@types/node` pasa a 26.

@@ -5,18 +5,18 @@
   "description": "Plataforma web en tiempo real de Truco Argentino (Mesa de Truco)",
   "packageManager": "pnpm@9.15.9",
   "engines": {
-    "node": ">=20.11.0",
+    "node": ">=26.0.0 <27",
     "pnpm": ">=9.0.0"
   },
   "scripts": {
-    "build": "turbo run build",
-    "dev": "turbo run dev",
-    "dev:all": "node scripts/dev-all.mjs",
+    "build": "node scripts/check-node-version.mjs && turbo run build",
+    "dev": "node scripts/check-node-version.mjs && turbo run dev",
+    "dev:all": "node scripts/check-node-version.mjs && node scripts/dev-all.mjs",
     "db:migrate": "pnpm --filter @truco/api run db:migrate",
     "db:seed:dev": "pnpm --filter @truco/api run db:seed:dev",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
+    "test": "node scripts/check-node-version.mjs && turbo run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky"
@@ -26,7 +26,7 @@
     "@commitlint/cli": "^19.6.0",
     "@commitlint/config-conventional": "^19.6.0",
     "@eslint/js": "^9.17.0",
-    "@types/node": "^22.10.2",
+    "@types/node": "^26.6.11",
     "eslint": "^9.17.0",
     "eslint-config-prettier": "^9.1.0",
     "globals": "^15.14.0",

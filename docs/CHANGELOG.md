@@ -4,6 +4,20 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-04 (Node 26)
+
+### Cambiado
+
+- Node 26 en `.nvmrc`, `engines`, los workflows y las imágenes, con chequeo de versión (ADR-040).
+- Las imágenes instalan pnpm con npm: Node 25+ no trae corepack.
+
+### Corregido
+
+- 21 pruebas de la web fallaban con Node 25+ por el `localStorage` global de Node (ISSUE-026).
+- Los tests de la API y del game-server ya no heredan el `.env` que cargue la terminal.
+
+---
+
 ## [Unreleased] — 2026-12-03 (panel en el CI y errores de Redis)
 
 ### Agregado

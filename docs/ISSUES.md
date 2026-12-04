@@ -387,12 +387,15 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 
 ### ISSUE-026: Los tests de `@truco/web` fallan con Node 25 o superior
 
-- **Severidad:** Baja (sólo en máquinas con esa versión; el CI usa Node 22).
-- **Estado:** Abierto (2026-12-03).
-- **Detalle:** con Node 26.14.0 fallan 21 de 112 pruebas con `Cannot read properties of undefined
-(reading 'clear')`. Con `NODE_OPTIONS=--no-experimental-webstorage` pasan las 112. El `localStorage`
-  global de Node tapa al del entorno de pruebas.
-- **Arreglo probable:** fijar Node 22 (`.nvmrc` y `engines`) o pasar la opción en la config de Vitest.
+- **Severidad:** Baja.
+- **Estado:** **Resuelto** (2026-12-04). El repositorio pasa a Node 26 (ADR-040).
+- **Causa:** Node 25+ define `localStorage` y `sessionStorage` en el global como getters que devuelven
+  `undefined` sin `--localstorage-file`. Vitest 2.1.9 no pisa una propiedad global que ya existe, así
+  que el storage de jsdom quedaba tapado: 21 de 112 pruebas fallaban con `reading 'clear'`.
+- **Resolución:** `apps/web/tests/setup/jsdom-web-storage.ts` instala el storage de jsdom. Sin
+  `NODE_OPTIONS`. Lo cubre `tests/web-storage-env.spec.ts`.
+- **Relacionado:** los tests de la API y del game-server tampoco heredan el `.env` que cargue la
+  terminal (`scripts/testing/isolate-test-env.mjs`).
 
 ---
 

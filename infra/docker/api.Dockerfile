@@ -5,10 +5,11 @@
 # - Sin secretos: todas las credenciales por env en tiempo de ejecución.
 # - Healthcheck contra /v1/health que verifica Postgres y Redis.
 # - dumb-init como PID 1 para correcta re-envío de señales y drenaje graceful.
-FROM node:22-alpine AS base
+FROM node:26-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
+# Node 25+ ya no trae corepack: pnpm se instala con npm, en la versión de `packageManager`.
+RUN npm install -g pnpm@9.15.9
 RUN apk add --no-cache dumb-init wget
 WORKDIR /app
 
@@ -37,7 +38,7 @@ COPY apps/api ./apps/api
 # aquí. El deploy sí necesita su manifiesto presente (ver etapa `deps`).
 RUN pnpm --filter-prod '@truco/api...' build && pnpm --filter @truco/api --prod deploy /prod/api
 
-FROM node:22-alpine AS runner
+FROM node:26-alpine AS runner
 ENV NODE_ENV=production
 WORKDIR /app
 RUN apk add --no-cache dumb-init wget \

@@ -150,7 +150,7 @@ function runStepSync(label, cmd, cmdArgs, env, useShell = false) {
     // defecto de Node (`spawnSync pnpm ENOENT`) no dice qué hacer al respecto.
     process.stderr.write(
       `\x1b[31m✖ No se pudo ejecutar "${cmd}" para el paso "${label}": ${res.error.message}\x1b[0m\n` +
-        '\x1b[33m  Solución: instalá pnpm (corepack enable) y volvé a intentar; si lo tenés\n' +
+        '\x1b[33m  Solución: instalá pnpm (npm install -g pnpm@9.15.9) y volvé a intentar; si lo tenés\n' +
         '  instalado, ejecutá este comando desde la terminal de pnpm, no desde otra shell.\x1b[0m\n',
     );
     process.exit(1);

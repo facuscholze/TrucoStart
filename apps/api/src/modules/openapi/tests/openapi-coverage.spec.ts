@@ -34,7 +34,6 @@ const UNDOCUMENTED: Readonly<Record<string, string>> = {
   '/v1/admin/auth/me': 'Autenticación del panel, documentada en docs/API.md.',
   '/v1/admin/session/permissions': 'Autenticación del panel, documentada en docs/API.md.',
   '/v1/admin/dashboard': 'Panel de operación (M7), documentado en docs/API.md §Admin.',
-  '/v1/admin/users': 'Panel de operación (M7), documentado en docs/API.md §Admin.',
   '/v1/admin/users/:userId': 'Panel de operación (M7), documentado en docs/API.md §Admin.',
   '/v1/admin/users/:userId/sanctions':
     'Panel de operación (M7), documentado en docs/API.md §Admin.',
@@ -47,7 +46,6 @@ const UNDOCUMENTED: Readonly<Record<string, string>> = {
     'Panel de operación (M7), documentado en docs/API.md §Admin.',
   '/v1/admin/matches/:matchId/replay':
     'Panel de operación (M7), documentado en docs/API.md §Admin.',
-  '/v1/admin/audit': 'Panel de operación (M7), documentado en docs/API.md §Admin.',
   '/v1/admin/progression/wallet-transactions/:transactionId/reverse':
     'Acción económica simbólica del panel (M9c), documentada en docs/API.md §Progresión.',
 };

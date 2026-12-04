@@ -560,3 +560,21 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - **Estado:** Abierto (2026-12-04).
 - **Detalle:** el mismo hueco que tenía el panel (ISSUE-034). `apps/web/e2e` no está en ningún
   `tsconfig` y el `lint` de la web es `eslint src tests`. No se revisó cuántos errores tiene.
+
+---
+
+### ISSUE-037: el game-server sienta en una mesa privada a cualquier cuenta que conozca su `roomId`
+
+- **Severidad:** Alta si se confirma (por confirmar).
+- **Estado:** Abierto (2026-12-04). Visto al leer el código para el plan de M11a. No se reprodujo.
+- **Detalle:**
+  - `evaluateSeatJoin` (`apps/game-server/src/rooms/room-seat-ops.ts`) sienta a cualquier ticket de
+    jugador en el primer asiento libre si la mesa no está en juego.
+  - El ticket de WebSocket de jugador (`WsAuthTicketClaimsSchema`) no lleva la sala.
+  - Según la lectura del plan, la API tampoco le pasa al game-server la lista de participantes al
+    aprovisionar.
+  - Si es así, alcanza con conocer el `roomId` de una mesa privada para sentarse. Los cruces de
+    torneo y las partidas de liga lo exponen en `/mesa/:id/mirar`.
+- **A revisar:** reproducirlo con un E2E (una cuenta ajena manda `table.join` a una mesa de torneo
+  antes de que se sienten los dos jugadores). El arreglo está planteado en `docs/plans/M11a.md`,
+  decisión abierta 19.

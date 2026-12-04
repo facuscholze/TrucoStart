@@ -59,8 +59,7 @@ function assertNoCardOrSignalLeak(
   }
 }
 
-// Vitest 4 corta también los tests sincrónicos, y las trayectorias con fast-check tardan casi 6 s
-// en una PC cargada y decenas de segundos en el runner con la suite en paralelo (ISSUE-024).
+// Vitest falla un test sincrónico que tarda más que su timeout aunque termine bien: https://github.com/vitest-dev/vitest/issues/2920
 const PROPERTY_TIMEOUT_MS = 60_000;
 
 describe(

@@ -1,4 +1,4 @@
-const URL_WITH_SCHEME = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
+const CREDENTIAL_BEARING_URL = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
 const MAX_CAUSES = 5;
 
 function ownMessage(error: Error): string {
@@ -10,8 +10,7 @@ function ownMessage(error: Error): string {
   return error.message || error.name;
 }
 
-/** Causa de un arranque fallido, con su cadena de `cause` y sin URLs: llevan usuario y clave. */
-export function describeStartupError(error: unknown): string {
+export function describeStartupErrorWithoutUrls(error: unknown): string {
   const messages: string[] = [];
   let current: unknown = error;
   while (current instanceof Error && messages.length < MAX_CAUSES) {
@@ -21,21 +20,18 @@ export function describeStartupError(error: unknown): string {
   if (messages.length === 0) messages.push(String(error));
   return messages
     .join(': ')
-    .replace(URL_WITH_SCHEME, '<url>')
+    .replace(CREDENTIAL_BEARING_URL, '<url>')
     .replace(/\s*\n\s*/g, ' ');
 }
 
-/** Escribe la causa por stderr y sale con 1 cuando terminó de escribirla. */
 export function exitOnStartupFailure(service: string, error: unknown): void {
-  process.stderr.write(`${service}: no pudo arrancar: ${describeStartupError(error)}\n`, () =>
-    process.exit(1),
+  // process.exit no espera escrituras pendientes en stderr: https://nodejs.org/api/process.html#processexitcode
+  process.stderr.write(
+    `${service}: no pudo arrancar: ${describeStartupErrorWithoutUrls(error)}\n`,
+    () => process.exit(1),
   );
 }
 
-/**
- * Opciones de ioredis para probar Redis una sola vez al arrancar: un cliente común reintenta para
- * siempre, y el proceso quedaba colgado o atendía sin su store.
- */
 export const REDIS_STARTUP_PROBE_OPTIONS = {
   lazyConnect: true,
   connectTimeout: 5_000,

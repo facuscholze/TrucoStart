@@ -88,28 +88,24 @@ describe('arranque de la API sin sus servicios (ISSUE-035)', () => {
       expect(result.code).not.toBe(0);
       expect(result.stderr).toMatch(/PostgreSQL/);
       expect(result.stderr).toContain('truco_base_inexistente');
-      expect(result.stderr).not.toContain(realPassword);
+      if (realPassword) expect(result.stderr).not.toContain(realPassword);
       expect(result.stderr).not.toMatch(/postgres(ql)?:\/\//);
     },
     60_000,
   );
 
-  withServices(
-    'sin Redis alcanzable sale con error en vez de quedar colgada',
-    async () => {
-      const port = await closedPort();
-      const result = await startApi({
-        DATABASE_URL: databaseUrl!,
-        REDIS_URL: `redis://:${PASSWORD}@127.0.0.1:${port}`,
-      });
+  it('sin Redis alcanzable sale con error en vez de quedar colgada', async () => {
+    const port = await closedPort();
+    const result = await startApi({
+      DATABASE_URL: 'postgresql://truco:truco@127.0.0.1:5432/truco',
+      REDIS_URL: `redis://:${PASSWORD}@127.0.0.1:${port}`,
+    });
 
-      expect(result.signal).toBeNull();
-      expect(result.code).not.toBe(0);
-      expect(result.stderr).toMatch(/Redis/);
-      expect(result.stderr).toMatch(/ECONNREFUSED/);
-      expect(result.stderr).not.toContain(PASSWORD);
-      expect(result.stderr).not.toMatch(/rediss?:\/\//);
-    },
-    60_000,
-  );
+    expect(result.signal).toBeNull();
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toMatch(/Redis/);
+    expect(result.stderr).toMatch(/ECONNREFUSED/);
+    expect(result.stderr).not.toContain(PASSWORD);
+    expect(result.stderr).not.toMatch(/rediss?:\/\//);
+  }, 60_000);
 });

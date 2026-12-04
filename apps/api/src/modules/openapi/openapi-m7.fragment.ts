@@ -1,5 +1,10 @@
 import { AdminAuditListResponseSchema, AdminUserListResponseSchema } from '@truco/shared';
-import { jsonSchemaOf, nullableTimeIdCursor, timeIdCursorQuery } from './openapi-json-schema.js';
+import {
+  intQuery,
+  jsonSchemaOf,
+  nullableTimeIdCursor,
+  timeIdCursorQuery,
+} from './openapi-json-schema.js';
 
 const schemaRef = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const response = (description: string, name: string) => ({
@@ -275,13 +280,6 @@ export const OPENAPI_M7_SCHEMAS: Record<string, unknown> = {
   AdminAuditListResponse: jsonSchemaOf(AdminAuditListResponseSchema, 'output'),
 };
 
-const limitQuery = {
-  name: 'limit',
-  in: 'query',
-  required: false,
-  schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
-};
-
 export const OPENAPI_M7_PATHS: Record<string, unknown> = {
   '/me/reports': {
     post: {
@@ -334,7 +332,7 @@ export const OPENAPI_M7_PATHS: Record<string, unknown> = {
           schema: { type: 'string', maxLength: 120 },
         },
         timeIdCursorQuery,
-        limitQuery,
+        intQuery('limit', 1, 100, 20),
       ],
       responses: {
         200: response('Página de cuentas', 'AdminUserListResponse'),
@@ -370,7 +368,7 @@ export const OPENAPI_M7_PATHS: Record<string, unknown> = {
           },
         },
         timeIdCursorQuery,
-        limitQuery,
+        intQuery('limit', 1, 100, 20),
       ],
       responses: {
         200: response(
@@ -477,7 +475,7 @@ export const OPENAPI_M7_PATHS: Record<string, unknown> = {
           schema: { type: 'string', maxLength: 128 },
         },
         timeIdCursorQuery,
-        limitQuery,
+        intQuery('limit', 1, 100, 20),
       ],
       responses: {
         200: response('Página del registro de auditoría', 'AdminAuditListResponse'),

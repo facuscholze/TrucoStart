@@ -1,9 +1,10 @@
 # syntax=docker/dockerfile:1.7
 # Panel administrativo servido por nginx (estático, sin secretos en bundle).
-FROM node:22-alpine AS base
+FROM node:26-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
+# Node 25+ ya no trae corepack: pnpm se instala con npm, en la versión de `packageManager`.
+RUN npm install -g pnpm@9.15.9
 WORKDIR /app
 
 FROM base AS deps

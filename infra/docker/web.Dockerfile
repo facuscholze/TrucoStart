@@ -3,10 +3,11 @@
 # - Cabeceras de seguridad definidas en nginx-web.conf (HSTS, CSP, COOP, etc.)
 # - Sin variables de entorno en tiempo de build que contengan secretos
 #   (sólo VITE_API_BASE_URL y endpoints públicos en build args).
-FROM node:22-alpine AS base
+FROM node:26-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
+# Node 25+ ya no trae corepack: pnpm se instala con npm, en la versión de `packageManager`.
+RUN npm install -g pnpm@9.15.9
 WORKDIR /app
 
 FROM base AS deps

@@ -41,7 +41,7 @@
     "@nestjs/testing": "^11.2.4",
     "@truco/config": "workspace:*",
     "@truco/game-server": "workspace:^",
-    "@types/node": "^22.10.2",
+    "@types/node": "^26.6.11",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",

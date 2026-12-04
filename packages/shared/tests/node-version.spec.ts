@@ -53,7 +53,7 @@ describe('versión de Node del repositorio (ISSUE-026)', () => {
     for (const file of fs.readdirSync(dockerDir).filter((name) => name.endsWith('.Dockerfile'))) {
       const text = fs.readFileSync(path.join(dockerDir, file), 'utf8');
       for (const [, major] of text.matchAll(/FROM node:(\d+)/g)) expect(major, file).toBe('26');
-      expect(text, `${file}: Node 25+ no trae corepack`).not.toContain('corepack');
+      expect(text, `${file}: Node 25+ no trae corepack`).not.toMatch(/^RUN .*corepack/m);
     }
   });
 });

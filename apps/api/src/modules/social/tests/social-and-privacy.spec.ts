@@ -15,6 +15,7 @@ import {
   matchPlayersTable,
   sanctionsTable,
   socialInvitationsTable,
+  socialNotificationsTable,
   tableSeatsTable,
   tablesTable,
 } from '../../../db/schema/index.js';
@@ -670,5 +671,28 @@ describe('M9a social graph, privacy and invitations', () => {
       .from(socialInvitationsTable)
       .where(eq(socialInvitationsTable.id, challengeId));
     expect(cancelledChallenge?.status).toBe('CANCELLED');
+  });
+  it('lista las notificaciones por fecha y pagina sin perder ninguna aunque el id no siga el orden (ISSUE-028)', async () => {
+    const reader = await register('M9Lector');
+    // Dos réplicas de la API: la notificación más nueva trae el id más chico.
+    const older = { id: '019a0000-0000-7000-8000-000000000002', createdAt: new Date(clockMs) };
+    const newer = { id: '019a0000-0000-7000-8000-000000000001', createdAt: new Date(clockMs + 1) };
+    await dbHandle.db.insert(socialNotificationsTable).values(
+      [older, newer].map((row) => ({
+        ...row,
+        userId: reader.id,
+        type: 'FRIEND_REQUEST' as const,
+      })),
+    );
+
+    const first = await req(reader, 'GET', '/v1/social/notifications?limit=1');
+    expect(first.statusCode).toBe(200);
+    expect(first.json().items.map((item: { id: string }) => item.id)).toEqual([newer.id]);
+
+    const cursor = encodeURIComponent(first.json().nextCursor as string);
+    const second = await req(reader, 'GET', `/v1/social/notifications?limit=1&cursor=${cursor}`);
+    expect(second.statusCode).toBe(200);
+    expect(second.json().items.map((item: { id: string }) => item.id)).toEqual([older.id]);
+    expect(second.json().nextCursor).toBeNull();
   });
 });

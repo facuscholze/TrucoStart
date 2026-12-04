@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { RoomSeatInfo, TableDetailResponse } from '@truco/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -115,7 +115,9 @@ function waitingRoom() {
   );
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
+// `act` asíncrono vacía renders, efectos y respuestas resueltas hasta que no queda trabajo; un
+// timer real puede cortar entre el commit y su efecto y dejar un pedido para el `rerender`.
+const settle = () => act(async () => {});
 
 beforeEach(() => {
   api.getTableDetail.mockReset();

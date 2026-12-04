@@ -8,11 +8,16 @@ Plataforma web (PWA, mobile-first) de **truco argentino online en tiempo real**,
 
 ## Arranque completo en 1 comando (`pnpm dev:all`)
 
-Requisitos previos: **Node.js >= 20.11**, **pnpm >= 9** y **Docker Desktop / Docker Engine** en ejecución.
+Requisitos previos: **Node.js 26** (la versión de [`.nvmrc`](./.nvmrc)), **pnpm 9.15.9** y **Docker
+Desktop / Docker Engine** en ejecución.
+
+Con otra major de Node, `pnpm dev`, `dev:all`, `build` y `test` cortan antes de arrancar con
+`✖ Este repositorio usa Node 26 y estás corriendo Node …`. `nvm use` o `fnm use` toman la versión de
+`.nvmrc`. Node 25 y posteriores ya no traen corepack, así que pnpm se instala con npm.
 
 ```bash
-# 0. (sólo la primera vez) habilitar pnpm si no lo tenés instalado
-corepack enable
+# 0. (sólo la primera vez) instalar pnpm si no lo tenés
+npm install -g pnpm@9.15.9
 
 # 1. Instalar dependencias del monorepo (obligatorio antes de todo lo demás)
 pnpm install
@@ -53,11 +58,11 @@ El panel **Admin no arranca con `dev:all`**: se levanta aparte (ver «Comandos d
 
 | Síntoma                                                             | Causa y solución                                                                                               |
 | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `spawnSync pnpm ENOENT` / `✖ No se pudo ejecutar "pnpm"`            | pnpm no está instalado: `corepack enable`, o corré el script con `pnpm dev:all` en vez de `node`.              |
+| `spawnSync pnpm ENOENT` / `✖ No se pudo ejecutar "pnpm"`            | pnpm no está instalado: `npm install -g pnpm@9.15.9`, o corré el script con `pnpm dev:all` en vez de `node`.   |
 | `SyntaxError: Invalid or unexpected token` en `scripts/dev-all.mjs` | El archivo tiene CRLF por una copia previa. Recloná con `git clone` (respeta `.gitattributes`).                |
 | `✖ Faltan las dependencias del monorepo (node_modules)`             | `pnpm install` (el script corta antes de Docker para no perder tiempo).                                        |
 | `✖ No se pudo conectar a PostgreSQL / Redis`                        | Docker Desktop no está corriendo, o los puertos 5432/6379 están ocupados: `docker compose ps` y revisá `.env`. |
-| `ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL` en un build                     | Versión de Node fuera de rango: `node --version` debe ser >= 20.11.                                            |
+| `ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL` en un build                     | Versión de Node fuera de rango: `node --version` debe ser 26.                                                  |
 
 ### Servicios locales por defecto
 
@@ -174,6 +179,17 @@ pnpm --filter @truco/web screenshots:m5b # Regenera docs/screenshots/m5b-*.png
 pnpm --filter @truco/admin dev           # http://localhost:5174 (proxy /v1 -> API :3001)
 pnpm --filter @truco/admin test          # Suite del panel (login 2FA, RBAC, PII, auditoría)
 ```
+
+### Variables de `.env` en la terminal
+
+Algunas terminales cargan `.env` solas. En VS Code lo hace la extensión de Python cuando
+`.vscode/settings.json` tiene `"python.terminal.useEnvFile": true`; todo lo que arranca desde esa
+terminal hereda, por ejemplo, `GAME_SERVER_INTERNAL_URL`.
+
+Los tests de la API y del game-server descartan esas variables
+([`scripts/testing/isolate-test-env.mjs`](./scripts/testing/isolate-test-env.mjs)): sólo les llegan
+las que lista `turbo.json`, igual con `pnpm test` que con `pnpm --filter <app> test`. Un comando que
+no sea de tests, como `tsx` o `node`, sí las ve. Si molestan, apagá esa opción y abrí otra terminal.
 
 ### Crear el primer administrador (sin contraseñas por defecto)
 

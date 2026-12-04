@@ -13,6 +13,8 @@ const REPORTER_EMAIL = 'e2e-reporter@truco.ar';
 const PLAYER_PASSWORD = 'JugadorE2E2026!';
 const TARGET_ID = '019a7e40-0000-7000-8000-0000000000e3';
 const MATCH_ID = '019a7e40-0000-7000-8000-0000000000e1';
+const TOURNAMENT_NAME = 'Copa auditoría a11y admin';
+const LEAGUE_NAME = 'Liga auditoría a11y admin';
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
 const MOBILE = { label: 'mobile-360', width: 360, height: 800, isMobile: true } as const;
 const TABLET = { label: 'tablet-768', width: 768, height: 1024, isMobile: false } as const;
@@ -43,6 +45,8 @@ test('audita el panel admin — WCAG 2.2 A/AA, teclado y responsive', async ({ p
       },
     });
     expect(reportResponse.status(), await reportResponse.text()).toBe(201);
+
+    await ensureLeagueRow(reporter);
 
     browser = await launchIsolatedChromium();
     const context = await browser.newContext({
@@ -188,13 +192,35 @@ test('audita el panel admin — WCAG 2.2 A/AA, teclado y responsive', async ({ p
           page.getByRole('heading', { name: /Progresión simbólica/ }),
         ],
         ['auditoria', 'Auditoría', page.getByText('ADMIN_REPLAY_ACCESSED').first()],
-        ['torneos', 'Torneos', page.getByRole('heading', { name: /Torneos/ }).last()],
-        ['ligas', 'Ligas', page.getByRole('heading', { name: /Ligas/ }).last()],
+        ['torneos', 'Torneos', page.getByText(TOURNAMENT_NAME, { exact: true })],
+        ['ligas', 'Ligas', page.getByText(LEAGUE_NAME, { exact: true })],
       ] as const) {
         await page.getByRole('button', { name: section, exact: true }).click();
         await content.waitFor();
         await scan(label);
       }
+
+      // Seguimos en Ligas. La auditoría de la liga y el cuadro del torneo son tarjetas que
+      // se abren desde la fila: sin abrirlas, axe no ve sus textos de contraste bajo.
+      await page
+        .getByRole('row')
+        .filter({ hasText: LEAGUE_NAME })
+        .getByRole('button', { name: 'Ver auditoría' })
+        .click();
+      await page.getByRole('heading', { name: 'Auditoría de la liga' }).waitFor();
+      await page.getByText('Todavía sin cerrar', { exact: true }).waitFor();
+      await scan('liga-auditoria');
+      await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+
+      await page.getByRole('button', { name: 'Torneos', exact: true }).click();
+      await page
+        .getByRole('listitem')
+        .filter({ hasText: TOURNAMENT_NAME })
+        .getByRole('button', { name: 'Abrir cuadro' })
+        .click();
+      await page.getByText(/ronda 1 · cruce 1/).waitFor();
+      await scan('torneo-cuadro');
+      await page.getByRole('button', { name: 'Cerrar detalle' }).click();
     }
 
     const responsiveWidths = [320, 360, 390, 768, 1024, 1200, 1440] as const;
@@ -246,6 +272,52 @@ test('audita el panel admin — WCAG 2.2 A/AA, teclado y responsive', async ({ p
     'El panel admin no debe tener infracciones WCAG A/AA ni overflow en 360 px.',
   ).toEqual([]);
 });
+
+/**
+ * El torneo con cuadro lo siembra `e2e-stack.ts`; la liga se crea por la API pública.
+ * Idempotente: una corrida repetida sobre el mismo stack reutiliza la que ya existe.
+ */
+async function ensureLeagueRow(ctx: APIRequestContext): Promise<void> {
+  const leagues = await ctx.get(`${API_BASE}/v1/leagues`);
+  expect(leagues.status(), await leagues.text()).toBe(200);
+  const leagueList = (await leagues.json()) as { items: Array<{ name: string }> };
+  if (!leagueList.items.some((item) => item.name === LEAGUE_NAME)) {
+    const day = 24 * 60 * 60_000;
+    const created = await ctx.post(`${API_BASE}/v1/leagues`, {
+      data: {
+        name: LEAGUE_NAME,
+        mode: '1v1',
+        division: 'PLATA',
+        season: {
+          label: 'Temporada a11y',
+          startsAt: new Date(Date.now() + 7 * day).toISOString(),
+          endsAt: new Date(Date.now() + 37 * day).toISOString(),
+        },
+        rules: {
+          rulesetCode: 'ar-standard-v1',
+          targetScore: 15,
+          florEnabled: true,
+          turnTimeoutMs: 25_000,
+        },
+        schedule: {
+          format: 'ROUNDS',
+          rounds: 1,
+          daysBetweenRounds: 1,
+          roundWindowHours: 1,
+          maxReschedulesPerMatch: 2,
+          rescheduleMinHoursBeforeDeadline: 1,
+          rescheduleExtensionHours: 1,
+        },
+        promotion: { promotions: 1, relegations: 1, minMatchesToMove: 1 },
+        capacity: 4,
+        registrationMinutes: 10_080,
+        prizes: [{ position: 1, coins: 100, cosmeticId: null }],
+        official: false,
+      },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+  }
+}
 
 async function loginPlayer(ctx: APIRequestContext, email: string): Promise<void> {
   const response = await ctx.post(`${API_BASE}/v1/auth/login`, {

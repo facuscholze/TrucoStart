@@ -8,6 +8,11 @@ import {
   matchPlayersTable,
   matchesTable,
   profilesTable,
+  rulesetsTable,
+  tournamentMatchesTable,
+  tournamentParticipantsTable,
+  tournamentPrizesTable,
+  tournamentsTable,
   usersTable,
 } from '../src/db/schema/index.js';
 import { PasswordHasher } from '../src/modules/auth/security/password-hasher.js';
@@ -44,6 +49,8 @@ const E2E_TARGET_ID = '019a7e40-0000-7000-8000-0000000000e3';
 const E2E_REPORTER_EMAIL = 'e2e-reporter@truco.ar';
 const E2E_TARGET_EMAIL = 'e2e-target@truco.ar';
 const E2E_PLAYER_PASSWORD = 'JugadorE2E2026!';
+const E2E_TOURNAMENT_ID = '019a7e40-0000-7000-8000-0000000000e5';
+const E2E_TOURNAMENT_NAME = 'Copa auditoría a11y admin';
 const GAME_PORT = Number(process.env['GAME_SERVER_PORT'] ?? 3002);
 
 /**
@@ -230,6 +237,90 @@ async function seedAdminPanelFixtures(
       userIds: [E2E_REPORTER_ID, E2E_TARGET_ID],
       matchIds: [E2E_MATCH_ID],
       evidence: { matches: 1 },
+    })
+    .onConflictDoNothing();
+
+  // Torneo terminado con cuadro: sin cruces el detalle muestra el vacío y axe no mide la llave.
+  // Terminado y no en juego para que el mantenimiento de torneos no lo toque.
+  const [ruleset] = await dbHandle.db
+    .select({ id: rulesetsTable.id })
+    .from(rulesetsTable)
+    .where(eq(rulesetsTable.code, 'ar-corto-15-v1'));
+  if (!ruleset) throw new Error('Falta el ruleset ar-corto-15-v1 en la base del E2E.');
+  const day = 24 * 60 * 60_000;
+  await dbHandle.db
+    .insert(tournamentsTable)
+    .values({
+      id: E2E_TOURNAMENT_ID,
+      name: E2E_TOURNAMENT_NAME,
+      format: 'SINGLE_ELIMINATION',
+      visibility: 'PRIVATE',
+      status: 'FINISHED',
+      mode: '1v1',
+      rulesetId: ruleset.id,
+      rulesetCode: 'ar-corto-15-v1',
+      targetScore: 15,
+      florEnabled: false,
+      capacity: 2,
+      joinCode: 'A11YCOPA',
+      noShowMinutes: 20,
+      registrationClosesAt: new Date(now.getTime() - 2 * day),
+      checkInClosesAt: new Date(now.getTime() - 2 * day + 3_600_000),
+      startsAt: new Date(now.getTime() - 2 * day + 3_600_000),
+      finishedAt: new Date(now.getTime() - day),
+      createdBy: E2E_REPORTER_ID,
+      createdAt: new Date(now.getTime() - 3 * day),
+      updatedAt: new Date(now.getTime() - day),
+    })
+    .onConflictDoNothing();
+  await dbHandle.db
+    .insert(tournamentParticipantsTable)
+    .values([
+      {
+        id: '019a7e40-0000-7000-8000-0000000000e6',
+        tournamentId: E2E_TOURNAMENT_ID,
+        userId: E2E_REPORTER_ID,
+        status: 'WINNER',
+        seed: 1,
+        registeredAt: new Date(now.getTime() - 3 * day),
+        checkedInAt: new Date(now.getTime() - 2 * day),
+      },
+      {
+        id: '019a7e40-0000-7000-8000-0000000000e7',
+        tournamentId: E2E_TOURNAMENT_ID,
+        userId: E2E_TARGET_ID,
+        status: 'ELIMINATED',
+        seed: 2,
+        registeredAt: new Date(now.getTime() - 3 * day),
+        checkedInAt: new Date(now.getTime() - 2 * day),
+      },
+    ])
+    .onConflictDoNothing();
+  await dbHandle.db
+    .insert(tournamentMatchesTable)
+    .values({
+      id: '019a7e40-0000-7000-8000-0000000000e8',
+      tournamentId: E2E_TOURNAMENT_ID,
+      round: 1,
+      slot: 0,
+      homeUserId: E2E_REPORTER_ID,
+      awayUserId: E2E_TARGET_ID,
+      homeSeed: 1,
+      awaySeed: 2,
+      status: 'COMPLETED',
+      winnerUserId: E2E_REPORTER_ID,
+      loserUserId: E2E_TARGET_ID,
+      startedAt: new Date(now.getTime() - 2 * day + 3_600_000),
+      completedAt: new Date(now.getTime() - day),
+    })
+    .onConflictDoNothing();
+  await dbHandle.db
+    .insert(tournamentPrizesTable)
+    .values({
+      id: '019a7e40-0000-7000-8000-0000000000e9',
+      tournamentId: E2E_TOURNAMENT_ID,
+      position: 1,
+      coins: 100,
     })
     .onConflictDoNothing();
 

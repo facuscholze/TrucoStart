@@ -14,12 +14,12 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../../..');
 const { buildOpenApiV1Document } = await import(
-  path.join(repoRoot, 'apps/api/dist/modules/openapi/openapi.document.js')
+  pathToFileURL(path.join(repoRoot, 'apps/api/dist/modules/openapi/openapi.document.js')).href
 );
 
 const document = buildOpenApiV1Document();
@@ -28,9 +28,11 @@ writeFileSync(target, `${JSON.stringify(document, null, 2)}\n`);
 
 // El repo commitea el JSON con el formato de Prettier (`format:check` lo exige): se aplica acá para
 // que regenerar el documento y formatearlo sea un solo paso.
-execFileSync(path.join(repoRoot, 'node_modules/.bin/prettier'), ['--write', target], {
-  stdio: 'ignore',
-});
+execFileSync(
+  process.execPath,
+  [path.join(repoRoot, 'node_modules/prettier/bin/prettier.cjs'), '--write', target],
+  { stdio: 'ignore' },
+);
 
 const operations = Object.values(document.paths).reduce(
   (count, pathItem) =>

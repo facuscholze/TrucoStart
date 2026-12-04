@@ -13,6 +13,7 @@ export * from './lobby/lobby.schema.js';
 export * from './lobby/table-invite.js';
 export * from './moderation/moderation.schema.js';
 export * from './network/cidr.js';
+export * from './pagination/time-id-cursor.js';
 export * from './progression/progression.schema.js';
 export * from './ratings/ratings.schema.js';
 export * from './social/social.schema.js';

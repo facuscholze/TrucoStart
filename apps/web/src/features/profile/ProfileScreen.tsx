@@ -575,7 +575,7 @@ export function ProfileScreen({ currentUser, onSessionChanged, onNavigate }: Pro
                         <Badge variant="neutral">{m.mode}</Badge>
                       </div>
                       <div className="text-xs text-muted">
-                        {new Date(m.endedAt ?? m.startedAt).toLocaleDateString('es-AR', {
+                        {new Date(m.endedAt).toLocaleDateString('es-AR', {
                           day: '2-digit',
                           month: 'short',
                           hour: '2-digit',

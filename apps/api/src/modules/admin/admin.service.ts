@@ -14,6 +14,8 @@ import {
   type ResolveReportRequest,
   type SanctionItem,
   type SanctionType,
+  type TimeIdCursor,
+  encodeTimeIdCursor,
   maskEmail,
   SANCTION_TYPE_LABELS_ES_AR,
   generateUuidV7,
@@ -31,6 +33,13 @@ import {
 } from '../matchmaking/store/matchmaking-store.interface.js';
 
 const NEUTRAL_NICKNAME_PREFIX = 'Jugador';
+
+function nextCursorOf(
+  hasMore: boolean,
+  last: { readonly createdAt: Date; readonly id: string } | undefined,
+): string | null {
+  return hasMore && last ? encodeTimeIdCursor({ at: last.createdAt, id: last.id }) : null;
+}
 
 @Injectable()
 export class AdminService {
@@ -81,13 +90,12 @@ export class AdminService {
 
   async listUsers(
     principal: AdminPrincipal,
-    input: { query: string | null; cursor: string | null; limit: number },
+    input: { query: string | null; cursor: TimeIdCursor | null; limit: number },
   ): Promise<AdminUserListResponse> {
-    const cursorDate = input.cursor ? new Date(input.cursor) : null;
     const rows = await this.repo.listUsers({
       query: input.query,
       limit: input.limit + 1,
-      cursor: cursorDate && !Number.isNaN(cursorDate.getTime()) ? cursorDate : null,
+      cursor: input.cursor,
     });
     const page = rows.slice(0, input.limit);
     const counts = await this.repo.openReportsAgainstCounts(page.map((row) => row.id));
@@ -107,8 +115,7 @@ export class AdminService {
         lastSeenAt: row.updatedAt.toISOString(),
         openReportsAgainst: counts.get(row.id) ?? 0,
       })),
-      nextCursor:
-        rows.length > input.limit ? (page[page.length - 1]?.createdAt.toISOString() ?? null) : null,
+      nextCursor: nextCursorOf(rows.length > input.limit, page.at(-1)),
     };
   }
 
@@ -390,15 +397,14 @@ export class AdminService {
   async listReports(input: {
     status: string | null;
     reasonCode: string | null;
-    cursor: string | null;
+    cursor: TimeIdCursor | null;
     limit: number;
   }): Promise<AdminReportListResponse> {
-    const cursorDate = input.cursor ? new Date(input.cursor) : null;
     const rows = await this.repo.listReports({
       status: input.status,
       reasonCode: input.reasonCode,
       limit: input.limit + 1,
-      cursor: cursorDate && !Number.isNaN(cursorDate.getTime()) ? cursorDate : null,
+      cursor: input.cursor,
     });
     const page = rows.slice(0, input.limit);
     const byStatus = await this.repo.countReportsByStatus();
@@ -418,10 +424,7 @@ export class AdminService {
         version: entry.row.version,
         duplicateCount: 0,
       })),
-      nextCursor:
-        rows.length > input.limit
-          ? (page[page.length - 1]?.row.createdAt.toISOString() ?? null)
-          : null,
+      nextCursor: nextCursorOf(rows.length > input.limit, page.at(-1)?.row),
       totals: {
         OPEN: byStatus['OPEN'] ?? 0,
         IN_REVIEW: byStatus['IN_REVIEW'] ?? 0,
@@ -616,15 +619,14 @@ export class AdminService {
   async listAudit(input: {
     action: string | null;
     entityId: string | null;
-    cursor: string | null;
+    cursor: TimeIdCursor | null;
     limit: number;
   }): Promise<AdminAuditListResponse> {
-    const cursorDate = input.cursor ? new Date(input.cursor) : null;
     const rows = await this.repo.listAudit({
       action: input.action,
       entityId: input.entityId,
       limit: input.limit + 1,
-      cursor: cursorDate && !Number.isNaN(cursorDate.getTime()) ? cursorDate : null,
+      cursor: input.cursor,
     });
     const page = rows.slice(0, input.limit);
     return {
@@ -641,10 +643,7 @@ export class AdminService {
         beforeState: entry.row.beforeState,
         afterState: entry.row.afterState,
       })),
-      nextCursor:
-        rows.length > input.limit
-          ? (page[page.length - 1]?.row.createdAt.toISOString() ?? null)
-          : null,
+      nextCursor: nextCursorOf(rows.length > input.limit, page.at(-1)?.row),
     };
   }
 

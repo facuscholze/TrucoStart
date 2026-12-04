@@ -1,4 +1,5 @@
 import { ACCESS_COOKIE_NAME, REFRESH_COOKIE_NAME } from '@truco/shared';
+import { timeIdCursorQuery } from './openapi-json-schema.js';
 import { OPENAPI_LOBBY_PATHS } from './openapi-lobby.fragment.js';
 import { OPENAPI_M7_PATHS } from './openapi-m7.fragment.js';
 import { OPENAPI_M9A_PATHS } from './openapi-m9a.fragment.js';
@@ -332,12 +333,7 @@ export function buildOpenApiV1Document(): OpenApiDocument {
           security: [{ accessCookie: [] }],
           parameters: [
             { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
-            {
-              name: 'cursor',
-              in: 'query',
-              required: false,
-              schema: { type: 'string', format: 'uuid' },
-            },
+            timeIdCursorQuery,
             {
               name: 'limit',
               in: 'query',

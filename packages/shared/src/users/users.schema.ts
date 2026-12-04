@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AuthUserSummarySchema, RawNicknameInputSchema } from '../auth/auth.schema.js';
+import { TimeIdCursorSchema, TimeIdCursorStringSchema } from '../pagination/time-id-cursor.js';
 import { GameModeSchema } from '../ws/client-events.schema.js';
 
 export const PrivacyVisibilitySchema = z.enum(['ALL', 'FRIENDS', 'NOBODY']);
@@ -116,7 +117,7 @@ export type CursorPaginationQuery = z.infer<typeof CursorPaginationQuerySchema>;
 
 export const UserMatchHistoryQuerySchema = z
   .object({
-    cursor: z.string().uuid().optional(),
+    cursor: TimeIdCursorSchema.optional(),
     limit: z.coerce.number().int().min(1).max(50).optional().default(20),
     mode: GameModeSchema.optional(),
     outcome: MatchOutcomeSchema.optional(),
@@ -135,7 +136,7 @@ export const UserMatchHistoryItemSchema = z.object({
   outcome: MatchOutcomeSchema,
   hasBots: z.boolean(),
   startedAt: z.string(),
-  endedAt: z.string().nullable(),
+  endedAt: z.string(),
 });
 export type UserMatchHistoryItem = z.infer<typeof UserMatchHistoryItemSchema>;
 
@@ -182,7 +183,7 @@ export type UserMatchDetailResponse = z.infer<typeof UserMatchDetailResponseSche
 
 export const UserMatchesResponseSchema = z.object({
   items: z.array(UserMatchHistoryItemSchema),
-  nextCursor: z.string().nullable(),
+  nextCursor: TimeIdCursorStringSchema.nullable(),
 });
 export type UserMatchesResponse = z.infer<typeof UserMatchesResponseSchema>;
 

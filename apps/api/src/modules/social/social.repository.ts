@@ -1,4 +1,4 @@
-import { encodeSocialNotificationCursor, generateUuidV7 } from '@truco/shared';
+import { encodeTimeIdCursor, generateUuidV7 } from '@truco/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   FriendListItem,
@@ -7,25 +7,11 @@ import type {
   PlayerRelationshipStatus,
   PlayerSearchResult,
   SocialInvitationItem,
-  SocialNotificationCursor,
   SocialNotificationItem,
   SocialNotificationType,
+  TimeIdCursor,
 } from '@truco/shared';
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gt,
-  ilike,
-  inArray,
-  isNull,
-  lt,
-  lte,
-  or,
-  sql,
-} from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { DomainApiException } from '../../common/api-exception.js';
 import { type AppDatabase, DRIZZLE_DB } from '../../db/database.provider.js';
 import {
@@ -39,6 +25,12 @@ import {
   userBlocksTable,
   usersTable,
 } from '../../db/schema/index.js';
+import { type TimeIdColumns, afterCursor, newestFirst } from '../../db/time-id-pagination.js';
+
+const NOTIFICATION_ORDER: TimeIdColumns = {
+  at: socialNotificationsTable.createdAt,
+  id: socialNotificationsTable.id,
+};
 
 export interface SocialNotificationDispatch {
   readonly userId: string;
@@ -961,22 +953,12 @@ export class SocialRepository {
 
   async listNotifications(input: {
     readonly userId: string;
-    readonly cursor?: SocialNotificationCursor | undefined;
+    readonly cursor?: TimeIdCursor | undefined;
     readonly limit: number;
     readonly unreadOnly?: boolean;
   }): Promise<{ items: SocialNotificationItem[]; nextCursor: string | null; unreadCount: number }> {
     const conditions = [eq(socialNotificationsTable.userId, input.userId)];
-    if (input.cursor) {
-      conditions.push(
-        or(
-          lt(socialNotificationsTable.createdAt, input.cursor.createdAt),
-          and(
-            eq(socialNotificationsTable.createdAt, input.cursor.createdAt),
-            lt(socialNotificationsTable.id, input.cursor.id),
-          ),
-        )!,
-      );
-    }
+    if (input.cursor) conditions.push(afterCursor(NOTIFICATION_ORDER, input.cursor));
     if (input.unreadOnly) conditions.push(isNull(socialNotificationsTable.readAt));
     const [unreadRow] = await this.db
       .select({ value: count() })
@@ -992,7 +974,7 @@ export class SocialRepository {
       .from(socialNotificationsTable)
       .leftJoin(usersTable, eq(usersTable.id, socialNotificationsTable.actorUserId))
       .where(and(...conditions))
-      .orderBy(desc(socialNotificationsTable.createdAt), desc(socialNotificationsTable.id))
+      .orderBy(...newestFirst(NOTIFICATION_ORDER))
       .limit(input.limit + 1);
     const hasMore = rows.length > input.limit;
     const page = hasMore ? rows.slice(0, input.limit) : rows;
@@ -1001,7 +983,7 @@ export class SocialRepository {
       items: page.map(({ notification, actorNickname }) =>
         this.mapNotification(notification, actorNickname),
       ),
-      nextCursor: hasMore && last ? encodeSocialNotificationCursor(last) : null,
+      nextCursor: hasMore && last ? encodeTimeIdCursor({ at: last.createdAt, id: last.id }) : null,
       unreadCount: Number(unreadRow?.value ?? 0),
     };
   }

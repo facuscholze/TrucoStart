@@ -80,3 +80,17 @@ export function inlineObject(properties: Record<string, unknown>, required?: rea
 
 export const PLAYER_SECURITY = [{ accessCookie: [] }];
 export const ADMIN_SECURITY = [{ adminAccessCookie: [] }];
+
+const TIME_ID_CURSOR_PATTERN = '^\\d{1,15}~[0-9a-fA-F-]{36}$';
+
+/** `nextCursor` con forma de `TimeIdCursor` de `@truco/shared`. */
+export const nullableTimeIdCursor = { type: ['string', 'null'], pattern: TIME_ID_CURSOR_PATTERN };
+
+/** Parámetro `cursor` que recibe el `nextCursor` de la página anterior. */
+export const timeIdCursorQuery = {
+  name: 'cursor',
+  in: 'query',
+  required: false,
+  description: '`nextCursor` de la página anterior: `<ms>~<id>`.',
+  schema: { type: 'string', pattern: TIME_ID_CURSOR_PATTERN },
+};

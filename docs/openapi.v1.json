@@ -688,14 +688,15 @@
                   "format": "date-time"
                 },
                 "endedAt": {
-                  "type": ["string", "null"],
+                  "type": "string",
                   "format": "date-time"
                 }
               }
             }
           },
           "nextCursor": {
-            "type": ["string", "null"]
+            "type": ["string", "null"],
+            "pattern": "^\\d{1,15}~[0-9a-fA-F-]{36}$"
           }
         }
       },
@@ -947,7 +948,7 @@
           },
           "nextCursor": {
             "type": ["string", "null"],
-            "format": "date-time"
+            "pattern": "^\\d{1,15}~[0-9a-fA-F-]{36}$"
           },
           "totals": {
             "type": "object",
@@ -7543,9 +7544,10 @@
             "name": "cursor",
             "in": "query",
             "required": false,
+            "description": "`nextCursor` de la página anterior: `<ms>~<id>`.",
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "pattern": "^\\d{1,15}~[0-9a-fA-F-]{36}$"
             }
           },
           {
@@ -7808,10 +7810,10 @@
             "name": "cursor",
             "in": "query",
             "required": false,
-            "description": "createdAt ISO-8601 de la última fila de la página anterior.",
+            "description": "`nextCursor` de la página anterior: `<ms>~<id>`.",
             "schema": {
               "type": "string",
-              "maxLength": 64
+              "pattern": "^\\d{1,15}~[0-9a-fA-F-]{36}$"
             }
           },
           {

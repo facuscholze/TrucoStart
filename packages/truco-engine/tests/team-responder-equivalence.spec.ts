@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, createGame } from '../src/engine.js';
 import { createSeededRng } from '../src/rng.js';
-import {
-  AR_CORTO_15_FLOR_V1,
-  AR_CORTO_15_V1,
-  AR_STANDARD_V1,
-  createRuleSetVariant,
-} from '../src/rulesets.js';
-import { buildSeats, simulateBatch, simulateMatch } from '../src/simulator.js';
+import { AR_CORTO_15_FLOR_V1, AR_CORTO_15_V1, AR_STANDARD_V1 } from '../src/rulesets.js';
+import { buildSeats, simulateMatch } from '../src/simulator.js';
+import { rulesetWith } from './team-responder.fixtures.js';
 import { resolveRespondingSeat, resolveRespondingTeam } from '../src/team-responder.js';
 import type { RuleSet } from '../src/rulesets.js';
 import type { DomainEvent, GameState } from '../src/state.types.js';
@@ -31,15 +27,6 @@ import { viewFor } from '../src/view.js';
  */
 
 const TEAMS_2V2 = buildSeats(4, 2);
-
-/**
- * El modo no es un *override* anidado: vive en la raíz del `RuleSet` (el truco de 6 lo lee de
- * ahí), así que se compone con `createRuleSetVariant` para conservar el resto del conjunto y se
- * fija encima. Pasarlo dentro de los overrides no compila, y ése era el error de este archivo.
- */
-function rulesetWith(mode: 'NEXT_IN_TURN' | 'HIGHEST_SCORE', base: RuleSet = AR_STANDARD_V1) {
-  return { ...createRuleSetVariant(base, {}), teamResponderMode: mode };
-}
 
 /** Huella estable de un estado: sin ella, un estado distinto podría colarse en un empate de cartas. */
 function fingerprint(state: GameState): string {
@@ -196,25 +183,6 @@ describe('teamResponderMode es inerte con dos equipos — partidas completas de 
         expect(next.final.status).toBe('FINISHED');
         expect(next.states.length).toBeGreaterThan(10);
       }
-    }
-  });
-
-  it('40 partidas de 2v2 por lote dan las mismas estadísticas con los dos modos', () => {
-    for (const base of [AR_STANDARD_V1, AR_CORTO_15_V1]) {
-      const next = simulateBatch(
-        40,
-        { ruleset: rulesetWith('NEXT_IN_TURN', base), numSeats: 4, numTeams: 2 },
-        500,
-      );
-      const highest = simulateBatch(
-        40,
-        { ruleset: rulesetWith('HIGHEST_SCORE', base), numSeats: 4, numTeams: 2 },
-        500,
-      );
-      // El lote tiene que haber jugado partidas de verdad: si no, la igualdad sería vacía.
-      expect(next.matchesPlayed).toBe(40);
-      expect(next.totalHands).toBeGreaterThan(next.matchesPlayed);
-      expect(highest).toEqual(next);
     }
   });
 

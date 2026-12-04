@@ -1,3 +1,4 @@
+import type { RedisErrorCount } from '@truco/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRedisClient, createRedisQueue, redisErrors } from '../src/redis-client.js';
 import { createGameServer, type GameServerInstance } from '../src/server.js';
@@ -5,6 +6,12 @@ import { createGameServer, type GameServerInstance } from '../src/server.js';
 const SECRET = 'secreto-errores-redis-minimo-32-chars!!!!';
 /** El puerto 1 no tiene a nadie escuchando: la conexión se rechaza de verdad. */
 const CLOSED = 'redis://127.0.0.1:1';
+
+function gameStoreErrors(counts: readonly RedisErrorCount[]): number {
+  return (
+    counts.find((count) => count.client === 'game-store' && count.kind === 'connection')?.total ?? 0
+  );
+}
 
 describe('errores de Redis del game-server', () => {
   let server: GameServerInstance | null = null;
@@ -22,7 +29,7 @@ describe('errores de Redis del game-server', () => {
     const client = createRedisClient('game-store', CLOSED, { maxRetriesPerRequest: 0 });
     closers.push(() => client.disconnect());
 
-    await vi.waitFor(() => expect(redisErrors.counts()['game-store']).toBeGreaterThanOrEqual(2));
+    await vi.waitFor(() => expect(gameStoreErrors(redisErrors.counts())).toBeGreaterThanOrEqual(2));
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
       { client: 'game-store', errorName: expect.any(String), errorCode: 'ECONNREFUSED' },
@@ -40,8 +47,8 @@ describe('errores de Redis del game-server', () => {
     const response = await fetch(`http://127.0.0.1:${port}/internal/metrics`, {
       headers: { authorization: `Bearer ${SECRET}` },
     });
-    const snapshot = (await response.json()) as { redisErrors: Record<string, number> };
-    expect(snapshot.redisErrors['game-store']).toBeGreaterThanOrEqual(2);
+    const snapshot = (await response.json()) as { redisErrors: RedisErrorCount[] };
+    expect(gameStoreErrors(snapshot.redisErrors)).toBeGreaterThanOrEqual(2);
   });
 
   it('la cola de publicación también tiene manejador de error', () => {

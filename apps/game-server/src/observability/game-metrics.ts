@@ -1,4 +1,8 @@
-import { GAME_SERVER_METRIC_DEFINITIONS, MetricsRegistry } from '@truco/shared';
+import {
+  GAME_SERVER_METRIC_DEFINITIONS,
+  MetricsRegistry,
+  type RedisErrorCount,
+} from '@truco/shared';
 import { redisErrors } from '../redis-client.js';
 
 export interface GameServerMetricsSnapshot {
@@ -7,7 +11,7 @@ export interface GameServerMetricsSnapshot {
   readonly reconnections: number;
   readonly wsErrors: number;
   readonly actionLatencyMs: { readonly action: string; readonly p95: number }[];
-  readonly redisErrors: Record<string, number>;
+  readonly redisErrors: RedisErrorCount[];
 }
 
 const MAX_SAMPLES_PER_ACTION = 500;
@@ -79,8 +83,8 @@ export class GameMetrics {
       this.registry.set('truco_rooms_by_status', total, { status });
     }
     const redisErrorCounts = redisErrors.counts();
-    for (const [client, total] of Object.entries(redisErrorCounts)) {
-      this.registry.set('truco_redis_errors_total', total, { client });
+    for (const { client, kind, total } of redisErrorCounts) {
+      this.registry.set('truco_redis_errors_total', total, { client, kind });
     }
     return {
       wsConnections: this.#connections,

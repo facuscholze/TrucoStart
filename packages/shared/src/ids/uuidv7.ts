@@ -7,15 +7,17 @@ let counter = 0;
 
 /**
  * UUIDv7 de RFC 9562: 48 bits de milisegundos, 12 bits de contador y 62 bits al azar.
- * Dentro del proceso los ids salen en orden estricto (método 1 de la sección 6.2): el contador
- * arranca al azar en la mitad baja y, si se agota, el id toma el milisegundo siguiente.
- * Entre procesos no hay orden: lo que dependa del orden usa una columna de tiempo (ISSUE-028).
+ * Mientras los llamadores del proceso compartan un reloj que no retroceda más de 10 s, los ids salen
+ * en orden estricto (método 1 de la sección 6.2): el contador arranca al azar en la mitad baja y, si
+ * se agota, el id toma el milisegundo siguiente. Entre procesos no hay orden: lo que dependa del
+ * orden usa una columna de tiempo (ISSUE-028).
  */
 export function generateUuidV7(nowMs = Date.now()): string {
   const rand = globalThis.crypto.getRandomValues(new Uint8Array(10));
+  const ms = Math.max(0, Math.floor(nowMs));
 
-  if (nowMs > lastTimestampMs || nowMs < lastTimestampMs - MAX_CLOCK_ROLLBACK_MS) {
-    lastTimestampMs = nowMs;
+  if (ms > lastTimestampMs || ms < lastTimestampMs - MAX_CLOCK_ROLLBACK_MS) {
+    lastTimestampMs = ms;
     counter = ((rand[0]! << 8) | rand[1]!) & (COUNTER_MAX >> 1);
   } else if (counter < COUNTER_MAX) {
     counter += 1;

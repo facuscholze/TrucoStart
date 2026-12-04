@@ -1,5 +1,5 @@
+import { generateUuidV7 } from '@truco/shared';
 import { Inject, Injectable } from '@nestjs/common';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import { type AppDatabase, DRIZZLE_DB } from '../../db/database.provider.js';
 import { auditLogsTable } from '../../db/schema/index.js';
 

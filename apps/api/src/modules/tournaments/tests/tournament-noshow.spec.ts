@@ -1,3 +1,4 @@
+import { generateUuidV7 } from '@truco/shared';
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -15,7 +16,6 @@ import {
   usersTable,
   walletAccountsTable,
 } from '../../../db/schema/index.js';
-import { generateUuidV7 } from '../../../common/uuidv7.js';
 import { InMemoryRateLimitStore } from '../../../common/rate-limit/in-memory-rate-limit-store.js';
 import { AuditRepository } from '../../audit/audit.repository.js';
 import { buildLobbyRuntimeConfigFromEnv } from '../../lobby/lobby.config.js';

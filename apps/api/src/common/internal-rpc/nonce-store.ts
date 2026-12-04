@@ -1,4 +1,4 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { createRedisClient } from '../redis/redis-client.js';
 
@@ -60,7 +60,7 @@ export class RedisInternalNonceStore implements InternalNonceStore {
 }
 
 @Injectable()
-export class InternalNonceStoreService implements InternalNonceStore, OnModuleDestroy {
+export class InternalNonceStoreService implements InternalNonceStore, OnApplicationShutdown {
   private readonly store: InternalNonceStore;
 
   constructor() {
@@ -75,7 +75,8 @@ export class InternalNonceStoreService implements InternalNonceStore, OnModuleDe
     return this.store.consume(nonce, ttlMs);
   }
 
-  async onModuleDestroy(): Promise<void> {
+  /** Después de cerrar HTTP: una RPC interna en curso todavía consume su nonce (ADR-039). */
+  async onApplicationShutdown(): Promise<void> {
     await this.store.close?.();
   }
 }

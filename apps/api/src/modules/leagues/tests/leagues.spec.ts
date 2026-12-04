@@ -24,7 +24,6 @@ import {
   walletAccountsTable,
   walletTransactionsTable,
 } from '../../../db/schema/index.js';
-import { generateUuidV7 } from '../../../common/uuidv7.js';
 import { parseWithZod } from '../../../common/zod-validation.js';
 import { InMemoryRateLimitStore } from '../../../common/rate-limit/in-memory-rate-limit-store.js';
 import { AuditRepository } from '../../audit/audit.repository.js';
@@ -40,6 +39,7 @@ import {
   LeagueListQuerySchema,
   type CreateLeagueRequest,
   type LeagueDivision,
+  generateUuidV7,
 } from '@truco/shared';
 
 const SECRET = 'leagues-m10b-test-secret-32chars-ok!!!';

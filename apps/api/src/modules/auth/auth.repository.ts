@@ -1,7 +1,7 @@
+import { generateUuidV7 } from '@truco/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import type { AuthUserSummary, ProfileDetails } from '@truco/shared';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import { type AppDatabase, DRIZZLE_DB } from '../../db/database.provider.js';
 import {
   type AuthTokenPurpose,

@@ -1,3 +1,5 @@
+import { nullableTimeIdCursor, timeIdCursorQuery } from './openapi-json-schema.js';
+
 const schemaRef = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const response = (description: string, name: string) => ({
   description,
@@ -116,7 +118,7 @@ export const OPENAPI_M7_SCHEMAS: Record<string, unknown> = {
     required: ['items', 'nextCursor', 'totals'],
     properties: {
       items: { type: 'array', items: schemaRef('AdminReportListItem') },
-      nextCursor: { type: ['string', 'null'], format: 'date-time' },
+      nextCursor: nullableTimeIdCursor,
       totals: {
         type: 'object',
         required: ['OPEN', 'IN_REVIEW', 'RESOLVED_ACTIONED', 'RESOLVED_DISMISSED'],
@@ -330,13 +332,7 @@ export const OPENAPI_M7_PATHS: Record<string, unknown> = {
             enum: ['ABANDONMENT', 'COLLUSION', 'OFFENSIVE_NICKNAME', 'ABUSIVE_BEHAVIOR', 'OTHER'],
           },
         },
-        {
-          name: 'cursor',
-          in: 'query',
-          required: false,
-          description: 'createdAt ISO-8601 de la última fila de la página anterior.',
-          schema: { type: 'string', maxLength: 64 },
-        },
+        timeIdCursorQuery,
         {
           name: 'limit',
           in: 'query',

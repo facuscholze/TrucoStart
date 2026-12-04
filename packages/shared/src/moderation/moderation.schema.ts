@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TimeIdCursorStringSchema } from '../pagination/time-id-cursor.js';
 import { GameModeSchema } from '../ws/client-events.schema.js';
 
 /** Motivos de reporte habilitados en la mesa, el resultado y el perfil. */
@@ -245,7 +246,7 @@ export type AdminUserListItem = z.infer<typeof AdminUserListItemSchema>;
 
 export const AdminUserListResponseSchema = z.object({
   items: z.array(AdminUserListItemSchema),
-  nextCursor: z.string().nullable(),
+  nextCursor: TimeIdCursorStringSchema.nullable(),
 });
 export type AdminUserListResponse = z.infer<typeof AdminUserListResponseSchema>;
 
@@ -336,7 +337,7 @@ export type AdminReportListItem = z.infer<typeof AdminReportListItemSchema>;
 
 export const AdminReportListResponseSchema = z.object({
   items: z.array(AdminReportListItemSchema),
-  nextCursor: z.string().nullable(),
+  nextCursor: TimeIdCursorStringSchema.nullable(),
   totals: z.object({
     OPEN: z.number().int().nonnegative(),
     IN_REVIEW: z.number().int().nonnegative(),
@@ -437,7 +438,7 @@ export type AdminAuditEntry = z.infer<typeof AdminAuditEntrySchema>;
 
 export const AdminAuditListResponseSchema = z.object({
   items: z.array(AdminAuditEntrySchema),
-  nextCursor: z.string().nullable(),
+  nextCursor: TimeIdCursorStringSchema.nullable(),
 });
 export type AdminAuditListResponse = z.infer<typeof AdminAuditListResponseSchema>;
 

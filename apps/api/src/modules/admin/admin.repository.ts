@@ -1,7 +1,7 @@
+import { generateUuidV7 } from '@truco/shared';
 import { Inject, Injectable } from '@nestjs/common';
-import type { SanctionType } from '@truco/shared';
-import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
-import { generateUuidV7 } from '../../common/uuidv7.js';
+import type { SanctionType, TimeIdCursor } from '@truco/shared';
+import { and, count, desc, eq, gt, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { type AppDatabase, DRIZZLE_DB } from '../../db/database.provider.js';
 import {
   adminSessionsTable,
@@ -15,6 +15,11 @@ import {
   sessionsTable,
   usersTable,
 } from '../../db/schema/index.js';
+import { type TimeIdColumns, afterCursor, newestFirst } from '../../db/time-id-pagination.js';
+
+const USERS_ORDER: TimeIdColumns = { at: usersTable.createdAt, id: usersTable.id };
+const REPORTS_ORDER: TimeIdColumns = { at: reportsTable.createdAt, id: reportsTable.id };
+const AUDIT_ORDER: TimeIdColumns = { at: auditLogsTable.createdAt, id: auditLogsTable.id };
 
 export interface AdminSessionRowRecord {
   readonly id: string;
@@ -289,13 +294,13 @@ export class AdminRepository {
 
   /* ------------------------------- Usuarios ----------------------------- */
 
-  async listUsers(input: { query: string | null; limit: number; cursor: Date | null }) {
+  async listUsers(input: { query: string | null; limit: number; cursor: TimeIdCursor | null }) {
     const filters = [isNull(usersTable.deletedAt)];
     if (input.query && input.query.trim().length > 0) {
       const like = `%${input.query.trim()}%`;
       filters.push(or(ilike(usersTable.nickname, like), ilike(usersTable.email, like))!);
     }
-    if (input.cursor) filters.push(lt(usersTable.createdAt, input.cursor));
+    if (input.cursor) filters.push(afterCursor(USERS_ORDER, input.cursor));
 
     return this.db
       .select({
@@ -313,7 +318,7 @@ export class AdminRepository {
       })
       .from(usersTable)
       .where(and(...filters))
-      .orderBy(desc(usersTable.createdAt))
+      .orderBy(...newestFirst(USERS_ORDER))
       .limit(input.limit);
   }
 
@@ -373,13 +378,13 @@ export class AdminRepository {
     status: string | null;
     reasonCode: string | null;
     limit: number;
-    cursor: Date | null;
+    cursor: TimeIdCursor | null;
   }) {
     const reporter = { nickname: usersTable.nickname };
     const filters = [];
     if (input.status) filters.push(eq(reportsTable.status, input.status));
     if (input.reasonCode) filters.push(eq(reportsTable.reasonCode, input.reasonCode));
-    if (input.cursor) filters.push(lt(reportsTable.createdAt, input.cursor));
+    if (input.cursor) filters.push(afterCursor(REPORTS_ORDER, input.cursor));
 
     const rows = await this.db
       .select({
@@ -389,7 +394,7 @@ export class AdminRepository {
       .from(reportsTable)
       .innerJoin(usersTable, eq(usersTable.id, reportsTable.reporterId))
       .where(filters.length > 0 ? and(...filters) : undefined)
-      .orderBy(desc(reportsTable.createdAt))
+      .orderBy(...newestFirst(REPORTS_ORDER))
       .limit(input.limit);
 
     const targetIds = [...new Set(rows.map((row) => row.report.targetId))];
@@ -519,18 +524,18 @@ export class AdminRepository {
     action: string | null;
     entityId: string | null;
     limit: number;
-    cursor: Date | null;
+    cursor: TimeIdCursor | null;
   }) {
     const filters = [];
     if (input.action) filters.push(eq(auditLogsTable.action, input.action));
     if (input.entityId) filters.push(eq(auditLogsTable.entityId, input.entityId));
-    if (input.cursor) filters.push(lt(auditLogsTable.createdAt, input.cursor));
+    if (input.cursor) filters.push(afterCursor(AUDIT_ORDER, input.cursor));
 
     const rows = await this.db
       .select()
       .from(auditLogsTable)
       .where(filters.length > 0 ? and(...filters) : undefined)
-      .orderBy(desc(auditLogsTable.createdAt))
+      .orderBy(...newestFirst(AUDIT_ORDER))
       .limit(input.limit);
 
     const actorIds = [

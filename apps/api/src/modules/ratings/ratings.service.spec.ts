@@ -1,8 +1,8 @@
+import { generateUuidV7 } from '@truco/shared';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { DomainApiException } from '../../common/api-exception.js';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import {
   createAdaptiveTestDatabase,
   type DatabaseConnectionHandle,

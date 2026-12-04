@@ -1,3 +1,5 @@
+import { nullableTimeIdCursor, timeIdCursorQuery } from './openapi-json-schema.js';
+
 const schemaRef = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const response = (description: string, name: string) => ({
   description,
@@ -258,7 +260,7 @@ export const OPENAPI_M9A_SCHEMAS: Record<string, unknown> = {
     required: ['items', 'nextCursor', 'unreadCount'],
     properties: {
       items: { type: 'array', items: schemaRef('SocialNotificationItem') },
-      nextCursor: { type: ['string', 'null'], format: 'uuid' },
+      nextCursor: nullableTimeIdCursor,
       unreadCount: { type: 'integer', minimum: 0 },
     },
   },
@@ -628,12 +630,7 @@ export const OPENAPI_M9A_PATHS: Record<string, unknown> = {
       summary: 'Listar notificaciones sociales paginadas',
       security: accessSecurity,
       parameters: [
-        {
-          name: 'cursor',
-          in: 'query',
-          required: false,
-          schema: { type: 'string', format: 'uuid' },
-        },
+        timeIdCursorQuery,
         {
           name: 'limit',
           in: 'query',

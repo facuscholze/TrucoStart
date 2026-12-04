@@ -1,9 +1,8 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { ADMIN_ROLE_PERMISSIONS, ADMIN_SESSION_COOKIE_NAME } from '@truco/shared';
+import { ADMIN_ROLE_PERMISSIONS, ADMIN_SESSION_COOKIE_NAME, generateUuidV7 } from '@truco/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp } from '../../../bootstrap.js';
-import { generateUuidV7 } from '../../../common/uuidv7.js';
 import {
   createAdaptiveTestDatabase,
   type DatabaseConnectionHandle,
@@ -15,6 +14,7 @@ import {
   matchPlayersTable,
   matchesTable,
   profilesTable,
+  reportsTable,
   sanctionsTable,
   competitiveReviewCasesTable,
   usersTable,
@@ -91,9 +91,11 @@ describe('M7 — panel administrativo: RBAC, 2FA, sanciones, replay y auditoría
     role?: 'PLAYER' | 'SUPPORT' | 'MODERATOR' | 'ADMIN';
     withTotp?: boolean;
     status?: 'ACTIVE' | 'SUSPENDED' | 'BANNED';
+    id?: string;
+    createdAt?: Date;
   }) {
-    const now = new Date(clockMs);
-    const id = generateUuidV7(clockMs);
+    const now = input.createdAt ?? new Date(clockMs);
+    const id = input.id ?? generateUuidV7(clockMs);
     await dbHandle.db.insert(usersTable).values({
       id,
       email: input.email,
@@ -137,6 +139,40 @@ describe('M7 — panel administrativo: RBAC, 2FA, sanciones, replay y auditoría
     expect(res.statusCode, JSON.stringify(res.json())).toBe(200);
     return buildCookieHeader(extractAuthCookies(res.headers['set-cookie']).map);
   }
+
+  async function collectPages(url: string, cookie: string): Promise<string[]> {
+    const ids: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 10; page++) {
+      const res = await app.inject({
+        method: 'GET',
+        url: cursor ? `${url}&cursor=${encodeURIComponent(cursor)}` : url,
+        headers: { cookie },
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      const body = res.json() as { items: Array<{ id: string }>; nextCursor: string | null };
+      ids.push(...body.items.map((item) => item.id));
+      cursor = body.nextCursor;
+      if (!cursor) return ids;
+    }
+    throw new Error(`La paginación de ${url} no terminó.`);
+  }
+
+  async function listingAdminCookie(tag: string): Promise<string> {
+    const email = `admin.${tag.toLowerCase()}@truco.ar`;
+    const id = await createUser({ email, nickname: `Admin${tag}`, role: 'ADMIN', withTotp: true });
+    return adminCookie(id, email);
+  }
+
+  const BOUNDARY_MS = Date.UTC(2026, 9, 1, 12, 0, 0);
+  const pagingRows = (prefix: string) =>
+    [
+      { id: `${prefix}-0000-7000-8000-000000000001`, at: new Date(BOUNDARY_MS + 1_000) },
+      { id: `${prefix}-0000-7000-8000-000000000005`, at: new Date(BOUNDARY_MS) },
+      { id: `${prefix}-0000-7000-8000-000000000004`, at: new Date(BOUNDARY_MS) },
+      { id: `${prefix}-0000-7000-8000-000000000003`, at: new Date(BOUNDARY_MS) },
+      { id: `${prefix}-0000-7000-8000-000000000009`, at: new Date(BOUNDARY_MS - 1_000) },
+    ] as const;
 
   it('guarda el secreto TOTP cifrado en la base (nunca en claro)', async () => {
     const userId = await createUser({
@@ -1060,5 +1096,68 @@ describe('M7 — panel administrativo: RBAC, 2FA, sanciones, replay y auditoría
       headers: { cookie: supportCookieHeader },
     });
     expect(afterLogout.statusCode).toBe(401);
+  });
+
+  it('lista usuarios por fecha de alta y pagina sin perder ni repetir ninguno aunque el id no siga el orden (ISSUE-028)', async () => {
+    const cookie = await listingAdminCookie('Usuarios');
+    const rows = pagingRows('0192aaaa');
+    for (const [index, row] of [...rows].reverse().entries()) {
+      await createUser({
+        email: `cursorito${index}@truco.ar`,
+        nickname: `Cursorito${index}`,
+        id: row.id,
+        createdAt: row.at,
+      });
+    }
+
+    const ids = await collectPages('/v1/admin/users?query=cursorito&limit=2', cookie);
+
+    expect(ids).toEqual(rows.map((row) => row.id));
+  });
+
+  it('lista reportes por fecha y pagina sin perder ni repetir ninguno aunque el id no siga el orden (ISSUE-028)', async () => {
+    const cookie = await listingAdminCookie('Reportes');
+    const reporterId = await createUser({
+      email: 'denunciante.paginado@truco.ar',
+      nickname: 'DenunciantePaginado',
+    });
+    const targetId = await createUser({
+      email: 'denunciado.paginado@truco.ar',
+      nickname: 'DenunciadoPaginado',
+    });
+    const rows = pagingRows('0192bbbb');
+    for (const row of [...rows].reverse()) {
+      await dbHandle.db.insert(reportsTable).values({
+        id: row.id,
+        reporterId,
+        targetId,
+        reason: 'Prueba de paginación',
+        reasonCode: 'COLLUSION',
+        status: 'OPEN',
+        createdAt: row.at,
+        updatedAt: row.at,
+      });
+    }
+
+    const ids = await collectPages('/v1/admin/reports?reasonCode=COLLUSION&limit=2', cookie);
+
+    expect(ids).toEqual(rows.map((row) => row.id));
+  });
+
+  it('lista la auditoría por fecha y pagina sin perder ni repetir ninguna fila aunque el id no siga el orden (ISSUE-028)', async () => {
+    const cookie = await listingAdminCookie('Auditoria');
+    const rows = pagingRows('0192cccc');
+    for (const row of [...rows].reverse()) {
+      await dbHandle.db.insert(auditLogsTable).values({
+        id: row.id,
+        action: 'PAGINACION_PRUEBA',
+        entity: 'prueba',
+        createdAt: row.at,
+      });
+    }
+
+    const ids = await collectPages('/v1/admin/audit?action=PAGINACION_PRUEBA&limit=2', cookie);
+
+    expect(ids).toEqual(rows.map((row) => row.id));
   });
 });

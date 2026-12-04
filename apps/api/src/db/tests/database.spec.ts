@@ -1,6 +1,6 @@
+import { generateUuidV7 } from '@truco/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import { createAdaptiveTestDatabase, type DatabaseConnectionHandle } from '../database.provider.js';
 import { rulesetsTable, usersTable } from '../schema/index.js';
 

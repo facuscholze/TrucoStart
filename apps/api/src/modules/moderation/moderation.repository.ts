@@ -1,8 +1,8 @@
+import { generateUuidV7 } from '@truco/shared';
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { CreateReportResponse, ReportEventLogRef } from '@truco/shared';
 import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import { type AppDatabase, DRIZZLE_DB } from '../../db/database.provider.js';
 import { matchEventsTable, matchesTable, reportsTable, usersTable } from '../../db/schema/index.js';
 

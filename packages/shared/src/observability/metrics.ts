@@ -98,9 +98,9 @@ export const API_METRIC_DEFINITIONS: readonly MetricDefinition[] = Object.freeze
   },
   {
     name: 'truco_redis_errors_total',
-    help: 'Errores de conexión de Redis por cliente.',
+    help: 'Errores de Redis por cliente y tipo (connection u other).',
     type: 'counter',
-    labelNames: ['client'],
+    labelNames: ['client', 'kind'],
   },
 ]);
 
@@ -138,9 +138,9 @@ export const GAME_SERVER_METRIC_DEFINITIONS: readonly MetricDefinition[] = Objec
   },
   {
     name: 'truco_redis_errors_total',
-    help: 'Errores de conexión de Redis por cliente.',
+    help: 'Errores de Redis por cliente y tipo (connection u other).',
     type: 'counter',
-    labelNames: ['client'],
+    labelNames: ['client', 'kind'],
   },
 ]);
 

@@ -130,17 +130,24 @@ describe('M8a — métricas, cabeceras y logs correlacionados', () => {
     expect(response.body).toContain('truco_action_duration_seconds_count{action="game.playCard"}');
   });
 
-  it('publica los errores de Redis de la API por cliente', async () => {
-    const client = new EventEmitter();
-    redisErrors.attach('presence', client);
-    client.emit('error', new Error('caída'));
+  it('publica los errores de Redis por cliente y separa los de conexión de los del worker (ISSUE-027)', async () => {
+    const worker = new EventEmitter();
+    redisErrors.attach('lifecycle-worker', worker);
+    worker.emit('error', Object.assign(new Error('caída'), { code: 'ECONNREFUSED' }));
+    worker.emit('error', new Error('Missing lock for job 7. moveToFinished'));
+    worker.emit('error', new Error('Missing lock for job 8. moveToFinished'));
 
     const response = await app.inject({
       method: 'GET',
       url: '/v1/metrics',
       headers: { authorization: `Bearer ${METRICS_TOKEN}` },
     });
-    expect(response.body).toMatch(/truco_redis_errors_total\{client="presence"\} [1-9]/);
+    expect(response.body).toContain(
+      'truco_redis_errors_total{client="lifecycle-worker",kind="connection"} 1',
+    );
+    expect(response.body).toContain(
+      'truco_redis_errors_total{client="lifecycle-worker",kind="other"} 2',
+    );
   });
 
   it('expone el formato Prometheus con las métricas del MVP', async () => {

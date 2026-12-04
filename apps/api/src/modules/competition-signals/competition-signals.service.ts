@@ -1,3 +1,4 @@
+import { generateUuidV7 } from '@truco/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { and, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
@@ -9,7 +10,6 @@ import {
   tournamentMatchesTable,
   tournamentsTable,
 } from '../../db/schema/index.js';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import { RATING_RUNTIME_CONFIG, type RatingRuntimeConfig } from '../ratings/ratings.config.js';
 
 /**

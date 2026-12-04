@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { type TimeIdCursor, encodeTimeIdCursor } from '@truco/shared';
 import type {
   UserMatchDetailResponse,
   UserMatchHistoryItem,
@@ -7,7 +8,7 @@ import type {
   UserSettings,
   UserStatsResponse,
 } from '@truco/shared';
-import { and, desc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { type AppDatabase, DRIZZLE_DB } from '../../db/database.provider.js';
 import {
   authTokensTable,
@@ -23,6 +24,9 @@ import {
   type UserRow,
   usersTable,
 } from '../../db/schema/index.js';
+import { type TimeIdColumns, afterCursor, newestFirst } from '../../db/time-id-pagination.js';
+
+const MATCH_HISTORY_ORDER: TimeIdColumns = { at: matchesTable.endedAt, id: matchesTable.id };
 
 @Injectable()
 export class UsersRepository {
@@ -331,7 +335,7 @@ export class UsersRepository {
 
   async listUserMatches(params: {
     readonly userId: string;
-    readonly cursor?: string;
+    readonly cursor?: TimeIdCursor | undefined;
     readonly limit: number;
     readonly filters?: UserMatchHistoryQuery;
   }): Promise<{ items: UserMatchHistoryItem[]; nextCursor: string | null }> {
@@ -339,8 +343,9 @@ export class UsersRepository {
     const conditions = [
       eq(matchPlayersTable.userId, params.userId),
       eq(matchesTable.isPractice, false),
+      isNotNull(matchesTable.endedAt),
     ];
-    if (params.cursor) conditions.push(lt(matchesTable.id, params.cursor));
+    if (params.cursor) conditions.push(afterCursor(MATCH_HISTORY_ORDER, params.cursor));
     if (filters?.mode) conditions.push(eq(matchesTable.mode, filters.mode));
     if (filters?.outcome) conditions.push(eq(matchPlayersTable.outcome, filters.outcome));
     if (filters?.bots === 'BOTS') conditions.push(eq(matchesTable.hasBots, true));
@@ -353,7 +358,7 @@ export class UsersRepository {
         rulesetCode: matchesTable.rulesetCode,
         hasBots: matchesTable.hasBots,
         startedAt: matchesTable.startedAt,
-        endedAt: matchesTable.endedAt,
+        endedAt: sql<Date>`${matchesTable.endedAt}`.mapWith(matchesTable.endedAt),
         seat: matchPlayersTable.seat,
         team: matchPlayersTable.team,
         score: matchPlayersTable.score,
@@ -362,7 +367,7 @@ export class UsersRepository {
       .from(matchPlayersTable)
       .innerJoin(matchesTable, eq(matchPlayersTable.matchId, matchesTable.id))
       .where(and(...conditions))
-      .orderBy(desc(matchesTable.id))
+      .orderBy(...newestFirst(MATCH_HISTORY_ORDER))
       .limit(params.limit + 1);
 
     const hasMore = rows.length > params.limit;
@@ -377,13 +382,14 @@ export class UsersRepository {
       outcome: r.outcome,
       hasBots: r.hasBots,
       startedAt: r.startedAt.toISOString(),
-      endedAt: r.endedAt ? r.endedAt.toISOString() : null,
+      endedAt: r.endedAt.toISOString(),
     }));
 
-    const last = items[items.length - 1];
+    const last = slice.at(-1);
     return {
       items,
-      nextCursor: hasMore && last ? last.matchId : null,
+      nextCursor:
+        hasMore && last ? encodeTimeIdCursor({ at: last.endedAt, id: last.matchId }) : null,
     };
   }
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { RulesetCodeSchema } from '../ws/client-events.schema.js';
 import { TableDetailResponseSchema } from '../lobby/lobby.schema.js';
+import { TimeIdCursorSchema, TimeIdCursorStringSchema } from '../pagination/time-id-cursor.js';
 
 export const SocialPresenceStatusSchema = z.enum(['ONLINE', 'IN_GAME', 'OFFLINE']);
 export type SocialPresenceStatus = z.infer<typeof SocialPresenceStatusSchema>;
@@ -133,7 +134,7 @@ export type SocialNotificationEvent = z.infer<typeof SocialNotificationEventSche
 
 export const SocialNotificationListResponseSchema = z.object({
   items: z.array(SocialNotificationItemSchema),
-  nextCursor: z.string().uuid().nullable(),
+  nextCursor: TimeIdCursorStringSchema.nullable(),
   unreadCount: z.number().int().nonnegative(),
 });
 export type SocialNotificationListResponse = z.infer<typeof SocialNotificationListResponseSchema>;
@@ -250,7 +251,7 @@ export type FriendListQuery = z.infer<typeof FriendListQuerySchema>;
 
 export const SocialNotificationListQuerySchema = z
   .object({
-    cursor: z.string().uuid().optional(),
+    cursor: TimeIdCursorSchema.optional(),
     limit: z.coerce.number().int().min(1).max(50).optional().default(20),
     unreadOnly: z
       .enum(['true', 'false'])

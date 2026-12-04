@@ -16,10 +16,9 @@ import { AdminRepository } from '../src/modules/admin/admin.repository.js';
 import { AuditRepository } from '../src/modules/audit/audit.repository.js';
 import { PasswordHasher } from '../src/modules/auth/security/password-hasher.js';
 import { InMemoryRateLimitStore } from '../src/common/rate-limit/in-memory-rate-limit-store.js';
-import { generateUuidV7 } from '../src/common/uuidv7.js';
 import { createPostgresDatabase } from '../src/db/database.provider.js';
 import { profilesTable, usersTable } from '../src/db/schema/index.js';
-import type { AdminRole } from '@truco/shared';
+import { type AdminRole, generateUuidV7 } from '@truco/shared';
 
 interface Args {
   email: string;

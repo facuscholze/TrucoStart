@@ -1,3 +1,4 @@
+import { nullableTimeIdCursor } from './openapi-json-schema.js';
 import { OPENAPI_LOBBY_SCHEMAS } from './openapi-lobby.fragment.js';
 import { OPENAPI_M7_SCHEMAS } from './openapi-m7.fragment.js';
 import { OPENAPI_M9A_SCHEMAS } from './openapi-m9a.fragment.js';
@@ -358,11 +359,11 @@ export const OPENAPI_COMPONENTS_SCHEMAS: Record<string, unknown> = {
             outcome: { type: 'string', enum: ['WIN', 'LOSS', 'ABANDON'] },
             hasBots: { type: 'boolean' },
             startedAt: { type: 'string', format: 'date-time' },
-            endedAt: { type: ['string', 'null'], format: 'date-time' },
+            endedAt: { type: 'string', format: 'date-time' },
           },
         },
       },
-      nextCursor: { type: ['string', 'null'] },
+      nextCursor: nullableTimeIdCursor,
     },
   },
   AccountExportResponse: {

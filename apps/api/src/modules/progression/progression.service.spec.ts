@@ -1,3 +1,4 @@
+import { generateUuidV7 } from '@truco/shared';
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -23,7 +24,6 @@ import {
   walletAccountsTable,
   walletTransactionsTable,
 } from '../../db/schema/index.js';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import {
   calculateLevelProgress,
   ProgressionService,

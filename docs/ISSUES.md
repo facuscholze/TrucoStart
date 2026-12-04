@@ -358,8 +358,8 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 
 - **Severidad:** Media. No entran en producción (`pnpm audit --prod` no da avisos), pero corren en
   las PCs de desarrollo y en el CI.
-- **Estado:** Abierto (2026-12-03). Las cuatro correcciones exigen cambiar de versión mayor.
-- **Total de `pnpm audit`:** 3 críticos, 1 alto, 18 moderados y 2 bajos.
+- **Estado:** **Resuelto** (2026-12-04) con `vitest` 4.1.12.
+- **Total de `pnpm audit` antes:** 3 críticos, 1 alto, 18 moderados y 2 bajos.
 
 | Severidad | Paquete  | Aviso               | Quién lo trae                                                                                    | Instalada | Vulnerable | Corregida |
 | --------- | -------- | ------------------- | ------------------------------------------------------------------------------------------------ | --------- | ---------- | --------- |
@@ -368,10 +368,19 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 | Crítica   | tinypool | GHSA-85c8-ppgw-ccpr | `vitest@2.1.9 > tinypool`                                                                        | 1.1.1     | `<2.1.2`   | `>=2.1.2` |
 | Alta      | vite     | GHSA-587h-7wmj-h5pm | `vitest@2.1.9 > vite`, también vía `@vitest/mocker` y `vite-node`. El de web y admin es `6.4.6`. | 5.4.21    | `<=6.4.3`  | `>=6.4.4` |
 
-- **Qué lo resuelve:** subir `vitest` a 3.2.6 o superior en todo el workspace, y verificar que con eso
-  `tinypool` y `vite` queden en las versiones corregidas.
-- **Visibilidad:** el CI corre `pnpm audit --audit-level=high` como paso informativo. El que bloquea
-  sigue siendo el de `--prod`.
+- **Resolución:** `vitest` y `@vitest/coverage-v8` pasan a 4.1.12 en todos los paquetes. Vitest 4 ya
+  no usa `tinypool`, y el `vite` que trae es el mismo 6.4.6 de la web y el panel: queda una sola copia.
+  `vitest` 3.2.x no alcanzaba, porque sigue pidiendo `tinypool ^1.1.1`.
+- **Lo que rompía:** vitest 4 corta por timeout también los tests sincrónicos. El lote de 40 partidas
+  de 2v2 de `team-responder-equivalence.spec.ts` tardaba 19,3 s en el runner (límite 5 s); vitest 2 lo
+  dejaba pasar. Se movió a `team-responder-equivalence.slow.spec.ts`, que corre el job de tests lentos.
+  Las simulaciones con fast-check de `view.spec.ts` también pasan los 5 s en el runner (49 s el
+  archivo), pero cuidan la privacidad de las vistas y siguen en la suite rápida: el motor sube su
+  `testTimeout` a 60 s. Un test sincrónico colgado no termina nunca, así que el tope no esconde
+  cuelgues.
+- **Sigue haciendo falta:** `apps/web/tests/setup/jsdom-web-storage.ts`. Sin él, con vitest 4 fallan 22
+  pruebas de la web (ISSUE-026).
+- **Después:** `pnpm audit` da 5 moderados y 1 bajo, ninguno crítico ni alto.
 
 ---
 
@@ -402,22 +411,121 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 ### ISSUE-027: Detalles menores del apagado y de las métricas de Redis
 
 - **Severidad:** Baja.
-- **Estado:** Abierto (2026-12-03), señalados en la revisión de ADR-039.
+- **Estado:** **Resuelto** (2026-12-04), señalados en la revisión de ADR-039.
 - `InternalNonceStoreService` cierra Redis en `onModuleDestroy`, antes de que se cierre HTTP: una RPC
   interna que llegue en esa ventana falla. Ya pasaba; la espera de presencia alarga la ventana.
 - `truco_redis_errors_total{client="lifecycle-worker"}` cuenta todo `error` del worker de BullMQ,
   incluidos fallos de bloqueo de jobs que no son de conexión. Conviene mirar el log antes de culpar a
   Redis.
+- **Resolución:**
+  - El store de nonces cierra Redis en `onApplicationShutdown`, después del cierre HTTP. Lo cubre
+    `internal-nonce-shutdown.spec.ts`, que consume un nonce en el `close` del servidor.
+  - `truco_redis_errors_total` suma la label `kind` (`connection` u `other`). Ver `docs/RUNBOOKS.md`.
+  - `api-sigterm.spec.ts` manda `SIGTERM` real a la API con un socket del lobby conectado y exige que
+    salga en menos de 10 s. Corre en Linux con PostgreSQL y Redis; en Windows se omite porque no hay
+    señales POSIX.
 
 ---
 
 ### ISSUE-028: UUIDv7 puede salir fuera de orden dentro del mismo milisegundo
 
 - **Severidad:** Baja (el id sigue siendo único; se pierde el orden entre dos del mismo milisegundo).
-- **Estado:** Abierto (2026-12-03). Anterior a `fix/admin-ci-and-redis-errors`.
+- **Estado:** **Resuelto** (2026-12-04). Anterior a `fix/admin-ci-and-redis-errors`.
 - **Causa:** `generateUuidV7` arranca el contador de 12 bits en un valor al azar y, al llegar a 4095,
   vuelve a 0. Medido: 93 pares fuera de orden en 400.000.
 - **Efecto visible:** `database.spec.ts` falla de forma intermitente, cerca de 1 de cada 4096
   corridas por par comparado.
-- **Arreglo probable:** reservar el bit alto del contador al sortear el valor inicial, o avanzar el
-  timestamp al desbordar.
+- **Resolución (ADR-041):**
+  - Un solo `generateUuidV7` en `@truco/shared`, monotónico dentro del proceso. El game-server usaba
+    otro, sin contador, para los ids de partida. `database.spec.ts` deja de depender del azar.
+  - Los listados de negocio ordenan por tiempo y desempatan por id, con cursor `<ms>~<id>`.
+- **Clasificación de los lugares que ordenan o paginan por id:**
+
+| Lugar                                           | Tipo         | Antes                       | Ahora                            |
+| ----------------------------------------------- | ------------ | --------------------------- | -------------------------------- |
+| Notificaciones sociales                         | Negocio      | Orden y cursor por `id`     | `created_at` + `id`              |
+| Historial de partidas (`/v1/users/:id/matches`) | Negocio      | Orden y cursor por `id`     | `ended_at` + `id`                |
+| Panel: usuarios, reportes y auditoría           | Negocio      | Cursor sólo por `createdAt` | `created_at` + `id`              |
+| Libro de monedas (`VIRTUAL_COIN`)               | Negocio      | Sin orden por id            | Sin cambio: `SUM` e idempotencia |
+| Eventos de partida                              | Negocio      | Ordenan por `seq`           | Sin cambio                       |
+| Chat                                            | Negocio      | No se guarda                | Sin cambio                       |
+| Desempates `orderBy(..., id)` tras una fecha    | Presentación | Id como desempate           | Sin cambio                       |
+
+- **A vigilar:** el estado del generador es del módulo. Un llamador que inyecta un reloj más de 10 s
+  anterior (por ejemplo `completedAt` de un evento de fin de partida que llega tarde) reinicia el
+  contador. Ningún listado depende de eso, porque el orden sale de la columna de tiempo.
+
+---
+
+### ISSUE-029: `gh run watch --exit-status` devolvió 0 en una corrida fallida
+
+- **Severidad:** Media para el proceso (un CI en rojo puede pasar por verde).
+- **Estado:** Mitigado (2026-12-04).
+- **Detalle:** en la corrida `47342421542` de `main`, `gh run watch --exit-status` terminó con 0 aunque
+  el job `Lint, Typecheck, Fast Tests & Build` había fallado.
+- **Mitigación:** para esperar el CI se lee la conclusión de cada job con
+  `gh run view <id> --json jobs` y se exige `success` en todos.
+
+---
+
+### ISSUE-030: `table-leave-and-reload.spec.tsx` fallaba bajo carga
+
+- **Severidad:** Baja (tumbó el primer CI de `main` tras el merge del #15).
+- **Estado:** **Resuelto** (2026-12-04).
+- **Causa:** el test esperaba 150 ms con un timer real y después contaba pedidos. Con la CPU cargada,
+  el timer vencía entre el render de la sala de espera y su efecto, y ese pedido pendiente caía en el
+  `rerender`: `expected 3 to be 2`.
+- **Resolución:** la espera es un `act` asíncrono vacío, que termina cuando no queda trabajo de React.
+  30 corridas seguidas sin fallas, y 15 más con la CPU saturada.
+
+---
+
+### ISSUE-031: `generate-openapi.mjs` fallaba en Windows
+
+- **Severidad:** Baja.
+- **Estado:** **Resuelto** (2026-12-04).
+- **Causa:** `import()` recibía una ruta de Windows (`ERR_UNSUPPORTED_ESM_URL_SCHEME`) y Prettier se
+  llamaba por `node_modules/.bin`, que en Windows no es un ejecutable.
+- **Resolución:** `pathToFileURL` y Prettier por `process.execPath`. La paridad del documento con
+  `GET /v1/openapi.json` ya la verifica `users-authz-and-privacy.spec.ts` en el CI.
+
+---
+
+### ISSUE-032: el cursor `<ms>~<id>` pierde los microsegundos de `timestamptz`
+
+- **Severidad:** Baja (hoy no ocurre).
+- **Estado:** Abierto (2026-12-04).
+- **Detalle:** las columnas guardan microsegundos y el cursor lleva milisegundos. Hoy todas las
+  escrituras de los listados paginados pasan un `Date` de JS, así que no hay microsegundos. Si una
+  inserción futura usa `defaultNow()`, una fila del mismo milisegundo que el borde de página podría
+  saltearse.
+- **Arreglo posible:** columnas `timestamp(3)` o truncar a milisegundos en la comparación.
+
+---
+
+### ISSUE-033: `/v1/admin/users` y `/v1/admin/audit` no están en el OpenAPI
+
+- **Severidad:** Baja.
+- **Estado:** Abierto (2026-12-04).
+- **Detalle:** de los listados del panel sólo `/v1/admin/reports` está documentado. El contrato del
+  cursor de usuarios y auditoría vive sólo en `@truco/shared` y en `docs/API.md`.
+
+---
+
+### ISSUE-034: `accessibility-audit.spec.ts` del panel no pasa por el typecheck
+
+- **Severidad:** Baja.
+- **Estado:** Abierto (2026-12-04).
+- **Detalle:** `apps/admin/e2e` no está en ningún `tsconfig`. Un `tsc` suelto sobre el spec da 7
+  errores, todos previos (`impact` que puede ser `null` y el tipo literal de `currentViewport`).
+
+---
+
+### ISSUE-035: La API sale con código 1 y sin ningún log si la base no existe
+
+- **Severidad:** Media (un arranque fallido en producción no deja rastro de la causa).
+- **Estado:** Abierto (2026-12-04).
+- **Detalle:** con `DATABASE_URL` apuntando a una base inexistente, `node --import tsx src/main.ts`
+  termina con `1` y no escribe nada ni en stdout ni en stderr. Se vio porque `api-sigterm.spec.ts`
+  borraba su base antes de arrancar la API y el CI sólo mostraba `ECONNREFUSED`.
+- **A revisar:** dónde se traga el error el arranque (`createApiApp` o el `void main()` de `main.ts`).

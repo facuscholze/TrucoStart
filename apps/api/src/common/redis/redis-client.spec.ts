@@ -22,7 +22,14 @@ describe('fábrica de clientes de Redis de la API', () => {
     const client = createRedisClient('rate-limit', CLOSED, { maxRetriesPerRequest: 0 });
     closers.push(() => client.disconnect());
 
-    await vi.waitFor(() => expect(redisErrors.counts()['rate-limit']).toBeGreaterThanOrEqual(2));
+    await vi.waitFor(() =>
+      expect(
+        redisErrors.counts().find((count) => count.client === 'rate-limit')?.total,
+      ).toBeGreaterThanOrEqual(2),
+    );
+    expect(redisErrors.counts()).toContainEqual(
+      expect.objectContaining({ client: 'rate-limit', kind: 'connection' }),
+    );
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
       { client: 'rate-limit', errorName: expect.any(String), errorCode: 'ECONNREFUSED' },

@@ -4,6 +4,34 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-04 (orden por fecha, apagado y vitest 4)
+
+### Cambiado
+
+- Un solo generador UUIDv7 monotónico en `@truco/shared`, usado por la API, el game-server y los
+  scripts (ADR-041).
+- Notificaciones, historial de partidas y los listados del panel (usuarios, reportes y auditoría)
+  ordenan por fecha y desempatan por id, con cursor `<ms>~<id>` validado con Zod (ISSUE-028).
+- `truco_redis_errors_total` suma la label `kind`: `connection` u `other` (ISSUE-027).
+- `vitest` 4.1.12 en todo el workspace; el lote de 2v2 de `team-responder` pasa a la suite lenta
+  (ISSUE-024).
+
+### Corregido
+
+- Ids fuera de orden dentro del mismo milisegundo y `database.spec.ts` intermitente (ISSUE-028).
+- Páginas del panel que salteaban filas con el mismo `createdAt` que el borde de página.
+- El store de nonces cerraba Redis antes que el servidor HTTP (ISSUE-027).
+- `table-leave-and-reload.spec.tsx` fallaba bajo carga (ISSUE-030).
+- `generate-openapi.mjs` no corría en Windows (ISSUE-031).
+
+### Agregado
+
+- Test de `SIGTERM` real a la API con un socket del lobby conectado (`api-sigterm.spec.ts`).
+- El E2E del panel siembra un torneo con cuadro y una liga, y pasa axe por sus listas, el cuadro y la
+  auditoría de la liga a 360, 768 y 1200 px.
+
+---
+
 ## [Unreleased] — 2026-12-04 (Node 26)
 
 ### Cambiado

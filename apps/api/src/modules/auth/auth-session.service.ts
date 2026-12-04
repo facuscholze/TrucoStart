@@ -5,9 +5,9 @@ import {
   type SessionDeviceItem,
   signWsAuthTicket,
   type WsTicketResponse,
+  generateUuidV7,
 } from '@truco/shared';
 import { DomainApiException } from '../../common/api-exception.js';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import type { UserRow } from '../../db/schema/index.js';
 import { AuditRepository } from '../audit/audit.repository.js';
 import {

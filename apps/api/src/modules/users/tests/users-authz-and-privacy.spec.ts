@@ -2,11 +2,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { TUTORIAL_LESSON_IDS } from '@truco/shared';
+import { TUTORIAL_LESSON_IDS, generateUuidV7 } from '@truco/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp } from '../../../bootstrap.js';
-import { generateUuidV7 } from '../../../common/uuidv7.js';
 import {
   createAdaptiveTestDatabase,
   type DatabaseConnectionHandle,
@@ -372,6 +371,69 @@ describe('M3 Resource Authorization (User A vs User B), Privacy, Export, Deletio
 
     const afterPublic = await app.inject({ method: 'GET', url: `/v1/users/${userId}` });
     expect(afterPublic.statusCode).toBe(404);
+  });
+
+  it('ordena el historial por fin de partida y pagina sin perder ninguna aunque dos game-servers tengan relojes desfasados (ISSUE-028)', async () => {
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/register',
+      headers: { 'x-forwarded-for': '192.0.2.60' },
+      payload: {
+        email: 'historial.paginado@truco.ar',
+        password: 'ClaveHistorial123',
+        nickname: 'HistorialSur',
+        legal: TEST_LEGAL_ACCEPTANCE,
+      },
+    });
+    expect(reg.statusCode).toBe(201);
+    const userId = reg.json().user.id as string;
+    const headers = {
+      cookie: buildCookieHeader(extractAuthCookies(reg.headers['set-cookie']).map),
+    };
+
+    const endMs = Date.UTC(2026, 9, 1, 12, 0, 0);
+    const expected = [
+      { id: '0192dddd-0000-7000-8000-000000000001', endedAt: new Date(endMs + 1_000) },
+      { id: '0192dddd-0000-7000-8000-000000000005', endedAt: new Date(endMs) },
+      { id: '0192dddd-0000-7000-8000-000000000004', endedAt: new Date(endMs) },
+      { id: '0192dddd-0000-7000-8000-000000000003', endedAt: new Date(endMs) },
+      { id: '0192dddd-0000-7000-8000-000000000009', endedAt: new Date(endMs - 1_000) },
+    ];
+    for (const match of [...expected].reverse()) {
+      await dbHandle.db.insert(matchesTable).values({
+        id: match.id,
+        mode: '1v1',
+        rulesetCode: 'ar-standard-v1',
+        seedCommitment: 'e'.repeat(64),
+        startedAt: new Date(match.endedAt.getTime() - 60_000),
+        endedAt: match.endedAt,
+      });
+      await dbHandle.db.insert(matchPlayersTable).values({
+        matchId: match.id,
+        seat: 0,
+        userId,
+        team: 0,
+        score: 30,
+        outcome: 'WIN',
+      });
+    }
+
+    const ids: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 10; page++) {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/v1/users/${userId}/matches?limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        headers,
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      const body = res.json() as { items: Array<{ matchId: string }>; nextCursor: string | null };
+      ids.push(...body.items.map((item) => item.matchId));
+      cursor = body.nextCursor;
+      if (!cursor) break;
+    }
+
+    expect(ids).toEqual(expected.map((match) => match.id));
   });
 
   it('serves GET /v1/openapi.json in exact parity with docs/openapi.v1.json', async () => {

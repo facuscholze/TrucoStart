@@ -2,7 +2,11 @@
  * Único lugar del game-server que construye clientes de Redis y colas: todos salen
  * con `on('error')` (ISSUE-023). Lo vigila `redis-client-factory.spec.ts` en `@truco/shared`.
  */
-import { createRedisErrorReporter } from '@truco/shared';
+import {
+  createRedisErrorReporter,
+  probeRedisAtStartup,
+  REDIS_STARTUP_PROBE_OPTIONS,
+} from '@truco/shared';
 import { Queue, type QueueOptions } from 'bullmq';
 import { Redis, type RedisOptions } from 'ioredis';
 
@@ -31,4 +35,8 @@ export function createRedisQueue(
   const queue = new Queue(queueName, options);
   redisErrors.attach(name, queue);
   return queue;
+}
+
+export function assertRedisReachable(url: string): Promise<void> {
+  return probeRedisAtStartup(new Redis(url, REDIS_STARTUP_PROBE_OPTIONS));
 }

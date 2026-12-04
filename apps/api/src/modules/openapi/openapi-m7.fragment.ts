@@ -1,4 +1,10 @@
-import { nullableTimeIdCursor, timeIdCursorQuery } from './openapi-json-schema.js';
+import { AdminAuditListResponseSchema, AdminUserListResponseSchema } from '@truco/shared';
+import {
+  intQuery,
+  jsonSchemaOf,
+  nullableTimeIdCursor,
+  timeIdCursorQuery,
+} from './openapi-json-schema.js';
 
 const schemaRef = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const response = (description: string, name: string) => ({
@@ -270,6 +276,8 @@ export const OPENAPI_M7_SCHEMAS: Record<string, unknown> = {
       },
     },
   },
+  AdminUserListResponse: jsonSchemaOf(AdminUserListResponseSchema, 'output'),
+  AdminAuditListResponse: jsonSchemaOf(AdminAuditListResponseSchema, 'output'),
 };
 
 export const OPENAPI_M7_PATHS: Record<string, unknown> = {
@@ -307,6 +315,33 @@ export const OPENAPI_M7_PATHS: Record<string, unknown> = {
       },
     },
   },
+  '/admin/users': {
+    get: {
+      tags: ['Admin moderation'],
+      summary: 'Listar cuentas no eliminadas, de la más nueva a la más vieja',
+      description:
+        'Requiere la sesión administrativa y el permiso users:read. El email sale enmascarado salvo con users:read_pii.',
+      security: adminSecurity,
+      parameters: [
+        {
+          name: 'query',
+          in: 'query',
+          required: false,
+          description:
+            'Busca el texto dentro del apodo o del email, sin distinguir mayúsculas. Vacío o sólo espacios equivale a no filtrar.',
+          schema: { type: 'string', maxLength: 120 },
+        },
+        timeIdCursorQuery,
+        intQuery('limit', 1, 100, 20),
+      ],
+      responses: {
+        200: response('Página de cuentas', 'AdminUserListResponse'),
+        400: errorResponse('Búsqueda, cursor o límite inválido'),
+        401: errorResponse('Sesión administrativa requerida'),
+        403: errorResponse('Falta el permiso users:read'),
+      },
+    },
+  },
   '/admin/reports': {
     get: {
       tags: ['Admin moderation'],
@@ -333,12 +368,7 @@ export const OPENAPI_M7_PATHS: Record<string, unknown> = {
           },
         },
         timeIdCursorQuery,
-        {
-          name: 'limit',
-          in: 'query',
-          required: false,
-          schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
-        },
+        intQuery('limit', 1, 100, 20),
       ],
       responses: {
         200: response(
@@ -420,6 +450,38 @@ export const OPENAPI_M7_PATHS: Record<string, unknown> = {
         403: errorResponse('Falta el permiso matches:replay'),
         404: errorResponse('Partida inexistente'),
         409: errorResponse('La partida sigue en curso'),
+      },
+    },
+  },
+  '/admin/audit': {
+    get: {
+      tags: ['Admin moderation'],
+      summary: 'Listar el registro de auditoría, del más nuevo al más viejo',
+      description: 'Requiere la sesión administrativa y el permiso audit:read.',
+      security: adminSecurity,
+      parameters: [
+        {
+          name: 'action',
+          in: 'query',
+          required: false,
+          description: 'Filtra por acción exacta, por ejemplo ADMIN_REPLAY_ACCESSED.',
+          schema: { type: 'string', maxLength: 80 },
+        },
+        {
+          name: 'entityId',
+          in: 'query',
+          required: false,
+          description: 'Filtra por id exacto de la entidad afectada.',
+          schema: { type: 'string', maxLength: 128 },
+        },
+        timeIdCursorQuery,
+        intQuery('limit', 1, 100, 20),
+      ],
+      responses: {
+        200: response('Página del registro de auditoría', 'AdminAuditListResponse'),
+        400: errorResponse('Filtro, cursor o límite inválido'),
+        401: errorResponse('Sesión administrativa requerida'),
+        403: errorResponse('Falta el permiso audit:read'),
       },
     },
   },

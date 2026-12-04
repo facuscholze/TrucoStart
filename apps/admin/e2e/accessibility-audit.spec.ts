@@ -16,9 +16,17 @@ const MATCH_ID = '019a7e40-0000-7000-8000-0000000000e1';
 const TOURNAMENT_NAME = 'Copa auditoría a11y admin';
 const LEAGUE_NAME = 'Liga auditoría a11y admin';
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
-const MOBILE = { label: 'mobile-360', width: 360, height: 800, isMobile: true } as const;
-const TABLET = { label: 'tablet-768', width: 768, height: 1024, isMobile: false } as const;
-const DESKTOP = { label: 'desktop-1200', width: 1200, height: 900, isMobile: false } as const;
+
+interface Viewport {
+  readonly label: string;
+  readonly width: number;
+  readonly height: number;
+  readonly isMobile: boolean;
+}
+
+const MOBILE: Viewport = { label: 'mobile-360', width: 360, height: 800, isMobile: true };
+const TABLET: Viewport = { label: 'tablet-768', width: 768, height: 1024, isMobile: false };
+const DESKTOP: Viewport = { label: 'desktop-1200', width: 1200, height: 900, isMobile: false };
 
 test('audita el panel admin — WCAG 2.2 A/AA, teclado y responsive', async ({ playwright }) => {
   test.setTimeout(240_000);
@@ -28,7 +36,7 @@ test('audita el panel admin — WCAG 2.2 A/AA, teclado y responsive', async ({ p
     viewport: string;
     route: string;
     id: string;
-    impact: string | null;
+    impact?: string | null;
     description: string;
     count: number;
     examples: string[];

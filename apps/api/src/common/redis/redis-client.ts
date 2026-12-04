@@ -2,7 +2,11 @@
  * Único lugar de la API que construye clientes de Redis, colas y workers: todos salen
  * con `on('error')` (ISSUE-023). Lo vigila `redis-client-factory.spec.ts` en `@truco/shared`.
  */
-import { createRedisErrorReporter } from '@truco/shared';
+import {
+  createRedisErrorReporter,
+  probeRedisAtStartup,
+  REDIS_STARTUP_PROBE_OPTIONS,
+} from '@truco/shared';
 import { Queue, Worker, type Processor, type QueueOptions, type WorkerOptions } from 'bullmq';
 import { Redis, type RedisOptions } from 'ioredis';
 
@@ -49,4 +53,8 @@ export function createRedisWorker(
   const worker = new Worker(queueName, processor, options);
   redisErrors.attach(name, worker);
   return worker;
+}
+
+export function assertRedisReachable(url: string): Promise<void> {
+  return probeRedisAtStartup(new Redis(url, REDIS_STARTUP_PROBE_OPTIONS));
 }

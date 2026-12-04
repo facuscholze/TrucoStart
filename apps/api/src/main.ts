@@ -1,7 +1,12 @@
-import { buildLoggerOptions, initializeTracing, parseServerEnv } from '@truco/shared';
+import {
+  buildLoggerOptions,
+  exitOnStartupFailure,
+  initializeTracing,
+  parseServerEnv,
+} from '@truco/shared';
 import pino from 'pino';
 import { createApiApp } from './bootstrap.js';
-import { redisErrors } from './common/redis/redis-client.js';
+import { assertRedisReachable, redisErrors } from './common/redis/redis-client.js';
 
 async function main(): Promise<void> {
   const env = parseServerEnv(process.env);
@@ -21,6 +26,8 @@ async function main(): Promise<void> {
     'truco-api',
     (message, fields) => logger.info(fields ?? {}, message),
   );
+
+  await assertRedisReachable(env.REDIS_URL);
 
   const corsOrigins: string[] = [
     ...env.CORS_ORIGINS,
@@ -69,4 +76,4 @@ async function main(): Promise<void> {
   );
 }
 
-void main();
+main().catch((error: unknown) => exitOnStartupFailure('api', error));

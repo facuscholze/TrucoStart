@@ -12,6 +12,7 @@ const EXIT_DEADLINE_MS = 30_000;
 
 const databaseUrl = process.env['DATABASE_URL'];
 const redisUrl = process.env['REDIS_URL'];
+const realPassword = databaseUrl ? decodeURIComponent(new URL(databaseUrl).password) : '';
 const withServices = databaseUrl && redisUrl ? it : it.skip;
 
 async function closedPort(): Promise<number> {
@@ -23,11 +24,9 @@ async function closedPort(): Promise<number> {
   return port;
 }
 
-function withCredentials(url: string, pathname?: string): string {
+function withDatabase(url: string, name: string): string {
   const parsed = new URL(url);
-  parsed.username = parsed.username || 'truco';
-  parsed.password = PASSWORD;
-  if (pathname) parsed.pathname = pathname;
+  parsed.pathname = `/${name}`;
   return parsed.toString();
 }
 
@@ -81,7 +80,7 @@ describe('arranque de la API sin sus servicios (ISSUE-035)', () => {
     'con una base que no existe sale con error y nombra la base',
     async () => {
       const result = await startApi({
-        DATABASE_URL: withCredentials(databaseUrl!, '/truco_base_inexistente'),
+        DATABASE_URL: withDatabase(databaseUrl!, 'truco_base_inexistente'),
         REDIS_URL: redisUrl!,
       });
 
@@ -89,7 +88,7 @@ describe('arranque de la API sin sus servicios (ISSUE-035)', () => {
       expect(result.code).not.toBe(0);
       expect(result.stderr).toMatch(/PostgreSQL/);
       expect(result.stderr).toContain('truco_base_inexistente');
-      expect(result.stderr).not.toContain(PASSWORD);
+      expect(result.stderr).not.toContain(realPassword);
       expect(result.stderr).not.toMatch(/postgres(ql)?:\/\//);
     },
     60_000,

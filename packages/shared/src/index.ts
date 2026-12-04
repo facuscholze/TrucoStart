@@ -25,6 +25,7 @@ export * from './observability/logging.js';
 export * from './observability/metrics.js';
 export * from './observability/redis-errors.js';
 export * from './observability/security-headers.js';
+export * from './observability/startup-failure.js';
 export * from './observability/tracing.js';
 export * from './tutorial/tutorial.schema.js';
 export * from './users/users.schema.js';

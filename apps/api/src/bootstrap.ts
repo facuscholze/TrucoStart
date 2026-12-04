@@ -97,7 +97,9 @@ export async function createApiApp(
       logger: false,
       trustProxy: trustedProxyCidrs.length > 0 ? trustProxyFn : false,
     }),
-    { logger: false },
+    // Sin `abortOnError: false`, Nest sale con 1 sin pasar el error a `main.ts`, y sin logger
+    // tampoco lo escribe (ISSUE-035).
+    { logger: false, abortOnError: false },
   );
 
   // Fastify plugin registration para parseo/serialización de cookies HttpOnly

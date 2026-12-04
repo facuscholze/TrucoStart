@@ -18,6 +18,15 @@ describe('generateUuidV7 (ISSUE-028)', () => {
     }
   });
 
+  it('el segundo id de cada milisegundo nuevo siempre va después del primero', () => {
+    const start = 1_900_000_050_000;
+    const outOfOrder = Array.from({ length: 50_000 }, (_, offset) => start + offset).filter(
+      (now) => generateUuidV7(now) > generateUuidV7(now),
+    );
+
+    expect(outOfOrder).toEqual([]);
+  });
+
   it('el reloj del id avanza a lo sumo lo que hizo falta para no repetir orden', () => {
     const now = 1_900_000_100_000;
     const ids = Array.from({ length: 10_000 }, () => generateUuidV7(now));

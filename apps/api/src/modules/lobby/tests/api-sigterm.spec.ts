@@ -39,7 +39,6 @@ describe('SIGTERM a la API con un socket del lobby conectado (ISSUE-027)', () =>
         runMigrations: !template,
         ...(template ? { templateDatabaseName: template } : {}),
       });
-      await database.close();
       const apiDatabaseUrl = new URL(databaseUrl!);
       apiDatabaseUrl.pathname = `/${databaseName}`;
 
@@ -51,24 +50,35 @@ describe('SIGTERM a la API con un socket del lobby conectado (ISSUE-027)', () =>
           NODE_ENV: 'test',
           API_HOST: '127.0.0.1',
           API_PORT: String(port),
+          CORS_ORIGINS: 'http://localhost:5173',
           DATABASE_URL: apiDatabaseUrl.toString(),
           REDIS_URL: redisUrl,
           SESSION_SECRET: SECRET,
           SEED_ENCRYPTION_KEY: SECRET,
           LOG_LEVEL: 'warn',
         },
-        stdio: ['ignore', 'ignore', 'pipe'],
+        stdio: ['ignore', 'pipe', 'pipe'],
       });
-      let stderr = '';
-      api.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
-      const exited = once(api, 'exit') as Promise<[number | null, NodeJS.Signals | null]>;
+      let output = '';
+      const collect = (chunk: Buffer) => (output += chunk.toString());
+      api.stdout.on('data', collect);
+      api.stderr.on('data', collect);
+      const exited = once(api, 'close') as Promise<[number | null, NodeJS.Signals | null]>;
 
       try {
         const base = `http://127.0.0.1:${port}`;
-        await vi.waitFor(async () => expect((await fetch(`${base}/v1/health`)).ok).toBe(true), {
-          timeout: 60_000,
-          interval: 250,
+        const diedEarly = exited.then(([code]) => {
+          throw new Error(`la API salió con ${code} antes de responder\n${output}`);
         });
+        // La API también sale al final del test: ese rechazo no es un error.
+        diedEarly.catch(() => undefined);
+        await Promise.race([
+          vi.waitFor(async () => expect((await fetch(`${base}/v1/health`)).ok).toBe(true), {
+            timeout: 60_000,
+            interval: 250,
+          }),
+          diedEarly,
+        ]);
         const guest = await fetch(`${base}/v1/auth/guest`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -90,7 +100,7 @@ describe('SIGTERM a la API con un socket del lobby conectado (ISSUE-027)', () =>
           exited,
           new Promise<never>((_, reject) =>
             setTimeout(
-              () => reject(new Error(`no terminó en ${STOP_GRACE_MS} ms\n${stderr}`)),
+              () => reject(new Error(`no terminó en ${STOP_GRACE_MS} ms\n${output}`)),
               STOP_GRACE_MS,
             ),
           ),
@@ -102,6 +112,7 @@ describe('SIGTERM a la API con un socket del lobby conectado (ISSUE-027)', () =>
         expect([0, 'SIGTERM']).toContain(code ?? signal);
       } finally {
         if (api.exitCode === null && api.signalCode === null) api.kill('SIGKILL');
+        await database.close();
       }
     },
     90_000,

@@ -518,3 +518,14 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - **Estado:** Abierto (2026-12-04).
 - **Detalle:** `apps/admin/e2e` no está en ningún `tsconfig`. Un `tsc` suelto sobre el spec da 7
   errores, todos previos (`impact` que puede ser `null` y el tipo literal de `currentViewport`).
+
+---
+
+### ISSUE-035: La API sale con código 1 y sin ningún log si la base no existe
+
+- **Severidad:** Media (un arranque fallido en producción no deja rastro de la causa).
+- **Estado:** Abierto (2026-12-04).
+- **Detalle:** con `DATABASE_URL` apuntando a una base inexistente, `node --import tsx src/main.ts`
+  termina con `1` y no escribe nada ni en stdout ni en stderr. Se vio porque `api-sigterm.spec.ts`
+  borraba su base antes de arrancar la API y el CI sólo mostraba `ECONNREFUSED`.
+- **A revisar:** dónde se traga el error el arranque (`createApiApp` o el `void main()` de `main.ts`).

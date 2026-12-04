@@ -375,9 +375,8 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   de 2v2 de `team-responder-equivalence.spec.ts` tardaba 19,3 s en el runner (límite 5 s); vitest 2 lo
   dejaba pasar. Se movió a `team-responder-equivalence.slow.spec.ts`, que corre el job de tests lentos.
   Las simulaciones con fast-check de `view.spec.ts` también pasan los 5 s en el runner (49 s el
-  archivo), pero cuidan la privacidad de las vistas y siguen en la suite rápida: el motor sube su
-  `testTimeout` a 60 s. Un test sincrónico colgado no termina nunca, así que el tope no esconde
-  cuelgues.
+  archivo), pero cuidan la privacidad de las vistas y siguen en la suite rápida. El motor vuelve al
+  tope por defecto de 5 s, y sólo los `describe` de `view.spec.ts` tienen 60 s.
 - **Sigue haciendo falta:** `apps/web/tests/setup/jsdom-web-storage.ts`. Sin él, con vitest 4 fallan 22
   pruebas de la web (ISSUE-026).
 - **Después:** `pnpm audit` da 5 moderados y 1 bajo, ninguno crítico ni alto.
@@ -506,26 +505,58 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 ### ISSUE-033: `/v1/admin/users` y `/v1/admin/audit` no están en el OpenAPI
 
 - **Severidad:** Baja.
-- **Estado:** Abierto (2026-12-04).
+- **Estado:** **Resuelto** (2026-12-04).
 - **Detalle:** de los listados del panel sólo `/v1/admin/reports` está documentado. El contrato del
   cursor de usuarios y auditoría vive sólo en `@truco/shared` y en `docs/API.md`.
+- **Resolución:** los dos listados están en `openapi-m7.fragment.ts`, con sus filtros, el cursor
+  `<ms>~<id>`, el permiso que piden (`users:read` y `audit:read`) y la respuesta derivada del esquema
+  Zod. Salen de la lista de rutas sin documentar de `openapi-coverage.spec.ts`, y el test de paridad
+  con `docs/openapi.v1.json` pasa (99 rutas, antes 97).
+- **Pendiente menor:** `lastSeenAt` del listado de usuarios devuelve el `updatedAt` de la cuenta. El
+  contrato sólo dice texto o `null`, y el OpenAPI sigue al contrato.
 
 ---
 
 ### ISSUE-034: `accessibility-audit.spec.ts` del panel no pasa por el typecheck
 
 - **Severidad:** Baja.
-- **Estado:** Abierto (2026-12-04).
+- **Estado:** **Resuelto** (2026-12-04).
 - **Detalle:** `apps/admin/e2e` no está en ningún `tsconfig`. Un `tsc` suelto sobre el spec da 7
   errores, todos previos (`impact` que puede ser `null` y el tipo literal de `currentViewport`).
+- **Resolución:** `apps/admin/e2e/tsconfig.json` y el script `typecheck` del panel lo compila, así que
+  `pnpm typecheck` del CI lo cubre. Los 7 errores se corrigieron sólo con tipos. El `lint` del panel
+  también suma `e2e`.
 
 ---
 
 ### ISSUE-035: La API sale con código 1 y sin ningún log si la base no existe
 
 - **Severidad:** Media (un arranque fallido en producción no deja rastro de la causa).
-- **Estado:** Abierto (2026-12-04).
+- **Estado:** **Resuelto** (2026-12-04).
 - **Detalle:** con `DATABASE_URL` apuntando a una base inexistente, `node --import tsx src/main.ts`
   termina con `1` y no escribe nada ni en stdout ni en stderr. Se vio porque `api-sigterm.spec.ts`
   borraba su base antes de arrancar la API y el CI sólo mostraba `ECONNREFUSED`.
-- **A revisar:** dónde se traga el error el arranque (`createApiApp` o el `void main()` de `main.ts`).
+- **Causa:** la API crea Nest con `logger: false` y sin `abortOnError: false`. Ante un error de
+  arranque, Nest no lo puede escribir y llama a `process.exit(1)` antes de que llegue a `main.ts`.
+- **Encontrado al revisarlo:** con Redis caído, la API quedaba colgada sin escuchar y sin salir, y el
+  game-server arrancaba y respondía `/health` 200 sin su store.
+- **Resolución:**
+  - `abortOnError: false`: el error llega a `main.ts`, que lo escribe por stderr y sale con 1 en las
+    dos apps (`exitOnStartupFailure` en `@truco/shared`). El mensaje encadena las causas y reemplaza
+    toda URL por `<url>`, así que no salen usuario, clave ni cadena de conexión.
+  - Las dos apps prueban Redis una vez antes de arrancar (`assertRedisReachable`), sin reintentos.
+  - Ejemplos de lo que queda en stderr:
+    - `api: no pudo arrancar: No se pudo abrir la base de PostgreSQL: … does not exist`
+    - `game-server: no pudo arrancar: Redis no responde: connect ECONNREFUSED …`
+- **Verificación:** `apps/api/src/main.spec.ts` (PostgreSQL inalcanzable, base inexistente y Redis
+  caído) y `apps/game-server/tests/main-startup.spec.ts` (Redis caído). Fallaban antes del arreglo:
+  stderr vacío en la API y proceso colgado hasta el `SIGKILL` con Redis caído.
+
+---
+
+### ISSUE-036: `apps/web/e2e` no pasa por el typecheck ni por el lint
+
+- **Severidad:** Baja.
+- **Estado:** Abierto (2026-12-04).
+- **Detalle:** el mismo hueco que tenía el panel (ISSUE-034). `apps/web/e2e` no está en ningún
+  `tsconfig` y el `lint` de la web es `eslint src tests`. No se revisó cuántos errores tiene.

@@ -1,4 +1,4 @@
-import { generateUuidV7 } from '@truco/shared';
+import { encodeSocialNotificationCursor, generateUuidV7 } from '@truco/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   FriendListItem,
@@ -7,6 +7,7 @@ import type {
   PlayerRelationshipStatus,
   PlayerSearchResult,
   SocialInvitationItem,
+  SocialNotificationCursor,
   SocialNotificationItem,
   SocialNotificationType,
 } from '@truco/shared';
@@ -960,12 +961,22 @@ export class SocialRepository {
 
   async listNotifications(input: {
     readonly userId: string;
-    readonly cursor?: string;
+    readonly cursor?: SocialNotificationCursor | undefined;
     readonly limit: number;
     readonly unreadOnly?: boolean;
   }): Promise<{ items: SocialNotificationItem[]; nextCursor: string | null; unreadCount: number }> {
     const conditions = [eq(socialNotificationsTable.userId, input.userId)];
-    if (input.cursor) conditions.push(lt(socialNotificationsTable.id, input.cursor));
+    if (input.cursor) {
+      conditions.push(
+        or(
+          lt(socialNotificationsTable.createdAt, input.cursor.createdAt),
+          and(
+            eq(socialNotificationsTable.createdAt, input.cursor.createdAt),
+            lt(socialNotificationsTable.id, input.cursor.id),
+          ),
+        )!,
+      );
+    }
     if (input.unreadOnly) conditions.push(isNull(socialNotificationsTable.readAt));
     const [unreadRow] = await this.db
       .select({ value: count() })
@@ -981,16 +992,16 @@ export class SocialRepository {
       .from(socialNotificationsTable)
       .leftJoin(usersTable, eq(usersTable.id, socialNotificationsTable.actorUserId))
       .where(and(...conditions))
-      .orderBy(desc(socialNotificationsTable.id))
+      .orderBy(desc(socialNotificationsTable.createdAt), desc(socialNotificationsTable.id))
       .limit(input.limit + 1);
     const hasMore = rows.length > input.limit;
     const page = hasMore ? rows.slice(0, input.limit) : rows;
-    const items = page.map(({ notification, actorNickname }) =>
-      this.mapNotification(notification, actorNickname),
-    );
+    const last = page.at(-1)?.notification;
     return {
-      items,
-      nextCursor: hasMore ? (items.at(-1)?.id ?? null) : null,
+      items: page.map(({ notification, actorNickname }) =>
+        this.mapNotification(notification, actorNickname),
+      ),
+      nextCursor: hasMore && last ? encodeSocialNotificationCursor(last) : null,
       unreadCount: Number(unreadRow?.value ?? 0),
     };
   }

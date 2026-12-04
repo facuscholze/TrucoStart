@@ -258,7 +258,7 @@ export const OPENAPI_M9A_SCHEMAS: Record<string, unknown> = {
     required: ['items', 'nextCursor', 'unreadCount'],
     properties: {
       items: { type: 'array', items: schemaRef('SocialNotificationItem') },
-      nextCursor: { type: ['string', 'null'], format: 'uuid' },
+      nextCursor: { type: ['string', 'null'], pattern: '^\\d{1,15}~[0-9a-fA-F-]{36}$' },
       unreadCount: { type: 'integer', minimum: 0 },
     },
   },
@@ -632,7 +632,8 @@ export const OPENAPI_M9A_PATHS: Record<string, unknown> = {
           name: 'cursor',
           in: 'query',
           required: false,
-          schema: { type: 'string', format: 'uuid' },
+          description: '`nextCursor` de la página anterior: `<ms>~<id>`.',
+          schema: { type: 'string', pattern: '^\\d{1,15}~[0-9a-fA-F-]{36}$' },
         },
         {
           name: 'limit',

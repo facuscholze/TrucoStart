@@ -131,9 +131,33 @@ export type SocialNotificationItem = z.infer<typeof SocialNotificationItemSchema
 export const SocialNotificationEventSchema = SocialNotificationItemSchema;
 export type SocialNotificationEvent = z.infer<typeof SocialNotificationEventSchema>;
 
+/**
+ * Cursor `<ms>~<id>` del listado de notificaciones: ordena por fecha y desempata por id, porque
+ * los ids de dos réplicas no tienen orden entre sí (ISSUE-028).
+ */
+export interface SocialNotificationCursor {
+  readonly createdAt: Date;
+  readonly id: string;
+}
+
+const NOTIFICATION_CURSOR_PATTERN =
+  /^(\d{1,15})~([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+export function encodeSocialNotificationCursor(cursor: SocialNotificationCursor): string {
+  return `${cursor.createdAt.getTime()}~${cursor.id}`;
+}
+
+export const SocialNotificationCursorSchema = z
+  .string()
+  .regex(NOTIFICATION_CURSOR_PATTERN)
+  .transform((value): SocialNotificationCursor => {
+    const [, ms, id] = NOTIFICATION_CURSOR_PATTERN.exec(value)!;
+    return { createdAt: new Date(Number(ms)), id: id!.toLowerCase() };
+  });
+
 export const SocialNotificationListResponseSchema = z.object({
   items: z.array(SocialNotificationItemSchema),
-  nextCursor: z.string().uuid().nullable(),
+  nextCursor: z.string().regex(NOTIFICATION_CURSOR_PATTERN).nullable(),
   unreadCount: z.number().int().nonnegative(),
 });
 export type SocialNotificationListResponse = z.infer<typeof SocialNotificationListResponseSchema>;
@@ -250,7 +274,7 @@ export type FriendListQuery = z.infer<typeof FriendListQuerySchema>;
 
 export const SocialNotificationListQuerySchema = z
   .object({
-    cursor: z.string().uuid().optional(),
+    cursor: SocialNotificationCursorSchema.optional(),
     limit: z.coerce.number().int().min(1).max(50).optional().default(20),
     unreadOnly: z
       .enum(['true', 'false'])

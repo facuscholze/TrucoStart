@@ -1646,7 +1646,7 @@
           },
           "nextCursor": {
             "type": ["string", "null"],
-            "format": "uuid"
+            "pattern": "^\\d{1,15}~[0-9a-fA-F-]{36}$"
           },
           "unreadCount": {
             "type": "integer",
@@ -9716,9 +9716,10 @@
             "name": "cursor",
             "in": "query",
             "required": false,
+            "description": "`nextCursor` de la página anterior: `<ms>~<id>`.",
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "pattern": "^\\d{1,15}~[0-9a-fA-F-]{36}$"
             }
           },
           {

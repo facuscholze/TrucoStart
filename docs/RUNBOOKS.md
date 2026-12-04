@@ -58,22 +58,25 @@ curl -H 'x-correlation-id: debug-0001' http://localhost:3001/v1/health
 
 `GET /v1/metrics` (API) expone:
 
-| Métrica                                                        | Tipo          | Qué mide                                         |
-| -------------------------------------------------------------- | ------------- | ------------------------------------------------ |
-| `truco_http_requests_total{method,route,status}`               | counter       | Requests por ruta declarada y estado             |
-| `truco_http_request_duration_seconds`                          | histogram     | Latencia HTTP                                    |
-| `truco_http_errors_total{error_code}`                          | counter       | Errores por código                               |
-| `truco_active_matches`                                         | gauge         | Partidas sin terminar                            |
-| `truco_open_reports`                                           | gauge         | Reportes `OPEN`/`IN_REVIEW`                      |
-| `truco_admin_sessions_active`                                  | gauge         | Sesiones del panel vigentes                      |
-| `truco_jobs_pending{queue}` / `truco_jobs_failed_total{queue}` | gauge/counter | Cola BullMQ `match-lifecycle`                    |
-| `truco_ws_connections`                                         | gauge         | Conexiones WS (desde el game-server)             |
-| `truco_rooms_by_status{status}`                                | gauge         | Salas por estado (desde el game-server)          |
-| `truco_ws_reconnections_total`                                 | counter       | Reconexiones aceptadas                           |
-| `truco_ws_errors_total`                                        | counter       | Errores de WebSocket                             |
-| `truco_action_duration_seconds{action}`                        | histogram     | Latencia de acciones de juego                    |
-| `truco_redis_errors_total{client}`                             | counter       | Errores de conexión de Redis (API y game-server) |
+| Métrica                                                        | Tipo          | Qué mide                                      |
+| -------------------------------------------------------------- | ------------- | --------------------------------------------- |
+| `truco_http_requests_total{method,route,status}`               | counter       | Requests por ruta declarada y estado          |
+| `truco_http_request_duration_seconds`                          | histogram     | Latencia HTTP                                 |
+| `truco_http_errors_total{error_code}`                          | counter       | Errores por código                            |
+| `truco_active_matches`                                         | gauge         | Partidas sin terminar                         |
+| `truco_open_reports`                                           | gauge         | Reportes `OPEN`/`IN_REVIEW`                   |
+| `truco_admin_sessions_active`                                  | gauge         | Sesiones del panel vigentes                   |
+| `truco_jobs_pending{queue}` / `truco_jobs_failed_total{queue}` | gauge/counter | Cola BullMQ `match-lifecycle`                 |
+| `truco_ws_connections`                                         | gauge         | Conexiones WS (desde el game-server)          |
+| `truco_rooms_by_status{status}`                                | gauge         | Salas por estado (desde el game-server)       |
+| `truco_ws_reconnections_total`                                 | counter       | Reconexiones aceptadas                        |
+| `truco_ws_errors_total`                                        | counter       | Errores de WebSocket                          |
+| `truco_action_duration_seconds{action}`                        | histogram     | Latencia de acciones de juego                 |
+| `truco_redis_errors_total{client,kind}`                        | counter       | Errores de Redis (API y game-server) por tipo |
 
+- `kind` separa `connection` (caída o corte de Redis: `ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`,
+  conexión cerrada, reintentos agotados) de `other` (por ejemplo un bloqueo de job vencido en
+  `client="lifecycle-worker"`). Una alerta de caída de Redis mira sólo `kind="connection"`.
 - **Protección:** `Authorization: Bearer $METRICS_TOKEN`. Sin token configurado responde
   **503** (falla cerrado); con token inválido, **401**. La comparación es en tiempo constante.
 - El game-server expone las mismas series en `GET /internal/metrics` (Bearer
@@ -239,6 +242,19 @@ TARGET_DATABASE_URL=postgresql://truco:clave@db:5432/truco_restore \
 
 > **Pendiente de verificar en infra:** el drenaje ordenado está implementado y testeado a
 > nivel de proceso, pero el comportamiento detrás de un balanceador real no se probó acá.
+
+### Apagado de la API
+
+Con `SIGTERM`, Nest cierra en este orden (ADR-039):
+
+1. `beforeApplicationShutdown`: el lobby desconecta sus sockets y espera las escrituras de presencia.
+2. Cierre del servidor HTTP: los pedidos en curso terminan.
+3. `onApplicationShutdown`: se cierran los stores de Redis (también el de nonces de las RPC
+   internas, para que una RPC en curso todavía consuma su nonce) y la base.
+
+El proceso sale con `143` (Nest relanza `SIGTERM`), no con `137`. Con un socket del lobby
+conectado, el apagado tarda menos de un segundo (medido con `docker stop`: 398 ms). Lo cubre
+`apps/api/src/modules/lobby/tests/api-sigterm.spec.ts`, que corre en Linux con PostgreSQL y Redis.
 
 ---
 

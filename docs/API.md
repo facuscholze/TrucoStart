@@ -28,7 +28,7 @@
   ```
 - **Límite general (ADR-038):** todo pedido a la API cuenta contra una ventana deslizante **por IP** (`RATE_LIMIT_HTTP_IP_MAX`, 600) y, con sesión válida, **por cuenta** (`RATE_LIMIT_HTTP_MAX`, 120), en `RATE_LIMIT_HTTP_WINDOW_MS` (60 s). Al superarla: `429 RATE_LIMITED`, `details.scope` (`ip` o `account`) y cabecera `Retry-After`. Exentos: `/v1/health`, `/v1/ready`, los preflight `OPTIONS` y las RPC `/v1/internal/*` con firma válida.
 - **Rate limiting en Auth:** doble ventana deslizante independiente **por dirección IP** y **por cuenta** (`email` normalizado o `userId`), devolviendo `429 RATE_LIMITED` + cabecera `Retry-After`.
-- **Paginación:** basada en cursor (`cursor`, `limit`, `nextCursor`) ordenada por UUIDv7 descendente, salvo rankings (cursor numérico de posición).
+- **Paginación:** basada en cursor (`cursor`, `limit`, `nextCursor`). Los listados ordenan por su fecha descendente y desempatan por id; el cursor es `<ms>~<id>` (milisegundos de la fecha de la última fila, `~` y su UUID) y el cliente devuelve `nextCursor` tal cual (ADR-041). Rankings y la cola de revisión de integridad usan un cursor numérico de posición.
 
 ---
 
@@ -132,18 +132,18 @@
 
 ## 4. Cuenta Propia y Usuarios (`/v1/me` y `/v1/users/:id`)
 
-| Método   | Ruta                             | Auth           | Código OK     | Descripción                                                                                         |
-| -------- | -------------------------------- | -------------- | ------------- | --------------------------------------------------------------------------------------------------- |
-| `GET`    | `/v1/me`                         | `truco_access` | `200`         | Cuenta y perfil privados del usuario autenticado (`email`, `settings`, `bio`, `xp`, `level`).       |
-| `PATCH`  | `/v1/me`                         | `truco_access` | `200`         | Actualiza `nickname`, `avatarId`, `bio` o `settings` propios.                                       |
-| `POST`   | `/v1/me/reports`                 | `truco_access` | `201`         | Reporta a otro jugador; acepta motivo, detalles opcionales y una partida propia opcional.           |
-| `GET`    | `/v1/me/moderation`              | `truco_access` | `200`         | Estado de moderación propio y cantidad de reportes abiertos contra la cuenta.                       |
-| `GET`    | `/v1/me/export`                  | `truco_access` | `200`         | Exportación portátil JSON de datos personales, estadísticas y partidas recientes (Ley 25.326).      |
-| `DELETE` | `/v1/me`                         | `truco_access` | `200`         | Elimina cuenta propia (exige `password` si aplica), anonimiza PII y revoca todas las sesiones.      |
-| `GET`    | `/v1/users/:id`                  | No             | `200`         | Perfil estrictamente público (`id`, `nickname`, `isGuest`, `avatarId`, `level`, `xp`, `bio`).       |
-| `GET`    | `/v1/users/:id/stats`            | `truco_access` | `200` / `404` | Estadísticas agregadas, condicionadas por `statsVisibility` (independiente del historial).          |
-| `GET`    | `/v1/users/:id/matches`          | `truco_access` | `200` / `404` | Historial paginado por cursor, condicionado por `historyVisibility` (`?limit=20&cursor=<matchId>`). |
-| `GET`    | `/v1/users/:id/matches/:matchId` | `truco_access` | `200` / `404` | Detalle público filtrado de una partida visible; nunca devuelve cartas ni señas privadas.           |
+| Método   | Ruta                             | Auth           | Código OK     | Descripción                                                                                                      |
+| -------- | -------------------------------- | -------------- | ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/v1/me`                         | `truco_access` | `200`         | Cuenta y perfil privados del usuario autenticado (`email`, `settings`, `bio`, `xp`, `level`).                    |
+| `PATCH`  | `/v1/me`                         | `truco_access` | `200`         | Actualiza `nickname`, `avatarId`, `bio` o `settings` propios.                                                    |
+| `POST`   | `/v1/me/reports`                 | `truco_access` | `201`         | Reporta a otro jugador; acepta motivo, detalles opcionales y una partida propia opcional.                        |
+| `GET`    | `/v1/me/moderation`              | `truco_access` | `200`         | Estado de moderación propio y cantidad de reportes abiertos contra la cuenta.                                    |
+| `GET`    | `/v1/me/export`                  | `truco_access` | `200`         | Exportación portátil JSON de datos personales, estadísticas y partidas recientes (Ley 25.326).                   |
+| `DELETE` | `/v1/me`                         | `truco_access` | `200`         | Elimina cuenta propia (exige `password` si aplica), anonimiza PII y revoca todas las sesiones.                   |
+| `GET`    | `/v1/users/:id`                  | No             | `200`         | Perfil estrictamente público (`id`, `nickname`, `isGuest`, `avatarId`, `level`, `xp`, `bio`).                    |
+| `GET`    | `/v1/users/:id/stats`            | `truco_access` | `200` / `404` | Estadísticas agregadas, condicionadas por `statsVisibility` (independiente del historial).                       |
+| `GET`    | `/v1/users/:id/matches`          | `truco_access` | `200` / `404` | Historial paginado por fin de partida, condicionado por `historyVisibility` (`?limit=20&cursor=<ms>~<matchId>`). |
+| `GET`    | `/v1/users/:id/matches/:matchId` | `truco_access` | `200` / `404` | Detalle público filtrado de una partida visible; nunca devuelve cartas ni señas privadas.                        |
 
 ### Ejemplos de Request / Response — Users
 
@@ -343,12 +343,12 @@ Un bloqueo prevalece sobre visibilidad pública, solicitudes, invitaciones, desa
 
 ### Notificaciones
 
-| Método | Ruta                                                  | Descripción                                                          |
-| ------ | ----------------------------------------------------- | -------------------------------------------------------------------- |
-| `GET`  | `/v1/social/notifications?cursor=&limit=&unreadOnly=` | Lista notificaciones propias (`limit` 1–50; cursor UUIDv7 opcional). |
-| `GET`  | `/v1/social/notifications/unread-count`               | Cuenta notificaciones propias no leídas.                             |
-| `POST` | `/v1/social/notifications/:notificationId/read`       | Marca una notificación propia como leída.                            |
-| `POST` | `/v1/social/notifications/read-all`                   | Marca todas las propias como leídas.                                 |
+| Método | Ruta                                                  | Descripción                                                               |
+| ------ | ----------------------------------------------------- | ------------------------------------------------------------------------- |
+| `GET`  | `/v1/social/notifications?cursor=&limit=&unreadOnly=` | Lista notificaciones propias (`limit` 1–50; cursor `<ms>~<id>` opcional). |
+| `GET`  | `/v1/social/notifications/unread-count`               | Cuenta notificaciones propias no leídas.                                  |
+| `POST` | `/v1/social/notifications/:notificationId/read`       | Marca una notificación propia como leída.                                 |
+| `POST` | `/v1/social/notifications/read-all`                   | Marca todas las propias como leídas.                                      |
 
 ### Privacidad de presencia, historial y estadísticas
 
@@ -536,7 +536,7 @@ La deduplicación se hace por denunciante, denunciado, motivo y partida (incluid
 
 ### Revisión administrativa
 
-Estas rutas usan la sesión separada `truco_admin_access` (2FA) y autorizan cada operación por permiso. La lista admite `status`, `reasonCode`, cursor temporal ISO-8601 y `limit` (1–100, default 20); los estados son `OPEN`, `IN_REVIEW`, `RESOLVED_ACTIONED` y `RESOLVED_DISMISSED`.
+Estas rutas usan la sesión separada `truco_admin_access` (2FA) y autorizan cada operación por permiso. La lista admite `status`, `reasonCode`, cursor `<ms>~<id>` y `limit` (1–100, default 20); los estados son `OPEN`, `IN_REVIEW`, `RESOLVED_ACTIONED` y `RESOLVED_DISMISSED`.
 
 | Método | Ruta                                           | Permiso           | Resultado                                                                                        |
 | ------ | ---------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------ |
@@ -546,7 +546,7 @@ Estas rutas usan la sesión separada `truco_admin_access` (2FA) y autorizan cada
 | `POST` | `/v1/admin/reports/:reportId/resolve`          | `reports:resolve` | Requiere `outcome`, nota de 10–500 caracteres y `expectedVersion`; cierra con decisión auditada. |
 | `GET`  | `/v1/admin/matches/:matchId/replay?reason=...` | `matches:replay`  | Requiere motivo de 10–500 caracteres; sólo partidas terminadas. Cada consulta queda auditada.    |
 
-El cursor de `/v1/admin/reports` es el `createdAt` ISO-8601 de la última fila recibida; `limit` admite 1–100 (default 20). Los totales por estado son globales y no cambian con los filtros de la página. `replayAvailable` sólo es `true` si la partida asociada terminó y tiene eventos persistidos.
+El cursor de `/v1/admin/reports`, `/v1/admin/users` y `/v1/admin/audit` es el `nextCursor` de la página anterior (`<ms>~<id>`); un cursor con otro formato responde `400`; `limit` admite 1–100 (default 20). Los totales por estado son globales y no cambian con los filtros de la página. `replayAvailable` sólo es `true` si la partida asociada terminó y tiene eventos persistidos.
 
 Claim y resolución usan compare-and-swap de versión; si el reporte dejó de estar abierto/en revisión o la versión cambió, responden `409 CONFLICT` (`REPORT_VERSION_CONFLICT`) y el panel debe volver a cargar el detalle. Resolver requiere `outcome: RESOLVED_ACTIONED` o `RESOLVED_DISMISSED`, más `note` de 10–500 caracteres. Las acciones y notas se escriben en `audit_logs`. `RESOLVED_ACTIONED` registra que la revisión concluyó con acción, pero la imposición de una sanción sigue siendo una operación administrativa separada.
 

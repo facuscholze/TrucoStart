@@ -658,3 +658,31 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
   por `engines` de dependencias de terceros); `--no-experimental-webstorage` (rechazado: tapa la
   causa).
 - **Consecuencias:** quien tenga otra versión necesita `nvm use` o `fnm use`. `@types/node` pasa a 26.
+
+---
+
+## ADR-041: Un solo generador UUIDv7 monotónico y orden de negocio por tiempo + id
+
+- **Fecha:** 2026-12-04
+- **Estado:** Aceptado
+- **Contexto:** la API y el game-server tenían cada uno su `generateUuidV7`. El de la API sorteaba el
+  contador de 12 bits y volvía a 0 al desbordar, así que dos ids del mismo milisegundo podían salir
+  al revés. El del game-server no tenía contador. Varios listados ordenaban o paginaban por `id`
+  dando por hecho que el id sigue el orden de creación (ISSUE-028). Entre procesos esa suposición no
+  vale: dos réplicas con relojes desfasados generan ids cruzados.
+- **Decisión:**
+  1. Un solo generador, `generateUuidV7` en `@truco/shared`, con la API web de crypto. Lo usan la
+     API, el game-server y los scripts. Las copias se borran.
+  2. Dentro de un proceso es monotónico (RFC 9562, método 1): el contador arranca al azar en la
+     mitad baja y, si se agota, el id pasa al milisegundo siguiente. Un retroceso del reloj de menos
+     de 10 s mantiene el orden. Uno mayor se toma como reloj inyectado de tests y se respeta.
+  3. El orden de negocio no sale del id. Los listados que el usuario o el panel recorren ordenan por
+     su columna de tiempo (`created_at`, o el fin de la partida en el historial) y desempatan por
+     `id`. El cursor es compuesto, `<ms>~<id>`, y se valida con Zod en `@truco/shared`.
+- **Alternativas consideradas:** un contador global en Redis (rechazado: una llamada de red por id
+  y un punto único de falla); seguir paginando por id con el generador corregido (rechazado: no
+  ordena entre procesos); cursor opaco en base64 (rechazado: el par legible es más fácil de depurar y
+  Zod lo valida igual).
+- **Consecuencias:** cambia el formato de `cursor` y `nextCursor` en los listados afectados (ver
+  `docs/API.md`). Un cursor con el formato anterior no pasa la validación de Zod. Los
+  listados de presentación que ordenan por id siguen igual (ISSUE-028).

@@ -165,7 +165,6 @@ describe('M7 — panel administrativo: RBAC, 2FA, sanciones, replay y auditoría
   }
 
   const BOUNDARY_MS = Date.UTC(2026, 9, 1, 12, 0, 0);
-  // Ids v7 fijos: tres filas comparten la fecha del borde de página y la última tiene el id más alto.
   const pagingRows = (prefix: string) =>
     [
       { id: `${prefix}-0000-7000-8000-000000000001`, at: new Date(BOUNDARY_MS + 1_000) },

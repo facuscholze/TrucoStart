@@ -1,4 +1,3 @@
-/** Retroceso de reloj que se absorbe sin perder el orden; uno mayor es un reloj inyectado. */
 const MAX_CLOCK_ROLLBACK_MS = 10_000;
 const COUNTER_MAX = 0x0fff;
 
@@ -8,8 +7,7 @@ let counter = 0;
 /**
  * UUIDv7 de RFC 9562: 48 bits de milisegundos, 12 bits de contador y 62 bits al azar.
  * Mientras los llamadores del proceso compartan un reloj que no retroceda más de 10 s, los ids salen
- * en orden estricto (método 1 de la sección 6.2): el contador arranca al azar en la mitad baja y, si
- * se agota, el id toma el milisegundo siguiente. Entre procesos no hay orden: lo que dependa del
+ * en orden estricto (método 1 de la sección 6.2). Entre procesos no hay orden: lo que dependa del
  * orden usa una columna de tiempo (ISSUE-028).
  */
 export function generateUuidV7(nowMs = Date.now()): string {

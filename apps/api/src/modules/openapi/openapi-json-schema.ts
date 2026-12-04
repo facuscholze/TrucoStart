@@ -83,10 +83,8 @@ export const ADMIN_SECURITY = [{ adminAccessCookie: [] }];
 
 const TIME_ID_CURSOR_PATTERN = '^\\d{1,15}~[0-9a-fA-F-]{36}$';
 
-/** `nextCursor` con forma de `TimeIdCursor` de `@truco/shared`. */
 export const nullableTimeIdCursor = { type: ['string', 'null'], pattern: TIME_ID_CURSOR_PATTERN };
 
-/** Parámetro `cursor` que recibe el `nextCursor` de la página anterior. */
 export const timeIdCursorQuery = {
   name: 'cursor',
   in: 'query',

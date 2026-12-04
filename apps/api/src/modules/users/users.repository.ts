@@ -343,7 +343,6 @@ export class UsersRepository {
     const conditions = [
       eq(matchPlayersTable.userId, params.userId),
       eq(matchesTable.isPractice, false),
-      // Sin fecha de fin la partida no terminó y no tiene lugar en el orden del historial.
       isNotNull(matchesTable.endedAt),
     ];
     if (params.cursor) conditions.push(afterCursor(MATCH_HISTORY_ORDER, params.cursor));

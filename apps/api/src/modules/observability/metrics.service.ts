@@ -48,7 +48,7 @@ export interface GameServerMetricsSnapshot {
   readonly reconnections: number;
   readonly wsErrors: number;
   readonly actionLatencyMs: { readonly action: string; readonly p95: number }[];
-  readonly redisErrors?: readonly RedisErrorCount[];
+  readonly redisErrors?: readonly RedisErrorCount[] | Readonly<Record<string, number>>;
 }
 
 @Injectable()
@@ -132,7 +132,6 @@ export class MetricsService implements OnApplicationShutdown {
       }
       this.registry.set('truco_ws_reconnections_total', snapshot.reconnections);
       this.registry.set('truco_ws_errors_total', snapshot.wsErrors);
-      // Un game-server anterior en un despliegue escalonado no lo manda, o lo manda sin `kind`.
       if (Array.isArray(snapshot.redisErrors)) this.setRedisErrors(snapshot.redisErrors);
       for (const entry of snapshot.actionLatencyMs) {
         this.registry.observe('truco_action_duration_seconds', entry.p95 / 1000, {

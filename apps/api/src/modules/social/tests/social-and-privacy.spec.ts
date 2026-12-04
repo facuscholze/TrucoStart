@@ -674,7 +674,6 @@ describe('M9a social graph, privacy and invitations', () => {
   });
   it('lista las notificaciones por fecha y pagina sin perder ninguna aunque el id no siga el orden (ISSUE-028)', async () => {
     const reader = await register('M9Lector');
-    // Dos réplicas de la API: la notificación más nueva trae el id más chico.
     const older = { id: '019a0000-0000-7000-8000-000000000002', createdAt: new Date(clockMs) };
     const newer = { id: '019a0000-0000-7000-8000-000000000001', createdAt: new Date(clockMs + 1) };
     await dbHandle.db.insert(socialNotificationsTable).values(

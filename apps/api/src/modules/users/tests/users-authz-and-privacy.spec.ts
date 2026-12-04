@@ -391,7 +391,6 @@ describe('M3 Resource Authorization (User A vs User B), Privacy, Export, Deletio
       cookie: buildCookieHeader(extractAuthCookies(reg.headers['set-cookie']).map),
     };
 
-    // Ids v7 fijos de un game-server atrasado: la partida que terminó última tiene el id más bajo.
     const endMs = Date.UTC(2026, 9, 1, 12, 0, 0);
     const expected = [
       { id: '0192dddd-0000-7000-8000-000000000001', endedAt: new Date(endMs + 1_000) },

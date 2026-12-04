@@ -115,8 +115,7 @@ function waitingRoom() {
   );
 }
 
-// `act` asíncrono vacía renders, efectos y respuestas resueltas hasta que no queda trabajo; un
-// timer real puede cortar entre el commit y su efecto y dejar un pedido para el `rerender`.
+// `act` asíncrono vacía renders, efectos y respuestas resueltas hasta que no queda trabajo.
 const settle = () => act(async () => {});
 
 beforeEach(() => {

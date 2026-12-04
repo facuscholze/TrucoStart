@@ -240,8 +240,17 @@ async function seedAdminPanelFixtures(
     })
     .onConflictDoNothing();
 
-  // Torneo terminado con cuadro: sin cruces el detalle muestra el vacío y axe no mide la llave.
-  // Terminado y no en juego para que el mantenimiento de torneos no lo toque.
+  await seedFinishedBracketTournament(dbHandle, now);
+
+  process.stdout.write(
+    `E2E_ADMIN_READY email=${E2E_ADMIN_EMAIL} password=${E2E_ADMIN_PASSWORD} role=ADMIN match=${E2E_MATCH_ID} permissions=${ADMIN_ROLE_PERMISSIONS.ADMIN.length}\n`,
+  );
+}
+
+async function seedFinishedBracketTournament(
+  dbHandle: Awaited<ReturnType<typeof createAdaptiveTestDatabase>>,
+  now: Date,
+) {
   const [ruleset] = await dbHandle.db
     .select({ id: rulesetsTable.id })
     .from(rulesetsTable)
@@ -323,10 +332,6 @@ async function seedAdminPanelFixtures(
       coins: 100,
     })
     .onConflictDoNothing();
-
-  process.stdout.write(
-    `E2E_ADMIN_READY email=${E2E_ADMIN_EMAIL} password=${E2E_ADMIN_PASSWORD} role=ADMIN match=${E2E_MATCH_ID} permissions=${ADMIN_ROLE_PERMISSIONS.ADMIN.length}\n`,
-  );
 }
 
 async function main() {

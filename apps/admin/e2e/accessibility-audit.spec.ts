@@ -200,8 +200,6 @@ test('audita el panel admin — WCAG 2.2 A/AA, teclado y responsive', async ({ p
         await scan(label);
       }
 
-      // Seguimos en Ligas. La auditoría de la liga y el cuadro del torneo son tarjetas que
-      // se abren desde la fila: sin abrirlas, axe no ve sus textos de contraste bajo.
       await page
         .getByRole('row')
         .filter({ hasText: LEAGUE_NAME })
@@ -273,10 +271,6 @@ test('audita el panel admin — WCAG 2.2 A/AA, teclado y responsive', async ({ p
   ).toEqual([]);
 });
 
-/**
- * El torneo con cuadro lo siembra `e2e-stack.ts`; la liga se crea por la API pública.
- * Idempotente: una corrida repetida sobre el mismo stack reutiliza la que ya existe.
- */
 async function ensureLeagueRow(ctx: APIRequestContext): Promise<void> {
   const leagues = await ctx.get(`${API_BASE}/v1/leagues`);
   expect(leagues.status(), await leagues.text()).toBe(200);

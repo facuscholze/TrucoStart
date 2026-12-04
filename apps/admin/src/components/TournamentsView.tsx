@@ -219,7 +219,7 @@ export function TournamentsView({
                     key={match.id}
                     className="rounded-xl border border-ivory/10 bg-surface/40 p-3 text-sm"
                   >
-                    <p className="text-xs uppercase tracking-wide text-ivory/50">
+                    <p className="text-xs uppercase tracking-wide text-ivory/60">
                       {match.bracket === 'WINNERS'
                         ? 'Llave de ganadores'
                         : match.bracket === 'LOSERS'

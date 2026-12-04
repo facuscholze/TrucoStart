@@ -57,7 +57,10 @@ describe('errores de Redis', () => {
       'presence',
       'rate-limit',
     ]);
-    expect(reporter.counts()).toEqual({ 'rate-limit': 3, presence: 1 });
+    expect(reporter.counts()).toEqual([
+      { client: 'rate-limit', kind: 'connection', total: 3 },
+      { client: 'presence', kind: 'connection', total: 1 },
+    ]);
   });
 
   it('cuenta una sola vez el mismo error reenviado por la cola', () => {
@@ -69,7 +72,19 @@ describe('errores de Redis', () => {
     client.emit('error', error);
     queue.emit('error', error);
 
-    expect(reporter.counts()).toEqual({ 'rate-limit': 1 });
+    expect(reporter.counts()).toEqual([{ client: 'rate-limit', kind: 'connection', total: 1 }]);
+  });
+
+  it('separa los errores de conexión de los demás errores del cliente (ISSUE-027)', () => {
+    const { reporter, client } = setup();
+    client.emit('error', redisError());
+    client.emit('error', Object.assign(new Error('Connection is closed.'), {}));
+    client.emit('error', new Error('Missing lock for job 3. moveToFinished'));
+
+    expect(reporter.counts()).toEqual([
+      { client: 'rate-limit', kind: 'connection', total: 2 },
+      { client: 'rate-limit', kind: 'other', total: 1 },
+    ]);
   });
 });
 
@@ -77,9 +92,11 @@ describe('MetricsRegistry', () => {
   it('publica un contador fijado con set (valores copiados de otro proceso)', () => {
     const registry = new MetricsRegistry(API_METRIC_DEFINITIONS);
     registry.set('truco_ws_errors_total', 7);
-    registry.set('truco_redis_errors_total', 2, { client: 'game-store' });
+    registry.set('truco_redis_errors_total', 2, { client: 'game-store', kind: 'connection' });
 
     expect(registry.render()).toContain('truco_ws_errors_total 7');
-    expect(registry.render()).toContain('truco_redis_errors_total{client="game-store"} 2');
+    expect(registry.render()).toContain(
+      'truco_redis_errors_total{client="game-store",kind="connection"} 2',
+    );
   });
 });

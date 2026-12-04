@@ -50,4 +50,22 @@ describe('generateUuidV7 (ISSUE-028)', () => {
 
     expect(timestampOf(generateUuidV7(past))).toBe(past);
   });
+
+  it('ordena dos relojes fraccionarios del mismo milisegundo', () => {
+    const base = 1_950_000_000_000;
+    for (let i = 0; i < 2_000; i += 1) {
+      const ms = base + i * 20;
+      const first = generateUuidV7(ms + 0.1);
+      const second = generateUuidV7(ms + 0.6);
+      expect(second > first, `${first} vs ${second}`).toBe(true);
+      expect(timestampOf(second)).toBe(ms);
+    }
+  });
+
+  it('lleva un reloj negativo al inicio de la época', () => {
+    const id = generateUuidV7(-1);
+
+    expect(id).toMatch(UUID_V7);
+    expect(timestampOf(id)).toBe(0);
+  });
 });

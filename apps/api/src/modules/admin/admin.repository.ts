@@ -1,7 +1,7 @@
+import { generateUuidV7 } from '@truco/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import type { SanctionType } from '@truco/shared';
 import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import { type AppDatabase, DRIZZLE_DB } from '../../db/database.provider.js';
 import {
   adminSessionsTable,

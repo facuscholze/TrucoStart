@@ -16,9 +16,9 @@ import {
   type SanctionType,
   maskEmail,
   SANCTION_TYPE_LABELS_ES_AR,
+  generateUuidV7,
 } from '@truco/shared';
 import { DomainApiException } from '../../common/api-exception.js';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import { AuditRepository } from '../audit/audit.repository.js';
 import type { AdminPrincipal } from './admin-auth.service.js';
 import { ADMIN_RUNTIME_CONFIG, type AdminRuntimeConfig } from './admin.config.js';

@@ -17,9 +17,9 @@ import {
   type LeaderboardQuery,
   type LeaderboardResponse,
   type PlayerRatingResponse,
+  generateUuidV7,
 } from '@truco/shared';
 import { DomainApiException } from '../../common/api-exception.js';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import { type AppDatabase, type AppTransaction, DRIZZLE_DB } from '../../db/database.provider.js';
 import {
   auditLogsTable,

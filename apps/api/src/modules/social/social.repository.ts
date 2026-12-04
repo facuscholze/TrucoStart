@@ -1,3 +1,4 @@
+import { generateUuidV7 } from '@truco/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   FriendListItem,
@@ -25,7 +26,6 @@ import {
   sql,
 } from 'drizzle-orm';
 import { DomainApiException } from '../../common/api-exception.js';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import { type AppDatabase, DRIZZLE_DB } from '../../db/database.provider.js';
 import {
   friendshipsTable,

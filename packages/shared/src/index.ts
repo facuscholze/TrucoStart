@@ -6,6 +6,7 @@ export * from './constants/app.js';
 export * from './env/env.schema.js';
 export * from './errors/error-codes.js';
 export * from './http/health.schema.js';
+export * from './ids/uuidv7.js';
 export * from './legal/legal.schema.js';
 export * from './lobby/game-mode.js';
 export * from './lobby/lobby.schema.js';

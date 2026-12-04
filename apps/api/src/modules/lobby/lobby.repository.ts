@@ -6,10 +6,10 @@ import {
   type ListTablesQuery,
   type RulesetCode,
   type TableVisibility,
+  generateUuidV7,
 } from '@truco/shared';
 import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { DomainApiException } from '../../common/api-exception.js';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import { type AppDatabase, DRIZZLE_DB } from '../../db/database.provider.js';
 import {
   friendshipsTable,

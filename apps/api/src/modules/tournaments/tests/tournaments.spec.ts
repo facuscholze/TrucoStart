@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { buildTournamentTopology, simulateTournament } from '@truco/shared';
+import { buildTournamentTopology, simulateTournament, generateUuidV7 } from '@truco/shared';
 import {
   createAdaptiveTestDatabase,
   type AppDatabase,
@@ -24,7 +24,6 @@ import {
   walletAccountsTable,
   walletTransactionsTable,
 } from '../../../db/schema/index.js';
-import { generateUuidV7 } from '../../../common/uuidv7.js';
 import { AuditRepository } from '../../audit/audit.repository.js';
 import { InMemoryRateLimitStore } from '../../../common/rate-limit/in-memory-rate-limit-store.js';
 import { buildLobbyRuntimeConfigFromEnv } from '../../lobby/lobby.config.js';

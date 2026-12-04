@@ -1,3 +1,4 @@
+import { generateUuidV7 } from '@truco/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createAdaptiveTestDatabase,
@@ -5,7 +6,6 @@ import {
   type DatabaseConnectionHandle,
 } from '../../../db/database.provider.js';
 import { profilesTable, usersTable, walletAccountsTable } from '../../../db/schema/index.js';
-import { generateUuidV7 } from '../../../common/uuidv7.js';
 import { AuditRepository } from '../../audit/audit.repository.js';
 import { InMemoryRateLimitStore } from '../../../common/rate-limit/in-memory-rate-limit-store.js';
 import type { AuthenticatedPrincipal } from '../../auth/guards/session-auth.guard.js';

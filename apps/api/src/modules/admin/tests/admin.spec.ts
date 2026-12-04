@@ -1,9 +1,8 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { ADMIN_ROLE_PERMISSIONS, ADMIN_SESSION_COOKIE_NAME } from '@truco/shared';
+import { ADMIN_ROLE_PERMISSIONS, ADMIN_SESSION_COOKIE_NAME, generateUuidV7 } from '@truco/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp } from '../../../bootstrap.js';
-import { generateUuidV7 } from '../../../common/uuidv7.js';
 import {
   createAdaptiveTestDatabase,
   type DatabaseConnectionHandle,

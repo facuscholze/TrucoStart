@@ -1,9 +1,8 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { ACCESS_COOKIE_NAME, REFRESH_COOKIE_NAME } from '@truco/shared';
+import { ACCESS_COOKIE_NAME, REFRESH_COOKIE_NAME, generateUuidV7 } from '@truco/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp } from '../../../bootstrap.js';
-import { generateUuidV7 } from '../../../common/uuidv7.js';
 import {
   createAdaptiveTestDatabase,
   type DatabaseConnectionHandle,

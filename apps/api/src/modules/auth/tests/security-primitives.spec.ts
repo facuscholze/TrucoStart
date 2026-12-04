@@ -1,5 +1,5 @@
+import { generateUuidV7 } from '@truco/shared';
 import { describe, expect, it } from 'vitest';
-import { generateUuidV7 } from '../../../common/uuidv7.js';
 import { SimulatedCaptchaVerifier } from '../providers/captcha.verifier.js';
 import { ConsoleEmailProvider } from '../providers/email.provider.js';
 import {

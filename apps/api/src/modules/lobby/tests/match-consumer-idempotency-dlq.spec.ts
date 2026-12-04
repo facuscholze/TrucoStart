@@ -4,11 +4,11 @@ import {
   MATCH_LIFECYCLE_DLQ_NAME,
   MATCH_LIFECYCLE_QUEUE_NAME,
   type MatchCompletedLifecycleEvent,
+  generateUuidV7,
 } from '@truco/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp } from '../../../bootstrap.js';
-import { generateUuidV7 } from '../../../common/uuidv7.js';
 import {
   createAdaptiveTestDatabase,
   type DatabaseConnectionHandle,

@@ -17,7 +17,7 @@ async function main() {
   });
   const db = handle.db;
   const { usersTable, profilesTable, rulesetsTable } = await import('../../src/db/schema/index.js');
-  const { generateUuidV7 } = await import('../../src/common/uuidv7.js');
+  const { generateUuidV7 } = await import('@truco/shared');
   const { PasswordHasher } = await import('../../src/modules/auth/security/password-hasher.js');
   const { AR_STANDARD_V1 } = await import('@truco/engine');
 

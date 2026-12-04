@@ -20,6 +20,7 @@ import {
   previousLeagueDivision,
   resolveMovements,
   type LeaguePromotionRules,
+  generateUuidV7,
 } from '@truco/shared';
 import { eq } from 'drizzle-orm';
 import { DomainApiException } from '../../common/api-exception.js';
@@ -27,7 +28,6 @@ import {
   RATE_LIMIT_STORE,
   type RateLimitStore,
 } from '../../common/rate-limit/rate-limit-store.interface.js';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import type { AppTransaction } from '../../db/database.provider.js';
 import {
   cosmeticCatalogTable,

@@ -1,8 +1,8 @@
+import { generateUuidV7 } from '@truco/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApiApp } from '../../../bootstrap.js';
-import { generateUuidV7 } from '../../../common/uuidv7.js';
 import { TEST_LEGAL_ACCEPTANCE } from '../../../common/testing/legal-acceptance.fixture.js';
 import {
   createAdaptiveTestDatabase,

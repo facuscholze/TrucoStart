@@ -10,10 +10,13 @@ import type {
   ProgressionNotification,
   ProgressionSummary,
 } from '@truco/shared';
-import { ProgressionConditionSchema, ProgressionMissionPeriodSchema } from '@truco/shared';
+import {
+  ProgressionConditionSchema,
+  ProgressionMissionPeriodSchema,
+  generateUuidV7,
+} from '@truco/shared';
 import { and, asc, desc, eq, gt, gte, isNull, lt, lte, sql } from 'drizzle-orm';
 import { DomainApiException } from '../../common/api-exception.js';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import { type AppDatabase, type AppTransaction, DRIZZLE_DB } from '../../db/database.provider.js';
 import type { WalletTransactionKind } from '../../db/schema/progression.schema.js';
 import {

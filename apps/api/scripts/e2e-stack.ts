@@ -1,5 +1,5 @@
 import { createGameServer, InMemoryMatchLifecycleBus } from '@truco/game-server';
-import { ADMIN_ROLE_PERMISSIONS } from '@truco/shared';
+import { ADMIN_ROLE_PERMISSIONS, generateUuidV7 } from '@truco/shared';
 import { eq } from 'drizzle-orm';
 import {
   adminTwoFactorTable,
@@ -12,7 +12,6 @@ import {
 } from '../src/db/schema/index.js';
 import { PasswordHasher } from '../src/modules/auth/security/password-hasher.js';
 import { encryptTotpSecret } from '../src/modules/admin/security/totp.js';
-import { generateUuidV7 } from '../src/common/uuidv7.js';
 import { createApiApp } from '../src/bootstrap.js';
 import { createAdaptiveTestDatabase } from '../src/db/database.provider.js';
 import { HttpGameRoomProvisioner } from '../src/modules/lobby/ports/game-room-provisioner.js';

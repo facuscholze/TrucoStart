@@ -1,5 +1,3 @@
-import { randomBytes } from 'node:crypto';
-
 /** Retroceso de reloj que se absorbe sin perder el orden; uno mayor es un reloj inyectado. */
 const MAX_CLOCK_ROLLBACK_MS = 10_000;
 const COUNTER_MAX = 0x0fff;
@@ -14,7 +12,7 @@ let counter = 0;
  * Entre procesos no hay orden: lo que dependa del orden usa una columna de tiempo (ISSUE-028).
  */
 export function generateUuidV7(nowMs = Date.now()): string {
-  const rand = randomBytes(10);
+  const rand = globalThis.crypto.getRandomValues(new Uint8Array(10));
 
   if (nowMs > lastTimestampMs || nowMs < lastTimestampMs - MAX_CLOCK_ROLLBACK_MS) {
     lastTimestampMs = nowMs;
@@ -43,6 +41,6 @@ export function generateUuidV7(nowMs = Date.now()): string {
   bytes[8] = 0x80 | (rand[2]! & 0x3f);
   bytes.set(rand.subarray(3, 10), 9);
 
-  const hex = Buffer.from(bytes).toString('hex');
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }

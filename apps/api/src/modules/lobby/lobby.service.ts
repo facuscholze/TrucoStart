@@ -25,13 +25,13 @@ import {
   type TableVisibility,
   teamForSeat,
   verifyTableInviteToken,
+  generateUuidV7,
 } from '@truco/shared';
 import { DomainApiException } from '../../common/api-exception.js';
 import {
   RATE_LIMIT_STORE,
   type RateLimitStore,
 } from '../../common/rate-limit/rate-limit-store.interface.js';
-import { generateUuidV7 } from '../../common/uuidv7.js';
 import { AuditRepository } from '../audit/audit.repository.js';
 import type { RequestClientMeta } from '../auth/auth.config.js';
 import type { AuthenticatedPrincipal } from '../auth/guards/session-auth.guard.js';

@@ -1,6 +1,7 @@
 import { buildLoggerOptions, initializeTracing, parseServerEnv } from '@truco/shared';
 import pino from 'pino';
 import { BullMqMatchLifecyclePublisher } from './events/match-lifecycle-publisher.js';
+import { redisErrors } from './redis-client.js';
 import { createHttpModerationLookup } from './rooms/http-moderation-lookup.js';
 import { createGameServer } from './server.js';
 import { RedisGameStore } from './store/redis-game-store.js';
@@ -8,6 +9,7 @@ import { RedisGameStore } from './store/redis-game-store.js';
 async function main(): Promise<void> {
   const env = parseServerEnv(process.env);
   const logger = pino(buildLoggerOptions({ service: 'game-server', level: env.LOG_LEVEL }));
+  redisErrors.setLogger(logger);
   await initializeTracing(
     {
       OTEL_EXPORTER_OTLP_ENDPOINT: env.OTEL_EXPORTER_OTLP_ENDPOINT,

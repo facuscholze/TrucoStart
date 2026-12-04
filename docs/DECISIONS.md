@@ -624,3 +624,14 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
   4. Si el store falla o no responde en 500 ms, el pedido pasa y queda un error en el log. Los límites propios de cada módulo no cambian.
 - **Alternativas consideradas:** un solo tope para IP y cuenta (rechazado: con 120 por IP se bloquea a quienes comparten conexión); fallar cerrado si Redis cae (rechazado: convierte una caída de Redis en una caída total); un guard de Nest (rechazado: no ve las rutas inexistentes y corre después de leer el cuerpo).
 - **Consecuencias:** las herramientas que generan carga desde una sola IP (E2E, k6) tienen que elevar los topes por entorno. No protege contra ataques volumétricos: eso sigue siendo del borde (Cloudflare). Un replay de una RPC interna dentro de la ventana de reloj no cuenta contra el límite, aunque el controlador lo rechaza por nonce.
+
+---
+
+## ADR-039: El lobby cierra sus sockets y espera la presencia antes del cierre HTTP
+
+- **Fecha:** 2026-12-03
+- **Estado:** Aceptado
+- **Contexto:** el gateway del lobby desconectaba los sockets en `onApplicationShutdown`. Nest ejecuta ese hook después de cerrar el servidor HTTP, y el cierre HTTP espera a que no queden conexiones: con un socket del lobby conectado, `app.close()` no terminaba nunca. Además las escrituras de presencia de cada desconexión no se esperaban, y llegaban a un cliente de Redis que se estaba cerrando (`write ECONNABORTED`, ISSUE-023).
+- **Decisión:** el gateway pasa a `beforeApplicationShutdown`. Ahí desconecta los sockets y espera las operaciones de presencia en vuelo. Los stores y la base se cierran después, en `onApplicationShutdown`, como antes.
+- **Alternativas consideradas:** esperar dentro de `onApplicationShutdown` (rechazado: Nest corre en paralelo los hooks de un mismo módulo, así que no demora el cierre del store, y el servidor HTTP seguiría colgado); `forceCloseConnections` en Fastify (rechazado: corta también los pedidos HTTP en curso); sólo registrar el error (rechazado: esconde la escritura tardía).
+- **Consecuencias:** el apagado tarda lo que tarden las escrituras de presencia. Con Redis caído, ioredis las rechaza tras sus reintentos. Con un Redis que acepta la conexión y no responde, el apagado puede demorarse hasta que el orquestador corte el proceso.

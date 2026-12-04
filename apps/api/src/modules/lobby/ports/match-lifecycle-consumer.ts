@@ -4,8 +4,13 @@ import {
   type MatchLifecycleEvent,
   MatchLifecycleEventSchema,
 } from '@truco/shared';
-import { Queue, Worker } from 'bullmq';
-import { Redis } from 'ioredis';
+import type { Queue, Worker } from 'bullmq';
+import type { Redis } from 'ioredis';
+import {
+  createRedisClient,
+  createRedisQueue,
+  createRedisWorker,
+} from '../../../common/redis/redis-client.js';
 
 export const MATCH_LIFECYCLE_CONSUMER = Symbol('MATCH_LIFECYCLE_CONSUMER');
 
@@ -162,9 +167,13 @@ export class BullMqMatchLifecycleConsumer implements MatchLifecycleConsumer {
 
   async start(handler: MatchLifecycleEventHandler): Promise<void> {
     if (this.worker || this.closed) return;
-    this.workerConn = new Redis(this.redisUrl, { maxRetriesPerRequest: null });
-    this.dlqConn = new Redis(this.redisUrl, { maxRetriesPerRequest: null });
-    this.dlqQueue = new Queue(this.dlqQueueName, {
+    this.workerConn = createRedisClient('lifecycle-worker', this.redisUrl, {
+      maxRetriesPerRequest: null,
+    });
+    this.dlqConn = createRedisClient('lifecycle-dlq', this.redisUrl, {
+      maxRetriesPerRequest: null,
+    });
+    this.dlqQueue = createRedisQueue('lifecycle-dlq', this.dlqQueueName, {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       connection: this.dlqConn as any,
       defaultJobOptions: {
@@ -173,7 +182,8 @@ export class BullMqMatchLifecycleConsumer implements MatchLifecycleConsumer {
       },
     });
 
-    this.worker = new Worker(
+    this.worker = createRedisWorker(
+      'lifecycle-worker',
       this.queueName,
       async (job) => {
         const parsed = MatchLifecycleEventSchema.parse(job.data);

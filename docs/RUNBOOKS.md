@@ -58,20 +58,21 @@ curl -H 'x-correlation-id: debug-0001' http://localhost:3001/v1/health
 
 `GET /v1/metrics` (API) expone:
 
-| Métrica                                                        | Tipo          | Qué mide                                |
-| -------------------------------------------------------------- | ------------- | --------------------------------------- |
-| `truco_http_requests_total{method,route,status}`               | counter       | Requests por ruta declarada y estado    |
-| `truco_http_request_duration_seconds`                          | histogram     | Latencia HTTP                           |
-| `truco_http_errors_total{error_code}`                          | counter       | Errores por código                      |
-| `truco_active_matches`                                         | gauge         | Partidas sin terminar                   |
-| `truco_open_reports`                                           | gauge         | Reportes `OPEN`/`IN_REVIEW`             |
-| `truco_admin_sessions_active`                                  | gauge         | Sesiones del panel vigentes             |
-| `truco_jobs_pending{queue}` / `truco_jobs_failed_total{queue}` | gauge/counter | Cola BullMQ `match-lifecycle`           |
-| `truco_ws_connections`                                         | gauge         | Conexiones WS (desde el game-server)    |
-| `truco_rooms_by_status{status}`                                | gauge         | Salas por estado (desde el game-server) |
-| `truco_ws_reconnections_total`                                 | counter       | Reconexiones aceptadas                  |
-| `truco_ws_errors_total`                                        | counter       | Errores de WebSocket                    |
-| `truco_action_duration_seconds{action}`                        | histogram     | Latencia de acciones de juego           |
+| Métrica                                                        | Tipo          | Qué mide                                         |
+| -------------------------------------------------------------- | ------------- | ------------------------------------------------ |
+| `truco_http_requests_total{method,route,status}`               | counter       | Requests por ruta declarada y estado             |
+| `truco_http_request_duration_seconds`                          | histogram     | Latencia HTTP                                    |
+| `truco_http_errors_total{error_code}`                          | counter       | Errores por código                               |
+| `truco_active_matches`                                         | gauge         | Partidas sin terminar                            |
+| `truco_open_reports`                                           | gauge         | Reportes `OPEN`/`IN_REVIEW`                      |
+| `truco_admin_sessions_active`                                  | gauge         | Sesiones del panel vigentes                      |
+| `truco_jobs_pending{queue}` / `truco_jobs_failed_total{queue}` | gauge/counter | Cola BullMQ `match-lifecycle`                    |
+| `truco_ws_connections`                                         | gauge         | Conexiones WS (desde el game-server)             |
+| `truco_rooms_by_status{status}`                                | gauge         | Salas por estado (desde el game-server)          |
+| `truco_ws_reconnections_total`                                 | counter       | Reconexiones aceptadas                           |
+| `truco_ws_errors_total`                                        | counter       | Errores de WebSocket                             |
+| `truco_action_duration_seconds{action}`                        | histogram     | Latencia de acciones de juego                    |
+| `truco_redis_errors_total{client}`                             | counter       | Errores de conexión de Redis (API y game-server) |
 
 - **Protección:** `Authorization: Bearer $METRICS_TOKEN`. Sin token configurado responde
   **503** (falla cerrado); con token inválido, **401**. La comparación es en tiempo constante.

@@ -301,7 +301,7 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 ### ISSUE-021: Los E2E del panel administrativo fallan
 
 - **Severidad:** Media (accesibilidad real y una prueba que no está en CI, así que nadie lo veía).
-- **Estado:** Abierto (2026-12-02). Reproducido igual en `main` (`47c293a`).
+- **Estado:** **Resuelto** (2026-12-03).
 - **Detalle:**
   1. `accessibility-audit.spec.ts`: contraste 3.85 (se exige 4.5) en texto de 10 px, color `#78837a`
      sobre `#122a22`.
@@ -314,8 +314,12 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   `apps/admin/src/components/primitives.tsx` (`IdChip`, 10 px). El panel declara `color-scheme: dark`
   y su CSS compilado no tiene `prefers-color-scheme`; medido en Chromium con tema claro y oscuro da
   lo mismo (`#78837a` sobre `#122a22`, 3,86). En otra máquina fallaría igual si se corriera.
-- **Arreglo probable:** subir el contraste, afinar el selector y esperar la ventana TOTP siguiente.
-  Después, sumar estas pruebas al CI.
+- **Resolución:** `text-ivory/60` en el chip (con `/45`, axe da 9 infracciones: detalle de reporte,
+  replay y fair play a 360, 768 y 1200 px; con `/60`, ninguna). Un solo aviso en pantalla, un
+  administrador de prueba por spec y job `admin-e2e` en el CI. El stack E2E siembra un caso de fair
+  play para que esa vista no se audite vacía.
+- **Sin medir:** las tablas de torneos y ligas con datos (`text-ivory/50` y `/55`). En el stack E2E
+  del panel esas vistas están vacías.
 
 ---
 
@@ -337,18 +341,80 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 
 ### ISSUE-023: `write ECONNABORTED` de ioredis sin manejar
 
-- **Severidad:** Baja en los tests (no los hace fallar). En el servidor queda sin registrar como
-  corresponde cualquier error de conexión.
+- **Severidad:** Baja en los tests. En el servidor, ningún error de conexión quedaba registrado.
+- **Estado:** **Resuelto** (2026-12-03).
+- **Causa 1:** ningún cliente de ioredis, cola ni worker registraba `on('error')`.
+  - Ahora cada app los crea en un solo archivo (`apps/api/src/common/redis/redis-client.ts` y
+    `apps/game-server/src/redis-client.ts`), con log acotado y `truco_redis_errors_total{client}`.
+- **Causa 2:** el apagado cerraba el cliente de presencia sin esperar las desconexiones del lobby.
+  - Arreglado en ADR-039. En `lobby-rate-limit-and-caps.spec.ts`, `ECONNABORTED` apareció en 10 de
+    12 corridas sin el arreglo y en 0 de 12 con él (PC con Windows).
+- **Encontrado al reproducirlo:** con un socket del lobby conectado, `app.close()` no terminaba
+  nunca. Lo corrige el mismo cambio (`lobby-shutdown-presence.spec.ts`).
+
+---
+
+### ISSUE-024: Avisos críticos y altos en herramientas de desarrollo
+
+- **Severidad:** Media. No entran en producción (`pnpm audit --prod` no da avisos), pero corren en
+  las PCs de desarrollo y en el CI.
+- **Estado:** Abierto (2026-12-03). Las cuatro correcciones exigen cambiar de versión mayor.
+- **Total de `pnpm audit`:** 3 críticos, 1 alto, 18 moderados y 2 bajos.
+
+| Severidad | Paquete  | Aviso               | Quién lo trae                                                                                    | Instalada | Vulnerable | Corregida |
+| --------- | -------- | ------------------- | ------------------------------------------------------------------------------------------------ | --------- | ---------- | --------- |
+| Crítica   | vitest   | GHSA-5xrq-8626-4rwp | Dependencia directa (raíz y paquetes con tests)                                                  | 2.1.9     | `<3.2.6`   | `>=3.2.6` |
+| Crítica   | tinypool | GHSA-5gmw-xhrv-c9v3 | `vitest@2.1.9 > tinypool`                                                                        | 1.1.1     | `<=2.1.0`  | `>=2.1.1` |
+| Crítica   | tinypool | GHSA-85c8-ppgw-ccpr | `vitest@2.1.9 > tinypool`                                                                        | 1.1.1     | `<2.1.2`   | `>=2.1.2` |
+| Alta      | vite     | GHSA-587h-7wmj-h5pm | `vitest@2.1.9 > vite`, también vía `@vitest/mocker` y `vite-node`. El de web y admin es `6.4.6`. | 5.4.21    | `<=6.4.3`  | `>=6.4.4` |
+
+- **Qué lo resuelve:** subir `vitest` a 3.2.6 o superior en todo el workspace, y verificar que con eso
+  `tinypool` y `vite` queden en las versiones corregidas.
+- **Visibilidad:** el CI corre `pnpm audit --audit-level=high` como paso informativo. El que bloquea
+  sigue siendo el de `--prod`.
+
+---
+
+### ISSUE-025: Los contadores copiados del game-server no salían en `/v1/metrics`
+
+- **Severidad:** Media (`truco_ws_errors_total`, `truco_ws_reconnections_total` y
+  `truco_jobs_failed_total` faltaban en la exposición, y una alerta sobre ellos no podía dispararse).
+- **Estado:** **Resuelto** (2026-12-03).
+- **Causa:** `MetricsRegistry.set` guardaba siempre en los gauges y `render` leía los contadores de
+  otro mapa.
+
+---
+
+### ISSUE-026: Los tests de `@truco/web` fallan con Node 25 o superior
+
+- **Severidad:** Baja (sólo en máquinas con esa versión; el CI usa Node 22).
 - **Estado:** Abierto (2026-12-03).
-- **Quién lo emite:** el proceso de Vitest de `@truco/api`, no el game-server ni la API en marcha.
-- **Cuándo:** durante `src/modules/lobby/tests/lobby-rate-limit-and-caps.spec.ts` (límite por IP en
-  `/lobby`). Es intermitente: corriendo ese archivo solo apareció en 2 de 6 intentos, y en 12 de 17
-  logs de la suite completa guardados en una PC con Windows.
-- **Traza:** `RedisUserPresenceStore.isOnline` (`redis-presence-store.ts:69`), que se llama desde
-  `handlePresenceDisconnect` del gateway de lobby al desconectarse los sockets.
-- **Causa probable (inferida, no comprobada):** el test desconecta los sockets y cierra la app sin
-  esperar esos manejadores, así que escriben en una conexión que se está cerrando.
-- **Por qué sale como «Unhandled error event»:** ningún cliente de ioredis de `apps/api` ni de
-  `apps/game-server` registra `on('error')`. La promesa sí está atrapada.
-- **Arreglo probable:** un `on('error')` con log en cada cliente, y que el apagado espere las
-  desconexiones pendientes.
+- **Detalle:** con Node 26.14.0 fallan 21 de 112 pruebas con `Cannot read properties of undefined
+(reading 'clear')`. Con `NODE_OPTIONS=--no-experimental-webstorage` pasan las 112. El `localStorage`
+  global de Node tapa al del entorno de pruebas.
+- **Arreglo probable:** fijar Node 22 (`.nvmrc` y `engines`) o pasar la opción en la config de Vitest.
+
+---
+
+### ISSUE-027: Detalles menores del apagado y de las métricas de Redis
+
+- **Severidad:** Baja.
+- **Estado:** Abierto (2026-12-03), señalados en la revisión de ADR-039.
+- `InternalNonceStoreService` cierra Redis en `onModuleDestroy`, antes de que se cierre HTTP: una RPC
+  interna que llegue en esa ventana falla. Ya pasaba; la espera de presencia alarga la ventana.
+- `truco_redis_errors_total{client="lifecycle-worker"}` cuenta todo `error` del worker de BullMQ,
+  incluidos fallos de bloqueo de jobs que no son de conexión. Conviene mirar el log antes de culpar a
+  Redis.
+
+---
+
+### ISSUE-028: UUIDv7 puede salir fuera de orden dentro del mismo milisegundo
+
+- **Severidad:** Baja (el id sigue siendo único; se pierde el orden entre dos del mismo milisegundo).
+- **Estado:** Abierto (2026-12-03). Anterior a `fix/admin-ci-and-redis-errors`.
+- **Causa:** `generateUuidV7` arranca el contador de 12 bits en un valor al azar y, al llegar a 4095,
+  vuelve a 0. Medido: 93 pares fuera de orden en 400.000.
+- **Efecto visible:** `database.spec.ts` falla de forma intermitente, cerca de 1 de cada 4096
+  corridas por par comparado.
+- **Arreglo probable:** reservar el bit alto del contador al sortear el valor inicial, o avanzar el
+  timestamp al desbordar.

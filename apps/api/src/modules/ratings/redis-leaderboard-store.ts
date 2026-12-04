@@ -1,4 +1,5 @@
-import { Redis } from 'ioredis';
+import type { Redis } from 'ioredis';
+import { createRedisClient } from '../../common/redis/redis-client.js';
 import type {
   LeaderboardChange,
   LeaderboardScore,
@@ -17,7 +18,7 @@ export class RedisLeaderboardStore implements LeaderboardStore {
   constructor(redisUrlOrClient: string | Redis, options: RedisLeaderboardStoreOptions = {}) {
     this.redis =
       typeof redisUrlOrClient === 'string'
-        ? new Redis(redisUrlOrClient, { maxRetriesPerRequest: 2 })
+        ? createRedisClient('leaderboard', redisUrlOrClient, { maxRetriesPerRequest: 2 })
         : redisUrlOrClient;
     this.prefix = options.keyPrefix ?? 'truco:ratings:';
   }

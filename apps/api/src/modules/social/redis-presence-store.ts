@@ -1,4 +1,5 @@
-import { Redis } from 'ioredis';
+import type { Redis } from 'ioredis';
+import { createRedisClient } from '../../common/redis/redis-client.js';
 import type { UserPresenceStore } from './presence-store.interface.js';
 
 const UPDATE_LEASE_SCRIPT = `
@@ -33,7 +34,7 @@ export class RedisUserPresenceStore implements UserPresenceStore {
     redisUrl: string,
     private readonly keyPrefix = 'truco:social:presence:',
   ) {
-    this.redis = new Redis(redisUrl, { maxRetriesPerRequest: 2 });
+    this.redis = createRedisClient('presence', redisUrl, { maxRetriesPerRequest: 2 });
   }
 
   async connect(userId: string, socketId: string, nowMs: number, ttlMs: number): Promise<void> {

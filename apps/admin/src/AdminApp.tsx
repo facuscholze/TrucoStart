@@ -425,8 +425,6 @@ export function AdminApp({
               role={session.role}
               replay={replay}
               busy={busy}
-              error={null}
-              notice={notice}
               actions={{
                 onBack: () => navigate({ name: 'reports', filters: {} }),
                 onClaim: (expectedVersion) =>

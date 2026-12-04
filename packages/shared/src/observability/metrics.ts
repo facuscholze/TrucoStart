@@ -96,6 +96,12 @@ export const API_METRIC_DEFINITIONS: readonly MetricDefinition[] = Object.freeze
     labelNames: ['action'],
     buckets: [0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1],
   },
+  {
+    name: 'truco_redis_errors_total',
+    help: 'Errores de conexión de Redis por cliente.',
+    type: 'counter',
+    labelNames: ['client'],
+  },
 ]);
 
 export const GAME_SERVER_METRIC_DEFINITIONS: readonly MetricDefinition[] = Object.freeze([
@@ -130,6 +136,12 @@ export const GAME_SERVER_METRIC_DEFINITIONS: readonly MetricDefinition[] = Objec
     labelNames: ['action'],
     buckets: [0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1],
   },
+  {
+    name: 'truco_redis_errors_total',
+    help: 'Errores de conexión de Redis por cliente.',
+    type: 'counter',
+    labelNames: ['client'],
+  },
 ]);
 
 function labelKey(labelNames: readonly string[], labels: MetricLabels): string {
@@ -158,10 +170,12 @@ export class MetricsRegistry {
     this.#counters.set(key, (this.#counters.get(key) ?? 0) + value);
   }
 
+  /** Fija un valor absoluto: un gauge, o un contador que acumula otro proceso. */
   set(name: string, value: number, labels: MetricLabels = {}): void {
     const definition = this.#definition(name);
     const key = `${definition.name}|${labelKey(definition.labelNames, labels)}`;
-    this.#gauges.set(key, value);
+    const target = definition.type === 'counter' ? this.#counters : this.#gauges;
+    target.set(key, value);
   }
 
   observe(name: string, value: number, labels: MetricLabels = {}): void {

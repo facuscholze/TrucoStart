@@ -51,16 +51,12 @@ export function ReportDetailView({
   actions,
   replay,
   busy,
-  error,
-  notice,
 }: {
   readonly detail: AdminReportDetail;
   readonly role: AdminRole;
   readonly actions: ReportDetailActions;
   readonly replay: AdminMatchReplay | null;
   readonly busy: boolean;
-  readonly error: string | null;
-  readonly notice: string | null;
 }) {
   const [note, setNote] = useState('');
   const [replayReason, setReplayReason] = useState('');
@@ -132,23 +128,6 @@ export function ReportDetailView({
           </p>
         )}
       </div>
-
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger-strong"
-        >
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p
-          role="status"
-          className="rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-sm text-success"
-        >
-          {notice}
-        </p>
-      )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">

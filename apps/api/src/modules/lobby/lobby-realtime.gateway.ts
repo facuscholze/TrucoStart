@@ -3,7 +3,7 @@ import {
   Inject,
   Injectable,
   type OnApplicationBootstrap,
-  type OnApplicationShutdown,
+  type BeforeApplicationShutdown,
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import {
@@ -80,12 +80,14 @@ function normalizeSocketIp(rawAddress: string | undefined): string {
 }
 
 @Injectable()
-export class LobbyRealtimeGateway implements OnApplicationBootstrap, OnApplicationShutdown {
+export class LobbyRealtimeGateway implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private io: SocketIoServer | null = null;
   private lobbyNsp: Namespace | null = null;
   private snapshotLoader: (() => Promise<PublicLobbyTableSummary[]>) | null = null;
   private presenceObserver: ((userId: string) => Promise<void>) | null = null;
   private closed = false;
+  /** Escrituras de presencia en vuelo: el apagado las espera antes de cerrar los stores. */
+  private readonly pendingPresence = new Set<Promise<void>>();
 
   constructor(
     @Inject(HttpAdapterHost) private readonly adapterHost: HttpAdapterHost,
@@ -170,19 +172,19 @@ export class LobbyRealtimeGateway implements OnApplicationBootstrap, OnApplicati
       if (!socialOnly) void socket.join(publicLobbyRoomName());
       if (userId) {
         void socket.join(userRoomName(userId));
-        void this.markPresenceConnected(userId, socket.id, true);
+        this.trackPresence(this.markPresenceConnected(userId, socket.id, true));
         socket.emit('social.pong', { serverAt: new Date().toISOString() });
         const presenceHeartbeat = setInterval(() => {
           socket.emit('social.ping', { serverAt: new Date().toISOString() });
         }, DEFAULT_SOCIAL_PRESENCE_HEARTBEAT_MS);
         presenceHeartbeat.unref?.();
         socket.on('social.heartbeat', () => {
-          void this.markPresenceConnected(userId, socket.id);
+          this.trackPresence(this.markPresenceConnected(userId, socket.id));
           socket.emit('social.pong', { serverAt: new Date().toISOString() });
         });
         socket.on('disconnect', () => {
           clearInterval(presenceHeartbeat);
-          void this.handlePresenceDisconnect(userId, socket.id);
+          this.trackPresence(this.handlePresenceDisconnect(userId, socket.id));
         });
       }
 
@@ -347,12 +349,21 @@ export class LobbyRealtimeGateway implements OnApplicationBootstrap, OnApplicati
     }
   }
 
-  async onApplicationShutdown(): Promise<void> {
+  /** Ni `markPresenceConnected` ni `handlePresenceDisconnect` rechazan. */
+  private trackPresence(operation: Promise<void>): void {
+    this.pendingPresence.add(operation);
+    void operation.finally(() => this.pendingPresence.delete(operation));
+  }
+
+  // Antes de que Nest cierre el servidor HTTP, que espera a que no queden conexiones, y de
+  // `onApplicationShutdown`, donde se cierran la base y los stores (ADR-039).
+  async beforeApplicationShutdown(): Promise<void> {
     if (this.closed || !this.io) return;
     this.closed = true;
     this.io.disconnectSockets(true);
     this.io.engine.close();
     this.lobbyNsp = null;
     this.io = null;
+    await Promise.all(this.pendingPresence);
   }
 }

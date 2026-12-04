@@ -4,6 +4,22 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-03 (panel en el CI y errores de Redis)
+
+### Agregado
+
+- Job `admin-e2e` en el CI: E2E del panel y axe a 360, 768 y 1200 px.
+- Métrica `truco_redis_errors_total{client}` y log `redis_client_error` (cliente, nombre y código).
+- Auditoría de dependencias de desarrollo como paso informativo (ISSUE-024).
+
+### Corregido
+
+- Contraste del identificador del panel y aviso duplicado al operar un caso (ISSUE-021).
+- `app.close()` colgado con sockets del lobby conectados y escrituras de presencia tardías (ADR-039).
+- Contadores ausentes en `/v1/metrics` (ISSUE-025).
+
+---
+
 ## [Unreleased] — 2026-11-26 (M10b, entrega 1: truco de 6 `3v3`)
 
 ### Agregado

@@ -1,5 +1,6 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
-import { Redis } from 'ioredis';
+import type { Redis } from 'ioredis';
+import { createRedisClient } from '../redis/redis-client.js';
 
 /** Consumo atómico de nonces para las RPC internas firmadas. */
 export interface InternalNonceStore {
@@ -36,7 +37,10 @@ export class RedisInternalNonceStore implements InternalNonceStore {
     redisUrl: string,
     private readonly prefix = 'truco:internal_rpc:nonce:',
   ) {
-    this.redis = new Redis(redisUrl, { maxRetriesPerRequest: 2, lazyConnect: false });
+    this.redis = createRedisClient('internal-nonce', redisUrl, {
+      maxRetriesPerRequest: 2,
+      lazyConnect: false,
+    });
   }
 
   async consume(nonce: string, ttlMs: number): Promise<boolean> {

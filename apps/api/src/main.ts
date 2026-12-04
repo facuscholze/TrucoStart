@@ -1,10 +1,13 @@
 import { buildLoggerOptions, initializeTracing, parseServerEnv } from '@truco/shared';
 import pino from 'pino';
 import { createApiApp } from './bootstrap.js';
+import { redisErrors } from './common/redis/redis-client.js';
 
 async function main(): Promise<void> {
   const env = parseServerEnv(process.env);
   const logger = pino(buildLoggerOptions({ service: 'api', level: env.LOG_LEVEL }));
+
+  redisErrors.setLogger(logger);
 
   // Trazas/errores: sólo se activan si están las variables y los paquetes instalados.
   await initializeTracing(

@@ -12,6 +12,9 @@ export default defineConfig({
     maxWorkers: MAX_WORKERS,
     include: ['src/**/*.spec.ts'],
     globalSetup: ['./src/db/tests/template-global-setup.ts'],
-    setupFiles: ['../../scripts/testing/require-real-services.mjs'],
+    setupFiles: [
+      '../../scripts/testing/isolate-test-env.mjs',
+      '../../scripts/testing/require-real-services.mjs',
+    ],
   },
 });

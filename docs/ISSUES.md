@@ -628,6 +628,25 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 
 ---
 
+### ISSUE-039: la migración `0015` tiene un `when` menor que `0014` y una base vieja puede saltearla
+
+- **Severidad:** Media (una base que la saltea queda sin el tipo de notificación de liga de M10b).
+- **Estado:** Abierto (2026-12-06). Se infirió leyendo el código y no se reprodujo.
+- **Detalle:**
+  - En `apps/api/drizzle/meta/_journal.json`, `0015_m10b_league_notification_types` tiene `when`
+    1795814334327 y `0014_m10b_leagues` tiene 1795814827296.
+  - El migrador de drizzle-orm (`pg-core/dialect.js`, `migrate`) lee el `created_at` de la última
+    migración aplicada y sólo aplica las que tienen un `when` mayor.
+  - Una base que aplicó `0014` antes de que existiera `0015` la saltea para siempre. Una base nueva
+    las aplica todas, porque compara contra la última aplicada antes de empezar.
+  - `drizzle-kit check` avisa del desorden.
+- **A decidir:** si se corrige el `when` de `0015`. Cambiarlo hace que las bases que ya la aplicaron
+  la vuelvan a aplicar: es idempotente, pero deja una fila de más en `__drizzle_migrations`. El plan
+  de M11a (M11a-0, parte B) agrega un test que exige `when` crecientes, con `0015` como única
+  excepción.
+
+---
+
 ### ISSUE-040: en torneos y ligas el ganador se acredita por equipo de mesa y no por cuenta
 
 - **Severidad:** Alta si se confirma (integridad de resultados). Por confirmar.

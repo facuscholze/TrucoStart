@@ -1,7 +1,12 @@
-import { buildLoggerOptions, initializeTracing, parseServerEnv } from '@truco/shared';
+import {
+  buildLoggerOptions,
+  exitOnStartupFailure,
+  initializeTracing,
+  parseServerEnv,
+} from '@truco/shared';
 import pino from 'pino';
 import { BullMqMatchLifecyclePublisher } from './events/match-lifecycle-publisher.js';
-import { redisErrors } from './redis-client.js';
+import { assertRedisReachable, redisErrors } from './redis-client.js';
 import { createHttpModerationLookup } from './rooms/http-moderation-lookup.js';
 import { createGameServer } from './server.js';
 import { RedisGameStore } from './store/redis-game-store.js';
@@ -21,6 +26,7 @@ async function main(): Promise<void> {
     'truco-game-server',
     (message, fields) => logger.info(fields ?? {}, message),
   );
+  await assertRedisReachable(env.REDIS_URL);
   const store = new RedisGameStore(env.REDIS_URL);
   const lifecyclePublisher = new BullMqMatchLifecyclePublisher(env.REDIS_URL);
 
@@ -76,4 +82,4 @@ async function main(): Promise<void> {
   process.once('SIGINT', () => void handleShutdown('SIGINT'));
 }
 
-void main();
+main().catch((error: unknown) => exitOnStartupFailure('game-server', error));

@@ -41,7 +41,11 @@ export class DatabaseModule implements OnApplicationShutdown {
           provide: DB_CONNECTION_HANDLE,
           useFactory: async (): Promise<DatabaseConnectionHandle> => {
             if (databaseUrl && databaseUrl.trim().length > 0) {
-              return createPostgresDatabase({ databaseUrl, runMigrations: true });
+              return createPostgresDatabase({ databaseUrl, runMigrations: true }).catch(
+                (error: unknown) => {
+                  throw new Error('No se pudo abrir la base de PostgreSQL', { cause: error });
+                },
+              );
             }
             return createPgliteDatabase();
           },

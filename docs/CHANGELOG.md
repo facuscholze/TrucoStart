@@ -4,6 +4,29 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-04 (arranque con servicios caídos y detalles)
+
+### Corregido
+
+- La API y el game-server escriben por stderr por qué no pudieron arrancar y salen con 1, sin
+  credenciales ni URLs. Antes la API salía muda si fallaba PostgreSQL y quedaba colgada con Redis
+  caído, y el game-server atendía sin store (ISSUE-035).
+- El cuadro del torneo en el panel usa `text-ivory/60`, con margen de contraste.
+
+### Cambiado
+
+- El motor vuelve al `testTimeout` de 5 s; sólo las propiedades de `view.spec.ts` tienen 60 s
+  (ISSUE-024).
+- `/v1/admin/users` y `/v1/admin/audit` están en el OpenAPI (ISSUE-033).
+- Los specs E2E del panel pasan por `typecheck` y `lint` (ISSUE-034).
+
+### Agregado
+
+- Tests de arranque sin PostgreSQL, con base inexistente y sin Redis, y tests de que un cursor con
+  el formato viejo responde 400 en los cinco listados (ISSUE-028).
+
+---
+
 ## [Unreleased] — 2026-12-04 (orden por fecha, apagado y vitest 4)
 
 ### Cambiado

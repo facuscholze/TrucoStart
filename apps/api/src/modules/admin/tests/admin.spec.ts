@@ -1160,4 +1160,27 @@ describe('M7 — panel administrativo: RBAC, 2FA, sanciones, replay y auditoría
 
     expect(ids).toEqual(rows.map((row) => row.id));
   });
+
+  it.each([
+    { tag: 'CursorUsuarios', path: '/v1/admin/users' },
+    { tag: 'CursorReportes', path: '/v1/admin/reports' },
+    { tag: 'CursorAuditoria', path: '/v1/admin/audit' },
+  ])(
+    'rechaza con 400 en $path un cursor en el formato viejo de fecha ISO (ISSUE-028)',
+    async ({ tag, path }) => {
+      const cookie = await listingAdminCookie(tag);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: `${path}?cursor=${encodeURIComponent('2026-11-16T16:00:00.000Z')}`,
+        headers: { cookie },
+      });
+
+      expect(res.statusCode, res.body).toBe(400);
+      expect(res.json().error.code).toBe('VALIDATION_ERROR');
+      expect(res.json().error.details.issues).toEqual([
+        expect.objectContaining({ path: 'cursor' }),
+      ]);
+    },
+  );
 });

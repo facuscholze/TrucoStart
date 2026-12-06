@@ -43,3 +43,6 @@ output.txt
 
 # Evidencia local de verificaciones manuales
 .verify-evidence/
+
+# Copias locales de los reportes de cierre
+.reports/

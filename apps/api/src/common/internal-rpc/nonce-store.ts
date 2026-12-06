@@ -1,6 +1,6 @@
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import type { Redis } from 'ioredis';
-import { createRedisClient } from '../redis/redis-client.js';
+import { createRedisClient, quitRedisClient } from '../redis/redis-client.js';
 
 /** Consumo atómico de nonces para las RPC internas firmadas. */
 export interface InternalNonceStore {
@@ -55,7 +55,7 @@ export class RedisInternalNonceStore implements InternalNonceStore {
   }
 
   async close(): Promise<void> {
-    await this.redis.quit();
+    await quitRedisClient(this.redis);
   }
 }
 

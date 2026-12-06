@@ -58,3 +58,23 @@ export function createRedisWorker(
 export function assertRedisReachable(url: string): Promise<void> {
   return probeRedisAtStartup(new Redis(url, REDIS_STARTUP_PROBE_OPTIONS));
 }
+
+/**
+ * `quit()` sin perder lo encolado: en pleno handshake ioredis escribe `QUIT` al toque (tiene el flag
+ * `loading`) y los comandos de la cola offline se rechazan con "Connection is closed."
+ * (`ioredis/built/Redis.js`, `sendCommand`).
+ */
+export async function quitRedisClient(client: Redis): Promise<void> {
+  if (client.status === 'connect') {
+    await new Promise<void>((resolve) => {
+      const settle = () => {
+        client.off('ready', settle);
+        client.off('close', settle);
+        resolve();
+      };
+      client.once('ready', settle);
+      client.once('close', settle);
+    });
+  }
+  await client.quit();
+}

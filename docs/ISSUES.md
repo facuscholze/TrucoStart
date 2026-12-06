@@ -578,3 +578,24 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - **A revisar:** reproducirlo con un E2E (una cuenta ajena manda `table.join` a una mesa de torneo
   antes de que se sienten los dos jugadores). El arreglo está planteado en `docs/plans/M11a.md`,
   decisión abierta 19.
+
+---
+
+### ISSUE-038: `quit()` en pleno handshake de Redis descarta los comandos encolados
+
+- **Severidad:** Media.
+- **Estado:** En curso (2026-12-06). Arreglado sólo en el store de nonces.
+- **Detalle:**
+  - Mientras ioredis hace el handshake (estado `connect`), escribe `QUIT` enseguida porque tiene el
+    flag `loading`. Los comandos que esperan en la cola offline se rechazan con "Connection is
+    closed."
+  - Hizo fallar `internal-nonce-shutdown.spec.ts` en el CI del PR #17 (corridas 47384780536 y
+    47384795630).
+  - Se reproduce siempre: se espera el evento `connect`, se llama a `consume()` y se cierra
+    (`apps/api/src/common/internal-rpc/tests/nonce-store.spec.ts`).
+- **Resolución parcial:** `quitRedisClient` (`apps/api/src/common/redis/redis-client.ts`) espera
+  `ready` o `close` antes del `QUIT`. Lo usa `RedisInternalNonceStore`.
+- **Pendiente:** el mismo `quit()` directo sigue en `redis-rate-limit-store.ts`,
+  `match-lifecycle-consumer.ts`, `redis-matchmaking-store.ts`, `redis-leaderboard-store.ts`,
+  `redis-presence-store.ts` y, en el game-server, `match-lifecycle-publisher.ts` y
+  `redis-game-store.ts`.

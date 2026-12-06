@@ -15,6 +15,7 @@ import { getMyModerationStateRequest } from '../../lib/api-client.js';
 import {
   decodeSessionIdFromWsTicket,
   ensureGuestOrActiveSession,
+  mintSeatWsTicket,
   mintSingleUseWsTicket,
 } from '../../lib/api-client.js';
 import type { GameTableSessionProps, WsConnectionStatus } from './GameTableView.js';
@@ -118,7 +119,11 @@ export function useLiveGameRoom({
           reconnectionDelayMax: 3500,
           // CRÍTICO: pide un ws-ticket single-use NUEVO en la conexión inicial y en CADA reconexión
           auth: (cb) => {
-            void mintSingleUseWsTicket()
+            // Al terminar la partida la API desactiva los asientos y deja de firmar el permiso,
+            // pero la sala sigue viva para la revancha. Quien ya está sentado no lo necesita: el
+            // game-server lo reconoce con el ticket común.
+            void mintSeatWsTicket(roomId)
+              .catch(() => mintSingleUseWsTicket())
               .then((res) => {
                 sessionIdRef.current = decodeSessionIdFromWsTicket(res.ticket);
                 cb({ token: res.ticket });

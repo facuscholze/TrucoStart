@@ -87,6 +87,7 @@ export class RoomManager {
         roomId: spec.roomId,
         mode: spec.mode,
         visibility: spec.visibility,
+        admission: spec.admission,
         rulesetCode: spec.rulesetCode,
         ruleset: validation.value,
         turnTimeoutMs: spec.turnTimeoutMs,
@@ -172,6 +173,7 @@ export class RoomManager {
           {
             roomId,
             mode: createIfMissing.mode ?? '1v1',
+            admission: 'OPEN',
             rulesetCode: createIfMissing.rulesetCode ?? 'ar-standard-v1',
             ...(createIfMissing.turnTimeoutMs !== undefined
               ? { turnTimeoutMs: createIfMissing.turnTimeoutMs }

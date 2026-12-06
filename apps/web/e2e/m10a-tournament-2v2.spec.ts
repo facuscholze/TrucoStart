@@ -37,7 +37,7 @@ async function joinMatchRoom(
 ): Promise<TournamentWsPlayer[]> {
   const clients: TournamentWsPlayer[] = [];
   for (const player of [...home, ...away]) {
-    const ticket = await apiCall(player.cookie, 'POST', '/v1/auth/ws-ticket');
+    const ticket = await apiCall(player.cookie, 'POST', `/v1/tables/${roomId}/seat-ticket`);
     expect(ticket.status, `ticket de ${player.nickname}`).toBe(200);
     const client = new TournamentWsPlayer({ userId: player.userId, nickname: player.nickname });
     await client.connect(GAME, ticket.json!.ticket as string);

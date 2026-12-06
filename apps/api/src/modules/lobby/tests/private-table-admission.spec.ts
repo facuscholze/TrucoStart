@@ -29,6 +29,12 @@ interface Account {
   readonly principal: AuthenticatedPrincipal;
 }
 
+interface PrivateRoom {
+  readonly roomId: string;
+  /** Las dos cuentas con asiento en la mesa según la API. */
+  readonly participants: readonly [Account, Account];
+}
+
 /** Cliente de la mesa con la transcripción de lo que el servidor le mandó. */
 class SeatClient {
   readonly transcript: WsEnvelope[] = [];
@@ -186,6 +192,20 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
     return response.json<{ ticket: string }>().ticket;
   }
 
+  function requestSeatTicket(account: Account, roomId: string) {
+    return apiApp.inject({
+      method: 'POST',
+      url: `/v1/tables/${roomId}/seat-ticket`,
+      headers: { cookie: account.cookie },
+    });
+  }
+
+  async function seatTicket(account: Account, roomId: string): Promise<string> {
+    const response = await requestSeatTicket(account, roomId);
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json<{ ticket: string }>().ticket;
+  }
+
   async function connect(ticket: string): Promise<SeatClient> {
     const client = new SeatClient();
     await client.connect(gameServerUrl, ticket);
@@ -202,9 +222,26 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
     );
     expect(answer.type).toBe('error');
     expect(answer.payload['code']).toBe('FORBIDDEN');
+
+    // La API tampoco le firma el permiso: para ella la mesa no existe.
+    const denied = await requestSeatTicket(outsider, roomId);
+    expect(denied.statusCode).toBe(404);
   }
 
-  async function provisionTournamentRoom(): Promise<string> {
+  /** Los dos participantes piden su permiso, se sientan y quedan juntos en la mesa. */
+  async function expectParticipantsSeated(room: PrivateRoom): Promise<void> {
+    let lastState: WsEnvelope | null = null;
+    for (const participant of room.participants) {
+      const client = await connect(await seatTicket(participant, room.roomId));
+      lastState = await client.join(room.roomId);
+      expect(lastState.type, JSON.stringify(lastState.payload)).toBe('table.state');
+    }
+    expect(seatedUserIds(lastState!).sort()).toEqual(
+      room.participants.map((participant) => participant.principal.userId).sort(),
+    );
+  }
+
+  async function provisionTournamentRoom(): Promise<PrivateRoom> {
     const tournaments = apiApp.get(TournamentsService);
     const players = [
       await register('torneo1'),
@@ -243,7 +280,11 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
       true,
     );
     const [ready] = await dbHandle.db
-      .select({ roomId: tournamentMatchesTable.roomId })
+      .select({
+        roomId: tournamentMatchesTable.roomId,
+        homeUserId: tournamentMatchesTable.homeUserId,
+        awayUserId: tournamentMatchesTable.awayUserId,
+      })
       .from(tournamentMatchesTable)
       .where(
         and(
@@ -253,10 +294,15 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
       )
       .limit(1);
     expect(ready?.roomId, 'el cruce tiene sala').toBeTruthy();
-    return ready!.roomId!;
+    const byId = (userId: string | null) =>
+      players.find((player) => player.principal.userId === userId)!;
+    return {
+      roomId: ready!.roomId!,
+      participants: [byId(ready!.homeUserId), byId(ready!.awayUserId)],
+    };
   }
 
-  async function provisionLeagueRoom(): Promise<string> {
+  async function provisionLeagueRoom(): Promise<PrivateRoom> {
     const leagues = apiApp.get(LeaguesService);
     const organizer = await register('liga0');
     const players = [await register('liga1'), await register('liga2')];
@@ -307,16 +353,26 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
     await leagues.runMaintenance();
     await leagues.runMaintenance();
     const [match] = await dbHandle.db
-      .select({ roomId: leagueMatchesTable.roomId })
+      .select({
+        roomId: leagueMatchesTable.roomId,
+        homeUserId: leagueMatchesTable.homeUserId,
+        awayUserId: leagueMatchesTable.awayUserId,
+      })
       .from(leagueMatchesTable)
       .where(eq(leagueMatchesTable.leagueId, league.id))
       .limit(1);
     expect(match?.roomId, 'la partida de liga tiene sala').toBeTruthy();
-    return match!.roomId!;
+    const byId = (userId: string) => players.find((player) => player.principal.userId === userId)!;
+    return {
+      roomId: match!.roomId!,
+      participants: [byId(match!.homeUserId), byId(match!.awayUserId)],
+    };
   }
 
-  async function provisionInviteTable(): Promise<string> {
+  /** Mesa privada del lobby: la crea el anfitrión y el invitado entra con el código. */
+  async function provisionInviteTable(): Promise<PrivateRoom> {
     const owner = await register('anfitrion');
+    const guest = await register('invitado');
     const created = await apiApp.inject({
       method: 'POST',
       url: '/v1/tables',
@@ -324,18 +380,63 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
       payload: { mode: '1v1', visibility: 'PRIVATE' },
     });
     expect(created.statusCode).toBe(201);
-    return created.json<{ id: string; roomId: string }>().roomId;
+    const table = created.json<{ roomId: string; joinCode: string }>();
+    const joined = await apiApp.inject({
+      method: 'POST',
+      url: '/v1/tables/join-by-code',
+      headers: { cookie: guest.cookie },
+      payload: { code: table.joinCode },
+    });
+    expect(joined.statusCode, joined.body).toBe(200);
+    return { roomId: table.roomId, participants: [owner, guest] };
   }
 
-  it('cruce de torneo privado: una cuenta ajena no se sienta', async () => {
-    await expectOutsiderRejected(await provisionTournamentRoom());
+  it('cruce de torneo privado: la cuenta ajena no se sienta y los dos jugadores sí', async () => {
+    const room = await provisionTournamentRoom();
+    await expectOutsiderRejected(room.roomId);
+    await expectParticipantsSeated(room);
   }, 60_000);
 
-  it('partida de liga: una cuenta ajena no se sienta', async () => {
-    await expectOutsiderRejected(await provisionLeagueRoom());
+  it('partida de liga: la cuenta ajena no se sienta y los dos jugadores sí', async () => {
+    const room = await provisionLeagueRoom();
+    await expectOutsiderRejected(room.roomId);
+    await expectParticipantsSeated(room);
   }, 60_000);
 
-  it('mesa privada por invitación: una cuenta ajena no se sienta', async () => {
-    await expectOutsiderRejected(await provisionInviteTable());
+  it('mesa privada por invitación: la cuenta ajena no se sienta y el invitado sí', async () => {
+    const room = await provisionInviteTable();
+    await expectOutsiderRejected(room.roomId);
+    await expectParticipantsSeated(room);
+  }, 60_000);
+
+  it('el permiso de una mesa propia no abre otra mesa privada', async () => {
+    const victim = await provisionInviteTable();
+    const intruder = await register('intruso');
+    const own = await apiApp.inject({
+      method: 'POST',
+      url: '/v1/tables',
+      headers: { cookie: intruder.cookie },
+      payload: { mode: '1v1', visibility: 'PRIVATE' },
+    });
+    expect(own.statusCode).toBe(201);
+    const ownRoomId = own.json<{ roomId: string }>().roomId;
+
+    const client = await connect(await seatTicket(intruder, ownRoomId));
+    const answer = await client.join(victim.roomId);
+    expect(answer.type).toBe('error');
+    expect(answer.payload['code']).toBe('FORBIDDEN');
+  }, 60_000);
+
+  it('quien ya está sentado reconecta con un ticket común', async () => {
+    const room = await provisionInviteTable();
+    const [owner] = room.participants;
+    const first = await connect(await seatTicket(owner, room.roomId));
+    expect((await first.join(room.roomId)).type).toBe('table.state');
+    first.close();
+
+    const again = await connect(await plainTicket(owner));
+    const answer = await again.join(room.roomId);
+    expect(answer.type).toBe('table.state');
+    expect(seatedUserIds(answer)).toEqual([owner.principal.userId]);
   }, 60_000);
 });

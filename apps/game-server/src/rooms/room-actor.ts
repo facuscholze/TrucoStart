@@ -22,6 +22,8 @@ import {
   type GameMode,
   type PracticeConfig,
   QUICK_CHAT_PHRASES,
+  type RoomAdmission,
+  roomAdmissionForVisibility,
   SPECTATOR_DEFAULT_DELAY_SECONDS,
   type RoomSeatInfo,
   type SpectatorAccessReason,
@@ -116,6 +118,7 @@ export interface RoomCreateParams {
   readonly roomId: string;
   readonly mode: GameMode;
   readonly visibility?: TableVisibility;
+  readonly admission: RoomAdmission;
   readonly rulesetCode: RulesetCode;
   readonly ruleset?: RuleSet;
   readonly turnTimeoutMs?: number;
@@ -128,6 +131,7 @@ export class RoomActor {
   private status: TableStatus;
   private readonly mode: GameMode;
   private readonly visibility: TableVisibility | undefined;
+  private readonly admission: RoomAdmission;
   private readonly rulesetCode: RulesetCode;
   private readonly ruleset: RuleSet | undefined;
   private readonly turnTimeoutMs: number;
@@ -208,6 +212,8 @@ export class RoomActor {
     this.status = snapshot.status;
     this.mode = snapshot.mode;
     this.visibility = snapshot.visibility;
+    this.admission =
+      snapshot.admission ?? roomAdmissionForVisibility(snapshot.visibility ?? 'PUBLIC');
     this.practice = snapshot.practice;
     for (const seat of snapshot.seats) {
       if (seat.isBot && snapshot.practice) {
@@ -436,6 +442,7 @@ export class RoomActor {
       status: this.status,
       mode: this.mode,
       ...(this.visibility !== undefined ? { visibility: this.visibility } : {}),
+      admission: this.admission,
       rulesetCode: this.rulesetCode,
       ...(this.ruleset !== undefined ? { ruleset: this.ruleset } : {}),
       turnTimeoutMs: this.turnTimeoutMs,
@@ -481,12 +488,18 @@ export class RoomActor {
     code: ErrorCode,
     message: string,
     refEventId?: string,
+    details?: Record<string, unknown>,
   ): void {
     socket.emit('envelope', {
       eventId: randomUUID(),
       ts: this.deps.nowFn(),
       type: 'error',
-      payload: { code, message, ...(refEventId ? { refEventId } : {}) },
+      payload: {
+        code,
+        message,
+        ...(refEventId ? { refEventId } : {}),
+        ...(details ? { details } : {}),
+      },
     } satisfies WsEnvelope);
   }
 
@@ -614,9 +627,22 @@ export class RoomActor {
       return;
     }
 
-    const outcome = evaluateSeatJoin(this.seats, this.status, claims, msg.payload.preferredSeat);
+    const outcome = evaluateSeatJoin({
+      seats: this.seats,
+      status: this.status,
+      roomId: this.roomId,
+      admission: this.admission,
+      claims,
+      preferredSeat: msg.payload.preferredSeat,
+    });
     if (!outcome.ok) {
-      this.sendSocketError(socket, outcome.code, outcome.message, msg.eventId);
+      this.sendSocketError(
+        socket,
+        outcome.code,
+        outcome.message,
+        msg.eventId,
+        outcome.reason ? { reason: outcome.reason } : undefined,
+      );
       return;
     }
 

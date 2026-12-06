@@ -30,6 +30,11 @@ export const WsAuthTicketClaimsSchema = z.object({
   spectatorPolicy: z
     .enum(['PUBLIC_TABLE', 'TOURNAMENT', 'LEAGUE', 'OWNER_PERMISSION', 'SIGNED_LINK'])
     .optional(),
+  /**
+   * Sala en la que la API comprobó que la cuenta tiene asiento (ADR-042). Una sala
+   * `GRANT_REQUIRED` sólo sienta a alguien nuevo con este permiso.
+   */
+  playerRoomGrant: z.string().min(3).max(64).optional(),
 });
 
 export type WsAuthTicketClaims = z.infer<typeof WsAuthTicketClaimsSchema>;

@@ -5,6 +5,7 @@ import {
   type ErrorCode,
   type GameMode,
   type PracticeConfig,
+  type RoomAdmission,
   type RulesetCode,
   type TableStatus,
   type TableVisibility,
@@ -32,6 +33,7 @@ export function buildEmptyRoomSnapshot(params: {
   readonly roomId: string;
   readonly mode: GameMode;
   readonly visibility?: TableVisibility;
+  readonly admission: RoomAdmission;
   readonly rulesetCode: RulesetCode;
   readonly ruleset?: RuleSet;
   readonly turnTimeoutMs: number;
@@ -49,6 +51,7 @@ export function buildEmptyRoomSnapshot(params: {
     status: 'WAITING',
     mode: params.mode,
     ...(params.visibility !== undefined ? { visibility: params.visibility } : {}),
+    admission: params.admission,
     rulesetCode: params.rulesetCode,
     ...(params.ruleset !== undefined ? { ruleset: params.ruleset } : {}),
     turnTimeoutMs: params.turnTimeoutMs,
@@ -89,18 +92,37 @@ export function prepareRecoveredSnapshot(
 
 export type JoinSeatOutcome =
   | { readonly ok: true; readonly seatIdx: number; readonly alreadySeated: boolean }
-  | { readonly ok: false; readonly code: ErrorCode; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly code: ErrorCode;
+      readonly message: string;
+      readonly reason?: 'ROOM_GRANT_REQUIRED';
+    };
 
-export function evaluateSeatJoin(
-  seats: PersistedSeatBinding[],
-  status: TableStatus,
-  claims: WsAuthTicketClaims,
-  preferredSeat?: number,
-): JoinSeatOutcome {
+export function evaluateSeatJoin(input: {
+  readonly seats: PersistedSeatBinding[];
+  readonly status: TableStatus;
+  readonly roomId: string;
+  readonly admission: RoomAdmission;
+  readonly claims: WsAuthTicketClaims;
+  readonly preferredSeat?: number | undefined;
+}): JoinSeatOutcome {
+  const { seats, status, claims, preferredSeat } = input;
   const existingSeat = seats.findIndex((s) => s.userId === claims.userId && !s.isBot);
   if (existingSeat !== -1) {
     seats[existingSeat] = { ...seats[existingSeat]!, connected: true };
     return { ok: true, seatIdx: existingSeat, alreadySeated: true };
+  }
+
+  // Antes que el chequeo de partida en curso: a quien no tiene permiso no se le cuenta nada de la
+  // sala, ni siquiera que ya empezó.
+  if (input.admission === 'GRANT_REQUIRED' && claims.playerRoomGrant !== input.roomId) {
+    return {
+      ok: false,
+      code: 'FORBIDDEN',
+      message: 'Esta mesa es privada: entrá desde tu invitación, tu torneo o tu liga.',
+      reason: 'ROOM_GRANT_REQUIRED',
+    };
   }
 
   if (status === 'IN_GAME') {

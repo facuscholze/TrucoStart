@@ -1088,6 +1088,7 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
         roomId,
         mode: league.mode,
         visibility: 'PRIVATE',
+        admission: 'GRANT_REQUIRED',
         rulesetCode: league.rulesetCode,
         ruleset: ruleset as unknown as Record<string, unknown>,
         targetScore: league.targetScore === 15 ? 15 : 30,

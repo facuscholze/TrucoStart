@@ -252,9 +252,14 @@ export class AuthSessionService {
     });
   }
 
+  /**
+   * `playerRoomGrant` sólo lo pasa quien ya comprobó que la cuenta tiene asiento en esa mesa
+   * (`POST /v1/tables/:id/seat-ticket`, ADR-042).
+   */
   async issueWsTicket(
     principal: AuthenticatedPrincipal,
     meta: RequestClientMeta,
+    playerRoomGrant?: string,
   ): Promise<WsTicketResponse> {
     await this.rateLimiter.enforce({
       endpointGroup: 'auth:ws-ticket',
@@ -271,6 +276,7 @@ export class AuthSessionService {
         nickname: principal.nickname,
         isGuest: principal.isGuest,
         exp: expiresAt,
+        ...(playerRoomGrant !== undefined ? { playerRoomGrant } : {}),
       },
       this.config.sessionSecret,
     );

@@ -19,6 +19,7 @@ function buildSpec(roomId: string, mode: '1v1' | '2v2', practice?: boolean): Roo
     roomId,
     mode,
     visibility: 'PRIVATE',
+    admission: 'OPEN',
     rulesetCode: 'ar-standard-v1',
     ruleset: AR_STANDARD_V1 as unknown as Record<string, unknown>,
     targetScore: 15,

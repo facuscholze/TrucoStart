@@ -67,6 +67,7 @@ vi.mock('socket.io-client', () => ({
 }));
 
 const mintMock = vi.fn();
+const plainMintMock = vi.fn();
 
 vi.mock('../src/lib/api-client.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ApiClientModule>();
@@ -77,7 +78,8 @@ vi.mock('../src/lib/api-client.js', async (importOriginal) => {
       nickname: 'FacuCordoba',
       isGuest: true,
     }),
-    mintSingleUseWsTicket: (...args: unknown[]) => mintMock(...args),
+    mintSeatWsTicket: (...args: unknown[]) => mintMock(...args),
+    mintSingleUseWsTicket: (...args: unknown[]) => plainMintMock(...args),
   };
 });
 
@@ -102,6 +104,7 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
   beforeEach(() => {
     fakeSockets.length = 0;
     mintMock.mockReset();
+    plainMintMock.mockReset();
   });
 
   it('mints a fresh ws-ticket on initial connect AND on reconnect, sending game.rejoin with lastSeq', async () => {
@@ -131,6 +134,7 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
       });
     });
     expect(mintMock).toHaveBeenCalledTimes(1);
+    expect(mintMock).toHaveBeenCalledWith(roomId);
     expect(firstAuthPayload).toEqual({ token: ticket1 });
 
     // Trigger 'connect' -> sends initial 'table.join'
@@ -211,5 +215,33 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
 
     unmount();
     expect(sock.disconnected).toBe(true);
+  });
+
+  it('si la API ya no firma el permiso de asiento, conecta con el ticket común', async () => {
+    // Pasa después de una partida: la API desactiva los asientos pero la sala sigue para la revancha.
+    const ticket = makeFakeTicket('01950000-0000-7000-8000-000000000098', 'jti-plain');
+    mintMock.mockRejectedValueOnce(new Error('404 TABLE_NOT_FOUND'));
+    plainMintMock.mockResolvedValueOnce({ ticket, expiresAt: '2026-11-13T12:00:30.000Z' });
+
+    const roomId = '01950000-0000-7000-8000-000000000556';
+    const { unmount } = renderHook(() =>
+      useLiveGameRoom({ roomId, joinCode: null, wsBaseUrl: 'http://127.0.0.1:3002' }),
+    );
+    await waitFor(() => {
+      expect(fakeSockets).toHaveLength(1);
+    });
+
+    let authPayload: { token?: string } | undefined;
+    await act(async () => {
+      await fakeSockets[0]!.auth((payload) => {
+        authPayload = payload;
+      });
+    });
+    await waitFor(() => {
+      expect(authPayload).toEqual({ token: ticket });
+    });
+    expect(mintMock).toHaveBeenCalledWith(roomId);
+    expect(plainMintMock).toHaveBeenCalledTimes(1);
+    unmount();
   });
 });

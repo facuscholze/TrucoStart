@@ -10779,6 +10779,51 @@
         }
       }
     },
+    "/tables/{id}/seat-ticket": {
+      "post": {
+        "tags": ["Lobby"],
+        "summary": "Emitir el ticket de WebSocket con permiso de asiento en esta mesa (ADR-042)",
+        "description": "Mismo ticket que /auth/ws-ticket más `playerRoomGrant` con el id de la mesa. Sólo se emite a quien ocupa un asiento activo. Las mesas privadas no sientan sin este permiso.",
+        "security": [
+          {
+            "accessCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ticket WS emitido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WsTicketResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La mesa no existe o la cuenta no tiene asiento en ella",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/tables/{id}/leave": {
       "post": {
         "tags": ["Lobby"],

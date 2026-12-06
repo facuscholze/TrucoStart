@@ -686,3 +686,50 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
 - **Consecuencias:** cambia el formato de `cursor` y `nextCursor` en los listados afectados (ver
   `docs/API.md`). Un cursor con el formato anterior no pasa la validación de Zod. Los
   listados de presentación que ordenan por id siguen igual (ISSUE-028).
+
+---
+
+## ADR-042: Las mesas privadas sólo sientan con un permiso de asiento firmado por la API
+
+- **Fecha:** 2026-12-06
+- **Estado:** Aceptado
+- **Contexto:** el game-server sentaba a cualquier ticket de jugador en el primer asiento libre
+  (ISSUE-037). El ticket no decía para qué mesa era y el aprovisionamiento no llevaba participantes,
+  así que una cuenta ajena que conocía el `roomId` de un cruce de torneo, una partida de liga o una
+  mesa privada se sentaba. Se reprodujo en los tres casos. La API es la única que sabe quién tiene
+  asiento (`table_seats`), y en las mesas del lobby ese asiento aparece **después** de aprovisionar
+  la sala: el invitado entra con el código o la invitación cuando la sala ya existe. M11a necesita
+  además un modo explícito para las salas permanentes de comunidad (`docs/plans/M11a.md`, decisión
+  abierta 19).
+- **Decisión:**
+  1. **`admission` en `RoomProvisionSpecSchema`, obligatorio:** `OPEN` o `GRANT_REQUIRED`. La API
+     aprovisiona `GRANT_REQUIRED` toda mesa privada (invitación, práctica, matchmaking, desafío,
+     torneo y liga) y `OPEN` las públicas (`roomAdmissionForVisibility`). Sin valor por omisión: una
+     llamada nueva tiene que decidirlo.
+  2. **Permiso en el ticket:** `WsAuthTicketClaimsSchema.playerRoomGrant`, el mismo mecanismo que
+     `spectatorRoomId` (ADR-036). Lo firma sólo `POST /v1/tables/:id/seat-ticket` si la cuenta ocupa
+     un asiento activo de la mesa. Reusa `AuthSessionService.issueWsTicket`: un solo uso, 60 s y el
+     mismo límite por cuenta e IP. Cualquier otra cuenta recibe 404, como una mesa inexistente.
+  3. **El game-server sólo compara:** en una sala `GRANT_REQUIRED`, `evaluateSeatJoin` sienta a
+     alguien nuevo sólo si `playerRoomGrant === roomId`. Si no, `FORBIDDEN` con
+     `details.reason = 'ROOM_GRANT_REQUIRED'`, antes de mirar si la partida está en curso.
+  4. **La reconexión no cambia:** quien ya tiene asiento entra con cualquier ticket de jugador, por
+     la rama `existingSeat`. El permiso sirve para el primer asiento, no para cada conexión.
+  5. **El snapshot guarda `admission`.** Una sala guardada antes de este cambio, sin el campo, se
+     recupera como `GRANT_REQUIRED` si es privada.
+  6. **La web pide el ticket de asiento** en cada conexión y reconexión a `/mesa/:id`.
+- **Alternativas consideradas:** lista de participantes en el aprovisionamiento (rechazado: en las
+  mesas del lobby el invitado aparece después de aprovisionar, así que hacían falta RPC nuevas de
+  alta y baja de participantes y una segunda copia de `table_seats` en Redis que se puede
+  desincronizar; el permiso en el ticket lee la única fuente de verdad en el momento de entrar);
+  un permiso separado del ticket, por ejemplo en el payload de `table.join` (rechazado: un segundo
+  token con su propia firma, TTL y anti-replay, cuando el ticket ya los tiene); parámetro opcional
+  en `POST /v1/auth/ws-ticket` (rechazado: el módulo de auth tendría que leer las mesas del lobby;
+  la ruta bajo `/v1/tables/:id` sigue a `spectator-ticket`); `GRANT_REQUIRED` también en las mesas
+  públicas (no se hace acá: no es un problema de privacidad y cambia el contrato de una mesa
+  listada; queda como riesgo abierto en `THREAT_MODEL.md`).
+- **Consecuencias:** un cliente que se sienta en una mesa privada por WebSocket tiene que pedir
+  `seat-ticket`; `POST /v1/auth/ws-ticket` sigue sirviendo para el lobby, lo social y la reconexión
+  de quien ya está sentado. Los tests del game-server que no prueban admisión aprovisionan `OPEN`.
+  Las salas permanentes de M11a se aprovisionan `GRANT_REQUIRED` y emiten su propio permiso después
+  de comprobar la membresía, sin tocar el game-server.

@@ -565,19 +565,43 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 
 ### ISSUE-037: el game-server sienta en una mesa privada a cualquier cuenta que conozca su `roomId`
 
-- **Severidad:** Alta si se confirma (por confirmar).
-- **Estado:** Abierto (2026-12-04). Visto al leer el código para el plan de M11a. No se reprodujo.
-- **Detalle:**
-  - `evaluateSeatJoin` (`apps/game-server/src/rooms/room-seat-ops.ts`) sienta a cualquier ticket de
-    jugador en el primer asiento libre si la mesa no está en juego.
-  - El ticket de WebSocket de jugador (`WsAuthTicketClaimsSchema`) no lleva la sala.
-  - Según la lectura del plan, la API tampoco le pasa al game-server la lista de participantes al
-    aprovisionar.
-  - Si es así, alcanza con conocer el `roomId` de una mesa privada para sentarse. Los cruces de
-    torneo y las partidas de liga lo exponen en `/mesa/:id/mirar`.
-- **A revisar:** reproducirlo con un E2E (una cuenta ajena manda `table.join` a una mesa de torneo
-  antes de que se sienten los dos jugadores). El arreglo está planteado en `docs/plans/M11a.md`,
-  decisión abierta 19.
+- **Severidad:** Alta (una cuenta ajena ocupa el asiento de un cruce de torneo, una partida de liga
+  o una mesa privada por invitación).
+- **Estado:** **Resuelto** (2026-12-06) en `fix/private-table-admission`. Visto al leer el código para
+  el plan de M11a (riesgo R1, decisión abierta 19).
+- **Reproducción:** `apps/api/src/modules/lobby/tests/private-table-admission.spec.ts`, con la API y
+  el game-server reales. Una cuenta logueada pide `POST /v1/auth/ws-ticket`, manda `table.join` con
+  el `roomId` y recibe `table.state` sentada en el asiento 0. Pasó en los tres casos antes del
+  arreglo: cruce de torneo privado, partida de liga y mesa privada por invitación.
+- **Causa:**
+  - `evaluateSeatJoin` (`apps/game-server/src/rooms/room-seat-ops.ts`) sentaba cualquier ticket de
+    jugador en el primer asiento libre si la mesa no estaba en juego.
+  - El ticket de jugador (`WsAuthTicketClaimsSchema`) no decía para qué mesa era, y
+    `RoomProvisionSpecSchema` no llevaba participantes. El game-server no tenía con qué distinguir
+    a un participante de un extraño.
+  - Los `roomId` de torneos y ligas se ven en `/mesa/:id/mirar`.
+- **Resolución (ADR-042):**
+  - `RoomProvisionSpecSchema.admission`: `OPEN` o `GRANT_REQUIRED`, obligatorio. Toda mesa privada
+    se aprovisiona `GRANT_REQUIRED`: invitación, práctica, matchmaking, desafío, torneo y liga.
+  - `WsAuthTicketClaimsSchema.playerRoomGrant`: lo firma sólo `POST /v1/tables/:id/seat-ticket`,
+    después de comprobar que la cuenta ocupa un asiento activo de la mesa en `table_seats`.
+  - Una sala `GRANT_REQUIRED` sólo sienta a alguien nuevo con `playerRoomGrant === roomId`. Si no,
+    responde `FORBIDDEN` con `details.reason = 'ROOM_GRANT_REQUIRED'`, también con la partida en
+    curso. Quien ya tiene asiento reconecta con cualquier ticket de jugador.
+  - El snapshot guarda `admission`. Una sala privada guardada antes del arreglo se recupera como
+    `GRANT_REQUIRED`.
+  - La web pide el ticket de asiento en cada conexión y reconexión a `/mesa/:id`. Los E2E de torneo
+    2v2 y de la mesa de seis también.
+- **Verificación:**
+  - `private-table-admission.spec.ts`: la cuenta ajena recibe `FORBIDDEN` y la API le responde 404 al
+    pedir el permiso, en las tres mesas. Los participantes se sientan con su permiso. El permiso de
+    una mesa propia no abre otra. Quien ya está sentado reconecta con un ticket común.
+  - `apps/game-server/tests/room-admission.spec.ts`: permiso de otra sala, partida en curso, sala
+    `OPEN`, espectador que intenta sentarse y sala guardada sin `admission`.
+- **Queda abierto:** las mesas públicas siguen `OPEN`. Una cuenta puede sentarse por WebSocket sin
+  pasar por `POST /v1/tables/:id/join`, y entonces el asiento del game-server no coincide con
+  `table_seats`. No es un problema de privacidad, porque la mesa está listada y cualquiera puede
+  sentarse por la API. Está en `docs/THREAT_MODEL.md` como riesgo abierto.
 
 ---
 

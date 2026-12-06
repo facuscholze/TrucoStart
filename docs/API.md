@@ -210,16 +210,17 @@
 
 `apps/api` es la única fuente de verdad de las mesas en PostgreSQL (`tables` + `table_seats`) y aprovisiona de forma síncrona cada sala en `apps/game-server` vía RPC interno firmado con HMAC-SHA256 (`POST /internal/rooms` y `DELETE /internal/rooms/:id`, documentado en `ADR-017`).
 
-| Método   | Ruta                      | Auth                  | Descripción                                                                                                                                                                                                              |
-| -------- | ------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET`    | `/v1/tables`              | Pública               | Lista únicamente mesas con `visibility = 'PUBLIC'` filtradas por `mode` (`1v1` \| `2v2` \| `3v3`), `targetScore` (`15` \| `30`), `flor` (`true` \| `false`), `rulesetCode`, `status` (`WAITING` \| `IN_GAME`) y `limit`. |
-| `POST`   | `/v1/tables`              | Cookie `truco_access` | Crea mesa `PUBLIC` o `PRIVATE`, asigna asiento `0` al anfitrión, genera `joinCode` de 6 caracteres sin ambigüedad (`23456789ABCDEFGHJKLMNPQRSTUVWXYZ`) y aprovisiona la sala en `game-server`.                           |
-| `GET`    | `/v1/tables/:id`          | Cookie `truco_access` | Devuelve detalle de mesa. Si es `PRIVATE` y el solicitante no la integra, responde `404 NOT_FOUND` para impedir enumeración.                                                                                             |
-| `POST`   | `/v1/tables/:id/join`     | Cookie `truco_access` | Reserva atómicamente (`SELECT ... FOR UPDATE`) un asiento libre en una mesa `PUBLIC`. Rechaza mesas `PRIVATE` con `403 FORBIDDEN`.                                                                                       |
-| `POST`   | `/v1/tables/join-by-code` | Cookie `truco_access` | Ingresa por `code` de 6 caracteres (protegido con rate limit independiente por IP y por cuenta) o por `inviteToken` firmado con HMAC y expiración.                                                                       |
-| `POST`   | `/v1/tables/:id/invite`   | Cookie `truco_access` | Genera un enlace de invitación firmado (`table-invite-v1`) con expiración acotada al TTL de la mesa (solo integrantes mientras `status = 'WAITING'`).                                                                    |
-| `POST`   | `/v1/tables/:id/leave`    | Cookie `truco_access` | Abandona mesa en espera (`WAITING`). Si sale el dueño, transfiere la propiedad determinísticamente al integrante más antiguo o cierra la mesa si queda vacía.                                                            |
-| `DELETE` | `/v1/tables/:id`          | Cookie `truco_access` | Cierra la mesa y elimina la sala en `game-server` (exclusivo para el dueño y únicamente antes de que comience la partida).                                                                                               |
+| Método   | Ruta                         | Auth                  | Descripción                                                                                                                                                                                                              |
+| -------- | ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`    | `/v1/tables`                 | Pública               | Lista únicamente mesas con `visibility = 'PUBLIC'` filtradas por `mode` (`1v1` \| `2v2` \| `3v3`), `targetScore` (`15` \| `30`), `flor` (`true` \| `false`), `rulesetCode`, `status` (`WAITING` \| `IN_GAME`) y `limit`. |
+| `POST`   | `/v1/tables`                 | Cookie `truco_access` | Crea mesa `PUBLIC` o `PRIVATE`, asigna asiento `0` al anfitrión, genera `joinCode` de 6 caracteres sin ambigüedad (`23456789ABCDEFGHJKLMNPQRSTUVWXYZ`) y aprovisiona la sala en `game-server`.                           |
+| `GET`    | `/v1/tables/:id`             | Cookie `truco_access` | Devuelve detalle de mesa. Si es `PRIVATE` y el solicitante no la integra, responde `404 NOT_FOUND` para impedir enumeración.                                                                                             |
+| `POST`   | `/v1/tables/:id/join`        | Cookie `truco_access` | Reserva atómicamente (`SELECT ... FOR UPDATE`) un asiento libre en una mesa `PUBLIC`. Rechaza mesas `PRIVATE` con `403 FORBIDDEN`.                                                                                       |
+| `POST`   | `/v1/tables/join-by-code`    | Cookie `truco_access` | Ingresa por `code` de 6 caracteres (protegido con rate limit independiente por IP y por cuenta) o por `inviteToken` firmado con HMAC y expiración.                                                                       |
+| `POST`   | `/v1/tables/:id/invite`      | Cookie `truco_access` | Genera un enlace de invitación firmado (`table-invite-v1`) con expiración acotada al TTL de la mesa (solo integrantes mientras `status = 'WAITING'`).                                                                    |
+| `POST`   | `/v1/tables/:id/seat-ticket` | Cookie `truco_access` | Ticket WS con permiso de asiento (`playerRoomGrant`) para quien ocupa un asiento activo de la mesa; `404` para cualquier otra cuenta (ADR-042).                                                                          |
+| `POST`   | `/v1/tables/:id/leave`       | Cookie `truco_access` | Abandona mesa en espera (`WAITING`). Si sale el dueño, transfiere la propiedad determinísticamente al integrante más antiguo o cierra la mesa si queda vacía.                                                            |
+| `DELETE` | `/v1/tables/:id`             | Cookie `truco_access` | Cierra la mesa y elimina la sala en `game-server` (exclusivo para el dueño y únicamente antes de que comience la partida).                                                                                               |
 
 ### Ejemplos de Lobby REST
 
@@ -279,6 +280,23 @@ Respuesta:
 ```json
 {
   "code": "K7M4P9"
+}
+```
+
+#### `POST /v1/tables/:id/seat-ticket` (`200 OK`)
+
+Ticket de WebSocket con permiso de asiento en la mesa (ADR-042). Es el mismo ticket de
+`POST /v1/auth/ws-ticket` (un solo uso, `60 s`, mismo límite por cuenta e IP) con
+`playerRoomGrant = :id`. Sólo se emite a quien ocupa un asiento activo de la mesa. Para cualquier
+otra cuenta responde **404** `TABLE_NOT_FOUND`, igual que una mesa inexistente. Las mesas privadas
+del game-server no sientan a nadie nuevo sin este permiso. La web lo pide en cada conexión y
+reconexión a `/mesa/:id`.
+
+```json
+// Response
+{
+  "ticket": "eyJ1c2VySWQiOiIwMTlhOGQyYy00ZjEwLTdiMTItOWEzMS0wOGM0MmIxOWUxMDEiLCJwbGF5ZXJSb29tR3...",
+  "expiresAt": 1794578460000
 }
 ```
 

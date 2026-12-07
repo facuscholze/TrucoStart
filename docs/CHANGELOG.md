@@ -21,8 +21,8 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 ### Cambiado
 
 - La web pide el ticket de asiento al conectarse y reconectarse a `/mesa/:id`.
-- `table.join` en una sala `GRANT_REQUIRED` sin permiso responde `FORBIDDEN` con
-  `details.reason = 'ROOM_GRANT_REQUIRED'`.
+- `table.join` en una sala `GRANT_REQUIRED` sin permiso responde `NOT_FOUND`, igual que un `roomId`
+  que no existe, antes de cualquier otro chequeo.
 
 ## [Unreleased] — 2026-12-04 (arranque con servicios caídos y detalles)
 

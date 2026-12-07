@@ -710,9 +710,10 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
      `spectatorRoomId` (ADR-036). Lo firma sólo `POST /v1/tables/:id/seat-ticket` si la cuenta ocupa
      un asiento activo de la mesa. Reusa `AuthSessionService.issueWsTicket`: un solo uso, 60 s y el
      mismo límite por cuenta e IP. Cualquier otra cuenta recibe 404, como una mesa inexistente.
-  3. **El game-server sólo compara:** en una sala `GRANT_REQUIRED`, `evaluateSeatJoin` sienta a
-     alguien nuevo sólo si `playerRoomGrant === roomId`. Si no, `FORBIDDEN` con
-     `details.reason = 'ROOM_GRANT_REQUIRED'`, antes de mirar si la partida está en curso.
+  3. **El game-server sólo compara:** en una sala `GRANT_REQUIRED`, `canClaimSeat` deja pedir
+     asiento a alguien nuevo sólo si `playerRoomGrant === roomId`. Si no, responde `NOT_FOUND`
+     con el mismo mensaje que un `roomId` inexistente, antes que la moderación, la partida activa
+     en otra sala y la partida en curso: ningún error confirma que la mesa existe.
   4. **La reconexión no cambia:** quien ya tiene asiento entra con cualquier ticket de jugador, por
      la rama `existingSeat`. El permiso sirve para el primer asiento, no para cada conexión.
   5. **El snapshot guarda `admission`.** Una sala guardada antes de este cambio, sin el campo, se

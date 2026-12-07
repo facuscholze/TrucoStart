@@ -586,18 +586,20 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   - `WsAuthTicketClaimsSchema.playerRoomGrant`: lo firma sólo `POST /v1/tables/:id/seat-ticket`,
     después de comprobar que la cuenta ocupa un asiento activo de la mesa en `table_seats`.
   - Una sala `GRANT_REQUIRED` sólo sienta a alguien nuevo con `playerRoomGrant === roomId`. Si no,
-    responde `FORBIDDEN` con `details.reason = 'ROOM_GRANT_REQUIRED'`, también con la partida en
-    curso. Quien ya tiene asiento reconecta con cualquier ticket de jugador.
+    responde `NOT_FOUND` con el mismo mensaje que un `roomId` inexistente, antes de cualquier otro
+    chequeo (moderación, partida activa en otra sala, partida en curso), así ningún error confirma
+    que la mesa existe. Quien ya tiene asiento reconecta con cualquier ticket de jugador.
   - El snapshot guarda `admission`. Una sala privada guardada antes del arreglo se recupera como
     `GRANT_REQUIRED`.
   - La web pide el ticket de asiento en cada conexión y reconexión a `/mesa/:id`. Los E2E de torneo
     2v2 y de la mesa de seis también.
 - **Verificación:**
-  - `private-table-admission.spec.ts`: la cuenta ajena recibe `FORBIDDEN` y la API le responde 404 al
+  - `private-table-admission.spec.ts`: la cuenta ajena recibe `NOT_FOUND` y la API le responde 404 al
     pedir el permiso, en las tres mesas. Los participantes se sientan con su permiso. El permiso de
     una mesa propia no abre otra. Quien ya está sentado reconecta con un ticket común.
-  - `apps/game-server/tests/room-admission.spec.ts`: permiso de otra sala, partida en curso, sala
-    `OPEN`, espectador que intenta sentarse y sala guardada sin `admission`.
+  - `apps/game-server/tests/room-admission.spec.ts`: la respuesta sin permiso es idéntica a la de un
+    `roomId` inexistente, también con partida activa en otra sala; permiso de otra sala, partida en
+    curso, sala `OPEN`, espectador que intenta sentarse y sala guardada sin `admission`.
 - **Queda abierto:** las mesas públicas siguen `OPEN`. Una cuenta puede sentarse por WebSocket sin
   pasar por `POST /v1/tables/:id/join`, y entonces el asiento del game-server no coincide con
   `table_seats`. No es un problema de privacidad, porque la mesa está listada y cualquiera puede
@@ -623,3 +625,38 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   `match-lifecycle-consumer.ts`, `redis-matchmaking-store.ts`, `redis-leaderboard-store.ts`,
   `redis-presence-store.ts` y, en el game-server, `match-lifecycle-publisher.ts` y
   `redis-game-store.ts`.
+
+---
+
+### ISSUE-040: en torneos y ligas el ganador se acredita por equipo de mesa y no por cuenta
+
+- **Severidad:** Alta si se confirma (integridad de resultados). Por confirmar.
+- **Estado:** Abierto (2026-12-07). Visto en la revisión de seguridad de ISSUE-037, leyendo el
+  código. No se reprodujo.
+- **Detalle:**
+  - `tournaments.service.ts` (alrededor de la línea 1779) toma el equipo 0 como el local del cruce
+    ("como se armaron los asientos al aprovisionar") y acredita `homeUserId` u `homeTeamId`.
+  - El aprovisionamiento no lleva asientos y el game-server sienta por orden de llegada
+    (`evaluateSeatJoin`). La web manda `table.join` sin `preferredSeat`.
+  - Si el visitante entra primero y gana, `winnerTeam = 0` se le acreditaría al local. Hay que revisar
+    también las ligas (`match-persistence.service.ts` pasa `winnerTeam` sin remapear por cuenta).
+- **A revisar:** reproducirlo con un test de integración (el visitante se sienta primero y gana).
+  Arreglo posible: que el permiso de asiento lleve el asiento de `table_seats` y que el game-server
+  lo imponga, o acreditar por cuenta y no por número de equipo.
+
+---
+
+### ISSUE-041: endurecimientos pendientes del ticket de asiento (ADR-042)
+
+- **Severidad:** Baja.
+- **Estado:** Abierto (2026-12-07). Visto en la revisión de seguridad de ISSUE-037.
+- **Detalle:**
+  - `POST /v1/tables/:id/seat-ticket` cobra el límite de pedidos después de `assertSeatedAt`: los 404
+    no consumen cupo y cada uno cuesta una consulta a la base.
+  - `useLiveGameRoom` cae al ticket común ante cualquier error del ticket de asiento. Un participante
+    que todavía no se sentó y tiene una falla transitoria (5xx o red) recibe `NOT_FOUND` y no se
+    reintenta.
+  - `RoomProvisionSpecSchema` acepta `visibility: 'PRIVATE'` con `admission: 'OPEN'`. Ningún llamador
+    de producción lo usa, pero nada impide que uno nuevo reabra ISSUE-037.
+  - `admission` es obligatorio y el esquema es `.strict()`: la API y el game-server se tienen que
+    desplegar juntos, y una PWA con el bundle viejo no entra a mesas privadas hasta actualizarse.

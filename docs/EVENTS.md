@@ -65,7 +65,7 @@ Cuando se supera cualquier límite, el servidor responde `type: "error"` con `co
 
 Une al usuario autenticado a una sala (o la inicializa si es el primer ocupante). Verifica que el usuario no tenga otra sala activa (`CONFLICT` en caso contrario).
 
-Admisión (ADR-042): la API aprovisiona cada sala con `admission`. En una sala `GRANT_REQUIRED` (toda mesa privada: invitación, torneo, liga, práctica, matchmaking y desafío) sólo se sienta alguien nuevo si su ticket trae `playerRoomGrant` igual al `roomId`. Sin él, responde `error` con `code: "FORBIDDEN"` y `details: { "reason": "ROOM_GRANT_REQUIRED" }`, también con la partida en curso. Quien ya tiene asiento en la sala vuelve a entrar con cualquier ticket de jugador, así que la reconexión no cambia. Las mesas públicas son `OPEN` y sientan a cualquier ticket de jugador. Un ticket de espectador nunca se sienta.
+Admisión (ADR-042): la API aprovisiona cada sala con `admission`. En una sala `GRANT_REQUIRED` (toda mesa privada: invitación, torneo, liga, práctica, matchmaking y desafío) sólo se sienta alguien nuevo si su ticket trae `playerRoomGrant` igual al `roomId`. Sin él, responde `error` con `code: "NOT_FOUND"` y el mismo mensaje que un `roomId` inexistente, antes de cualquier otro chequeo, así no confirma que la mesa existe. Quien ya tiene asiento en la sala vuelve a entrar con cualquier ticket de jugador, así que la reconexión no cambia. Las mesas públicas son `OPEN` y sientan a cualquier ticket de jugador. Un ticket de espectador nunca se sienta.
 
 ```json
 {

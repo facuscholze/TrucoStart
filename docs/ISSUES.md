@@ -646,6 +646,7 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   de M11a (M11a-0, parte A) lo corrige y agrega un test que exige `when` crecientes, sin excepciones.
 - **Reparación:** cómo detectar y reparar una base de desarrollo que salteó `0015`, en
   `docs/RUNBOOKS.md` §9 (probado el 2026-12-07 en un PostgreSQL 16 descartable).
+
 ---
 
 ### ISSUE-040: en torneos y ligas el ganador se acredita por equipo de mesa y no por cuenta

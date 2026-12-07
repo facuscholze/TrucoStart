@@ -111,6 +111,7 @@ describe('M4 Room Provisioning Contract & Match Lifecycle Publisher (Memory + Bu
       roomId,
       mode: '1v1',
       visibility: 'PRIVATE',
+      admission: 'OPEN',
       rulesetCode: 'ar-corto-15-flor-v1',
       ruleset: AR_CORTO_15_FLOR_V1 as unknown as Record<string, unknown>,
       targetScore: 15,

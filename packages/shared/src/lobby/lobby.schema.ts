@@ -262,6 +262,20 @@ export const LobbyWsMatchFoundEventSchema = z.object({
 });
 
 /**
+ * Cómo sienta el `game-server` a alguien que todavía no tiene asiento en la sala (ADR-042).
+ *
+ * - `OPEN`: cualquier ticket de jugador. Lo usan las mesas públicas del lobby.
+ * - `GRANT_REQUIRED`: sólo un ticket con `playerRoomGrant` igual al `roomId`, que la API firma
+ *   después de comprobar que la cuenta tiene asiento en esa mesa.
+ */
+export const RoomAdmissionSchema = z.enum(['OPEN', 'GRANT_REQUIRED']);
+export type RoomAdmission = z.infer<typeof RoomAdmissionSchema>;
+
+export function roomAdmissionForVisibility(visibility: TableVisibility): RoomAdmission {
+  return visibility === 'PRIVATE' ? 'GRANT_REQUIRED' : 'OPEN';
+}
+
+/**
  * Contrato formal de aprovisionamiento `apps/api -> apps/game-server` (ADR-017).
  */
 export const RoomProvisionSpecSchema = z
@@ -269,6 +283,7 @@ export const RoomProvisionSpecSchema = z
     roomId: z.string().uuid(),
     mode: GameModeSchema,
     visibility: TableVisibilitySchema,
+    admission: RoomAdmissionSchema,
     rulesetCode: RulesetCodeSchema,
     ruleset: z.record(z.string(), z.unknown()),
     targetScore: z.union([z.literal(15), z.literal(30)]),

@@ -2,6 +2,7 @@ import type { GameState, RuleSet } from '@truco/engine';
 import type {
   GameMode,
   PracticeConfig,
+  RoomAdmission,
   RulesetCode,
   ServerEventType,
   TableStatus,
@@ -41,6 +42,7 @@ export interface PersistedRoomSnapshot {
   readonly status: TableStatus;
   readonly mode: GameMode;
   readonly visibility?: TableVisibility;
+  readonly admission?: RoomAdmission;
   readonly rulesetCode: RulesetCode;
   readonly ruleset?: RuleSet;
   readonly turnTimeoutMs: number;

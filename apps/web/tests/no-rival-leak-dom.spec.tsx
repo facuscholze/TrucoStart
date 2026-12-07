@@ -73,7 +73,7 @@ vi.mock('../src/lib/api-client.js', async (importOriginal) => {
       nickname: 'FacuCordoba',
       isGuest: true,
     }),
-    mintSingleUseWsTicket: vi.fn().mockResolvedValue({
+    mintSeatWsTicket: vi.fn().mockResolvedValue({
       ticket:
         btoa(
           JSON.stringify({

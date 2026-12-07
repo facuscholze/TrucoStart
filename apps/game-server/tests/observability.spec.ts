@@ -15,6 +15,7 @@ function buildSpec(roomId = ROOM_ID): RoomProvisionSpec {
     roomId,
     mode: '1v1',
     visibility: 'PRIVATE',
+    admission: 'OPEN',
     rulesetCode: 'ar-standard-v1',
     ruleset: AR_STANDARD_V1 as unknown as Record<string, unknown>,
     targetScore: 15,

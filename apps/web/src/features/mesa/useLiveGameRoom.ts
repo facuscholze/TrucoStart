@@ -15,6 +15,7 @@ import { getMyModerationStateRequest } from '../../lib/api-client.js';
 import {
   decodeSessionIdFromWsTicket,
   ensureGuestOrActiveSession,
+  mintSeatWsTicket,
   mintSingleUseWsTicket,
 } from '../../lib/api-client.js';
 import type { GameTableSessionProps, WsConnectionStatus } from './GameTableView.js';
@@ -118,7 +119,8 @@ export function useLiveGameRoom({
           reconnectionDelayMax: 3500,
           // CRÍTICO: pide un ws-ticket single-use NUEVO en la conexión inicial y en CADA reconexión
           auth: (cb) => {
-            void mintSingleUseWsTicket()
+            void mintSeatWsTicket(roomId)
+              .catch(() => mintSingleUseWsTicket())
               .then((res) => {
                 sessionIdRef.current = decodeSessionIdFromWsTicket(res.ticket);
                 cb({ token: res.ticket });

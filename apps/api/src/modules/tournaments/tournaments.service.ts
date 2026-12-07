@@ -1397,6 +1397,7 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
         roomId,
         mode: input.tournament.mode,
         visibility: 'PRIVATE',
+        admission: 'GRANT_REQUIRED',
         rulesetCode: input.tournament.rulesetCode,
         ruleset: ruleset as unknown as Record<string, unknown>,
         targetScore: input.tournament.targetScore === 15 ? 15 : 30,

@@ -807,3 +807,9 @@ export async function mintSingleUseWsTicket(): Promise<WsTicketResponse> {
     method: 'POST',
   });
 }
+
+export async function mintSeatWsTicket(tableId: string): Promise<WsTicketResponse> {
+  return requestJson<WsTicketResponse>(`/v1/tables/${encodeURIComponent(tableId)}/seat-ticket`, {
+    method: 'POST',
+  });
+}

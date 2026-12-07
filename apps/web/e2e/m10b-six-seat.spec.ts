@@ -77,7 +77,7 @@ test.describe('M10b — truco de 6 (3v3) de punta a punta', () => {
     const browser = await launchIsolatedChromium();
     try {
       for (const player of players) {
-        const ticket = await apiCall(player.cookie, 'POST', '/v1/auth/ws-ticket');
+        const ticket = await apiCall(player.cookie, 'POST', `/v1/tables/${tableId}/seat-ticket`);
         expect(ticket.status, `ticket de ${player.nickname}`).toBe(200);
         const client = new TournamentWsPlayer({
           userId: player.userId,

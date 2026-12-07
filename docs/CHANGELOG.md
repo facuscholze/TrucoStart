@@ -4,6 +4,26 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-06 (admisión a mesas privadas)
+
+### Seguridad
+
+- El game-server ya no sienta a una cuenta ajena en una mesa privada que conoce por su `roomId`:
+  cruces de torneo, partidas de liga, invitaciones, práctica, matchmaking y desafíos (ISSUE-037,
+  ADR-042).
+
+### Agregado
+
+- `POST /v1/tables/:id/seat-ticket`: ticket de WebSocket con permiso de asiento (`playerRoomGrant`)
+  para quien ocupa un asiento activo de la mesa.
+- `admission` (`OPEN` | `GRANT_REQUIRED`) en `RoomProvisionSpecSchema` y en el snapshot de la sala.
+
+### Cambiado
+
+- La web pide el ticket de asiento al conectarse y reconectarse a `/mesa/:id`.
+- `table.join` en una sala `GRANT_REQUIRED` sin permiso responde `NOT_FOUND`, igual que un `roomId`
+  que no existe, antes de cualquier otro chequeo.
+
 ## [Unreleased] — 2026-12-04 (arranque con servicios caídos y detalles)
 
 ### Corregido

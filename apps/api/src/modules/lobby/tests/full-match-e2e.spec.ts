@@ -371,7 +371,7 @@ describe('M4 Full Distributed E2E: real apps/api + real apps/game-server + Postg
         if (!cookie) throw new Error(`No se encontró la sesión E2E para el asiento ${seat.seat}.`);
         const ticketResponse = await apiApp.inject({
           method: 'POST',
-          url: '/v1/auth/ws-ticket',
+          url: `/v1/tables/${room.tableId}/seat-ticket`,
           headers: { cookie },
         });
         expect(ticketResponse.statusCode).toBe(200);
@@ -531,7 +531,7 @@ describe('M4 Full Distributed E2E: real apps/api + real apps/game-server + Postg
 
     const practiceTicket = await apiApp.inject({
       method: 'POST',
-      url: '/v1/auth/ws-ticket',
+      url: `/v1/tables/${practiceTable.id}/seat-ticket`,
       headers: { cookie: p1Cookie },
     });
     expect(practiceTicket.statusCode).toBe(200);
@@ -682,15 +682,14 @@ describe('M4 Full Distributed E2E: real apps/api + real apps/game-server + Postg
     expect(joinedTable.id).toBe(createdTable.id);
     expect(joinedTable.mySeat).toBe(1);
 
-    // 6. Ambos emiten ws-ticket efímero en apps/api y conectan a apps/game-server real
     const t1Res = await apiApp.inject({
       method: 'POST',
-      url: '/v1/auth/ws-ticket',
+      url: `/v1/tables/${createdTable.id}/seat-ticket`,
       headers: { cookie: p1Cookie },
     });
     const t2Res = await apiApp.inject({
       method: 'POST',
-      url: '/v1/auth/ws-ticket',
+      url: `/v1/tables/${createdTable.id}/seat-ticket`,
       headers: { cookie: p2Cookie },
     });
     const ticket1 = t1Res.json<{ ticket: string }>().ticket;

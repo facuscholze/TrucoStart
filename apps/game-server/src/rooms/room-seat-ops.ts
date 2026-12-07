@@ -5,6 +5,7 @@ import {
   type ErrorCode,
   type GameMode,
   type PracticeConfig,
+  type RoomAdmission,
   type RulesetCode,
   type TableStatus,
   type TableVisibility,
@@ -32,6 +33,7 @@ export function buildEmptyRoomSnapshot(params: {
   readonly roomId: string;
   readonly mode: GameMode;
   readonly visibility?: TableVisibility;
+  readonly admission: RoomAdmission;
   readonly rulesetCode: RulesetCode;
   readonly ruleset?: RuleSet;
   readonly turnTimeoutMs: number;
@@ -49,6 +51,7 @@ export function buildEmptyRoomSnapshot(params: {
     status: 'WAITING',
     mode: params.mode,
     ...(params.visibility !== undefined ? { visibility: params.visibility } : {}),
+    admission: params.admission,
     rulesetCode: params.rulesetCode,
     ...(params.ruleset !== undefined ? { ruleset: params.ruleset } : {}),
     turnTimeoutMs: params.turnTimeoutMs,
@@ -90,6 +93,24 @@ export function prepareRecoveredSnapshot(
 export type JoinSeatOutcome =
   | { readonly ok: true; readonly seatIdx: number; readonly alreadySeated: boolean }
   | { readonly ok: false; readonly code: ErrorCode; readonly message: string };
+
+export function roomNotFoundMessage(roomId: string): string {
+  return `Sala inexistente: ${roomId}`;
+}
+
+export function canClaimSeat(input: {
+  readonly seats: readonly PersistedSeatBinding[];
+  readonly roomId: string;
+  readonly admission: RoomAdmission;
+  readonly claims: WsAuthTicketClaims;
+}): boolean {
+  const { seats, claims } = input;
+  return (
+    seats.some((s) => s.userId === claims.userId && !s.isBot) ||
+    input.admission === 'OPEN' ||
+    claims.playerRoomGrant === input.roomId
+  );
+}
 
 export function evaluateSeatJoin(
   seats: PersistedSeatBinding[],

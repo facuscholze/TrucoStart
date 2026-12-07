@@ -12,6 +12,7 @@ import type { Socket } from 'socket.io';
 import type { GameStore } from '../store/game-store.interface.js';
 import type { SpectatorAccessReason } from '@truco/shared';
 import { RoomActor, type RoomActorDeps } from './room-actor.js';
+import { roomNotFoundMessage } from './room-seat-ops.js';
 
 const DEFAULT_OWNER_LEASE_TTL_MS = 60_000;
 /** TTL por defecto de una sala sin conexiones activas (10 minutos). */
@@ -87,6 +88,7 @@ export class RoomManager {
         roomId: spec.roomId,
         mode: spec.mode,
         visibility: spec.visibility,
+        admission: spec.admission,
         rulesetCode: spec.rulesetCode,
         ruleset: validation.value,
         turnTimeoutMs: spec.turnTimeoutMs,
@@ -172,6 +174,7 @@ export class RoomManager {
           {
             roomId,
             mode: createIfMissing.mode ?? '1v1',
+            admission: 'OPEN',
             rulesetCode: createIfMissing.rulesetCode ?? 'ar-standard-v1',
             ...(createIfMissing.turnTimeoutMs !== undefined
               ? { turnTimeoutMs: createIfMissing.turnTimeoutMs }
@@ -236,7 +239,7 @@ export class RoomManager {
     }
 
     if (!roomResult) {
-      this.sendError(socket, 'NOT_FOUND', `Sala inexistente: ${roomId}`, msg.eventId);
+      this.sendError(socket, 'NOT_FOUND', roomNotFoundMessage(roomId), msg.eventId);
       return;
     }
 

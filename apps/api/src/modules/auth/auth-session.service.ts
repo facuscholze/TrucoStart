@@ -255,6 +255,7 @@ export class AuthSessionService {
   async issueWsTicket(
     principal: AuthenticatedPrincipal,
     meta: RequestClientMeta,
+    playerRoomGrant?: string,
   ): Promise<WsTicketResponse> {
     await this.rateLimiter.enforce({
       endpointGroup: 'auth:ws-ticket',
@@ -271,6 +272,7 @@ export class AuthSessionService {
         nickname: principal.nickname,
         isGuest: principal.isGuest,
         exp: expiresAt,
+        ...(playerRoomGrant !== undefined ? { playerRoomGrant } : {}),
       },
       this.config.sessionSecret,
     );

@@ -16,6 +16,7 @@ import {
   type ListTablesQuery,
   type PublicTableListResponse,
   PublicTableListResponseSchema,
+  roomAdmissionForVisibility,
   type RulesetCode,
   signTableInviteToken,
   type TableDetailResponse,
@@ -242,6 +243,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
         roomId: tableId,
         mode: body.mode,
         visibility,
+        admission: roomAdmissionForVisibility(visibility),
         rulesetCode,
         ruleset: ruleset as unknown as Record<string, unknown>,
         targetScore,
@@ -340,6 +342,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
         roomId: tableId,
         mode: input.mode,
         visibility: 'PRIVATE',
+        admission: 'GRANT_REQUIRED',
         rulesetCode: input.rulesetCode,
         ruleset: ruleset as unknown as Record<string, unknown>,
         targetScore,
@@ -432,6 +435,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
         roomId: aggregate.row.id,
         mode: '1v1',
         visibility: 'PRIVATE',
+        admission: 'GRANT_REQUIRED',
         rulesetCode: input.rulesetCode,
         ruleset: ruleset as unknown as Record<string, unknown>,
         targetScore,
@@ -521,6 +525,15 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
         inviteExpiresAt: invite?.inviteExpiresAt ?? null,
       }),
     );
+  }
+
+  async assertSeatedAt(principal: AuthenticatedPrincipal, tableId: string): Promise<void> {
+    const aggregate = await this.lobbyRepository.getTableWithSeats(tableId);
+    if (!aggregate?.activeSeats.some((seat) => seat.userId === principal.userId)) {
+      throw new DomainApiException(404, 'NOT_FOUND', 'La mesa solicitada no existe.', {
+        reason: 'TABLE_NOT_FOUND',
+      });
+    }
   }
 
   async joinPublicTableById(

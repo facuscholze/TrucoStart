@@ -355,6 +355,23 @@ export const OPENAPI_LOBBY_PATHS: Record<string, unknown> = {
       },
     },
   },
+  '/tables/{id}/seat-ticket': {
+    post: {
+      tags: ['Lobby'],
+      summary: 'Emitir el ticket de WebSocket con permiso de asiento en esta mesa (ADR-042)',
+      description:
+        'Mismo ticket que /auth/ws-ticket más `playerRoomGrant` con el id de la mesa. Sólo se ' +
+        'emite a quien ocupa un asiento activo. Las mesas privadas no sientan sin este permiso.',
+      security: [{ accessCookie: [] }],
+      parameters: [
+        { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+      ],
+      responses: {
+        200: JSON_RES('Ticket WS emitido', '#/components/schemas/WsTicketResponse'),
+        404: ERR_RES('La mesa no existe o la cuenta no tiene asiento en ella'),
+      },
+    },
+  },
   '/tables/{id}/leave': {
     post: {
       tags: ['Lobby'],

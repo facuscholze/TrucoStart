@@ -22,6 +22,7 @@ function buildSixSeatSpec(): RoomProvisionSpec {
     roomId: ROOM_ID,
     mode: '3v3',
     visibility: 'PRIVATE',
+    admission: 'OPEN',
     rulesetCode: 'ar-standard-v1',
     ruleset: AR_STANDARD_V1 as unknown as Record<string, unknown>,
     targetScore: 15,

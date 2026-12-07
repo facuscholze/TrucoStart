@@ -21,10 +21,12 @@ import {
   type PublicTableListResponse,
   type TableDetailResponse,
   type TableInviteResponse,
+  type WsTicketResponse,
 } from '@truco/shared';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { parseWithZod } from '../../common/zod-validation.js';
+import { AuthSessionService } from '../auth/auth-session.service.js';
 import { CurrentPrincipal } from '../auth/guards/current-principal.decorator.js';
 import {
   type AuthenticatedPrincipal,
@@ -37,7 +39,10 @@ const TableIdParamSchema = z.object({ id: z.string().uuid() });
 
 @Controller('tables')
 export class LobbyController {
-  constructor(@Inject(LobbyService) private readonly lobbyService: LobbyService) {}
+  constructor(
+    @Inject(LobbyService) private readonly lobbyService: LobbyService,
+    @Inject(AuthSessionService) private readonly sessionService: AuthSessionService,
+  ) {}
 
   @Get()
   async listPublicTables(
@@ -93,6 +98,19 @@ export class LobbyController {
     const params = parseWithZod(TableIdParamSchema, rawParams);
     const body = parseWithZod(JoinPublicTableRequestSchema, rawBody ?? {});
     return this.lobbyService.joinPublicTableById(principal, params.id, body);
+  }
+
+  @Post(':id/seat-ticket')
+  @UseGuards(SessionAuthGuard)
+  @HttpCode(200)
+  async issueSeatTicket(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param() rawParams: unknown,
+    @Req() req: FastifyRequest,
+  ): Promise<WsTicketResponse> {
+    const params = parseWithZod(TableIdParamSchema, rawParams);
+    await this.lobbyService.assertSeatedAt(principal, params.id);
+    return this.sessionService.issueWsTicket(principal, extractClientMeta(req), params.id);
   }
 
   @Post(':id/invite')

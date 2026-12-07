@@ -22,6 +22,8 @@ import {
   type GameMode,
   type PracticeConfig,
   QUICK_CHAT_PHRASES,
+  type RoomAdmission,
+  roomAdmissionForVisibility,
   SPECTATOR_DEFAULT_DELAY_SECONDS,
   type RoomSeatInfo,
   type SpectatorAccessReason,
@@ -75,7 +77,9 @@ import { deliverRejoinDeltaOrResync } from './room-rejoin-helper.js';
 import {
   buildEmptyRoomSnapshot,
   createEmptySeatBinding,
+  canClaimSeat,
   evaluateSeatJoin,
+  roomNotFoundMessage,
   prepareRecoveredSnapshot,
 } from './room-seat-ops.js';
 import {
@@ -116,6 +120,7 @@ export interface RoomCreateParams {
   readonly roomId: string;
   readonly mode: GameMode;
   readonly visibility?: TableVisibility;
+  readonly admission: RoomAdmission;
   readonly rulesetCode: RulesetCode;
   readonly ruleset?: RuleSet;
   readonly turnTimeoutMs?: number;
@@ -128,6 +133,7 @@ export class RoomActor {
   private status: TableStatus;
   private readonly mode: GameMode;
   private readonly visibility: TableVisibility | undefined;
+  private readonly admission: RoomAdmission;
   private readonly rulesetCode: RulesetCode;
   private readonly ruleset: RuleSet | undefined;
   private readonly turnTimeoutMs: number;
@@ -208,6 +214,8 @@ export class RoomActor {
     this.status = snapshot.status;
     this.mode = snapshot.mode;
     this.visibility = snapshot.visibility;
+    this.admission =
+      snapshot.admission ?? roomAdmissionForVisibility(snapshot.visibility ?? 'PUBLIC');
     this.practice = snapshot.practice;
     for (const seat of snapshot.seats) {
       if (seat.isBot && snapshot.practice) {
@@ -436,6 +444,7 @@ export class RoomActor {
       status: this.status,
       mode: this.mode,
       ...(this.visibility !== undefined ? { visibility: this.visibility } : {}),
+      admission: this.admission,
       rulesetCode: this.rulesetCode,
       ...(this.ruleset !== undefined ? { ruleset: this.ruleset } : {}),
       turnTimeoutMs: this.turnTimeoutMs,
@@ -602,6 +611,12 @@ export class RoomActor {
     msg: Extract<ClientMessage, { type: 'table.join' }>,
   ): Promise<void> {
     if (!this.recordEventId(msg.eventId)) return;
+    if (
+      !canClaimSeat({ seats: this.seats, roomId: this.roomId, admission: this.admission, claims })
+    ) {
+      this.sendSocketError(socket, 'NOT_FOUND', roomNotFoundMessage(this.roomId), msg.eventId);
+      return;
+    }
     if (!(await this.assertAccountCanPlay(socket, claims.userId, msg.eventId))) return;
     const activeOtherRoom = await this.deps.store.getUserActiveRoom(claims.userId);
     if (activeOtherRoom && activeOtherRoom !== this.roomId) {

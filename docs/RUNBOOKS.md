@@ -344,3 +344,73 @@ node scripts/test-client-ip-spoofing.mjs --url http://127.0.0.1:18080 --host api
   ```
 - Si un admin pierde el teléfono: usar un código de recuperación (un solo uso). Si perdió
   ambos, re-alta por CLI y baja del registro viejo (`admin_two_factor`).
+
+---
+
+## 9. Base que salteó la migración `0015` (ISSUE-039)
+
+Una base que aplicó `0014` antes de que existiera `0015` nunca aplica `0015`. Le faltan los tipos
+`LEAGUE_ROUND_OPEN`, `LEAGUE_MATCH_PENDING` y `LEAGUE_SEASON_FINISHED` en el `CHECK`
+`social_notifications_type_check`, así que todo aviso de liga falla al insertarse. Una base
+creada cuando `0015` ya existía no tiene el problema.
+
+**Por qué pasa.** En `apps/api/drizzle/meta/_journal.json`, el `when` de `0015` (1795814334327)
+es menor que el de `0014` (1795814827296). El migrador de drizzle-orm 0.45
+(`drizzle-orm/pg-core/dialect.js`, `migrate`) lee una sola vez la fila de
+`drizzle.__drizzle_migrations` con el `created_at` más alto. Después aplica cada entrada del
+journal cuyo `when` sea mayor, y guarda ese `when` como `created_at`. No compara hashes. Con
+`0014` aplicada, el máximo es 1795814827296 y `0015` queda afuera para siempre.
+
+### 9.1 Detectar
+
+Sólo lectura, contra la base del `docker compose` de desarrollo (contenedor `truco-postgres`).
+Usa el usuario y la base del contenedor, así que no hace falta escribir credenciales:
+
+```bash
+docker exec -i truco-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -X -A' <<'SQL'
+BEGIN READ ONLY;
+SELECT count(*) AS migraciones FROM drizzle.__drizzle_migrations;
+SELECT pg_get_constraintdef(oid) LIKE '%LEAGUE_ROUND_OPEN%' AS tiene_0015
+  FROM pg_constraint
+ WHERE conname = 'social_notifications_type_check';
+ROLLBACK;
+SQL
+```
+
+- `tiene_0015` en `t`: la base está sana. Con el journal de hoy tiene 16 migraciones.
+- `tiene_0015` en `f` y 15 migraciones: salteó `0015`. Seguí con §9.2.
+- Para otra base del mismo servidor, por ejemplo `truco_e2e`, cambiá `"$POSTGRES_DB"` por su
+  nombre.
+
+### 9.2 Reparar
+
+Si la rama ya tiene el journal corregido (plan de M11a, M11a-0 parte A), alcanza con migrar:
+
+```bash
+pnpm db:migrate
+```
+
+El `when` nuevo de `0015` supera al de `0014`, así que el migrador la aplica. En una base sana
+también la aplica otra vez: es idempotente (`DROP CONSTRAINT IF EXISTS` y después
+`ADD CONSTRAINT`) y deja una fila de más en `drizzle.__drizzle_migrations`.
+
+Si la rama todavía no tiene esa corrección, aplicá `0015` a mano. Corré esto desde la raíz del
+repo, en Git Bash o en otra shell POSIX. Aplica el SQL de la migración y registra la fila que
+habría escrito el migrador, todo en una sola transacción (`-1`):
+
+```bash
+MIG=apps/api/drizzle/0015_m10b_league_notification_types.sql
+HASH=$(node -e "process.stdout.write(require('crypto').createHash('sha256').update(require('fs').readFileSync(process.argv[1]).toString()).digest('hex'))" "$MIG")
+{ cat "$MIG"; printf "\nINSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ('%s', 1795814334327);\n" "$HASH"; } \
+  | docker exec -i truco-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -X -v ON_ERROR_STOP=1 -1'
+```
+
+- El hash se calcula igual que en `readMigrationFiles` de drizzle-orm. El migrador no lo usa
+  para decidir, pero así la tabla queda igual que la de una base sana.
+- Volvé a correr §9.1: tiene que dar `t` y 16 migraciones.
+- Cuando la rama reciba el journal corregido, `pnpm db:migrate` aplica `0015` una vez más, como
+  en cualquier base sana.
+
+> **Estado:** probado el 2026-12-07 en un PostgreSQL 16 descartable. La base salteada pasó de
+> `f` y 15 filas a `t` y 16, con la misma fila (hash y `created_at`) que la base de desarrollo
+> sana. Con una copia del journal corregido, la base salteada quedó en 16 filas y la reparada en 17.

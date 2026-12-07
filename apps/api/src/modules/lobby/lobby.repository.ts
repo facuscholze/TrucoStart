@@ -29,11 +29,14 @@ import {
 import { generateJoinCode } from './join-code.js';
 import { maxSeatsForMode, type TableAggregate, type TableRow } from './lobby-row-mapper.js';
 
+/**
+ * Asiento inicial de una mesa. No lleva equipo: `table_seats.team` sale siempre de
+ * `teamForSeat(modo, asiento)`, la misma regla con la que el game-server arma los equipos.
+ */
 export interface InitialSeatParticipant {
   readonly userId: string;
   readonly nickname: string;
   readonly seat: number;
-  readonly team: number;
 }
 
 export type LeaveTableOutcome =
@@ -174,7 +177,7 @@ export class LobbyRepository {
         const seatValues = input.participants.map((p) => ({
           tableId: input.tableId,
           seat: p.seat,
-          team: p.team,
+          team: teamForSeat(input.mode, p.seat),
           userId: p.userId,
           nickname: p.nickname,
           isActive: true,
@@ -577,7 +580,7 @@ export class LobbyRepository {
         .values({
           tableId: tableRow.id,
           seat,
-          team: seat % 2,
+          team: teamForSeat(tableRow.mode, seat),
           userId: input.recipientId,
           nickname: input.nickname,
           isActive: true,

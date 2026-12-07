@@ -734,3 +734,26 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
   de quien ya está sentado. Los tests del game-server que no prueban admisión aprovisionan `OPEN`.
   Las salas permanentes de M11a se aprovisionan `GRANT_REQUIRED` y emiten su propio permiso después
   de comprobar la membresía, sin tocar el game-server.
+- **Adenda (2026-12-07, ISSUE-040): el permiso lleva el asiento.**
+  - **Contexto:** el game-server sentaba por orden de llegada y el equipo sale del asiento. Si el
+    visitante entraba primero quedaba en el equipo 0, y torneos y ligas acreditaban el equipo 0 al
+    local. En 2v2 los equipos quedaban mixtos. Se reprodujo en los tres casos.
+  - **Decisión:**
+    1. `playerRoomGrant` es `{ roomId, seat }` (`PlayerRoomGrantSchema`). `seat-ticket` firma el
+       asiento activo de la cuenta en `table_seats`. Un emisor nuevo del permiso (por ejemplo, las
+       salas de M11a-6) tiene que firmar también el asiento de `table_seats`.
+    2. Con permiso, el game-server sienta a la cuenta en ese asiento y en ningún otro: un
+       `preferredSeat` distinto es `FORBIDDEN`; un asiento ocupado o fuera de la mesa es
+       `CONFLICT`. El chequeo de admisión, la reconexión y las salas `OPEN` sin permiso no cambian.
+    3. `table_seats.team` sale siempre de `teamForSeat(modo, asiento)`. Nadie elige el equipo
+       aparte del asiento: el matchmaking que elige equipos traduce cada equipo a sus asientos.
+    4. El resultado de una mesa se acredita por cuenta: el puente de resultados pasa las cuentas del
+       equipo ganador y el torneo y la liga las buscan entre los lados del cruce. Si no señalan a un
+       solo lado, no se acredita nada.
+  - **Alternativas consideradas:** sólo acreditar por cuenta (rechazado: en 2v2 los equipos de la
+    mesa seguían mixtos y la partida no era la que armó el torneo); sólo imponer el asiento
+    (rechazado: el resultado quedaba atado a una convención de numeración que cualquier llamador
+    nuevo puede romper); mandar los asientos en el aprovisionamiento (rechazado por lo mismo que la
+    lista de participantes de esta decisión: en las mesas del lobby el asiento aparece después de
+    aprovisionar); `playerRoomSeat` como campo suelto junto a `playerRoomGrant` (rechazado: permite
+    un asiento sin sala).

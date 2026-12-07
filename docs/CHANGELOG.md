@@ -4,6 +4,25 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-07 (asiento asignado y resultados por cuenta)
+
+### Corregido
+
+- Torneos y ligas acreditan el resultado a la cuenta que ganó en la mesa. Antes, si el visitante se
+  sentaba primero, el cuadro, la tabla, los premios y los ascensos iban al perdedor, y en 2v2 los
+  equipos de la mesa quedaban mixtos (ISSUE-040, adenda de ADR-042).
+- El matchmaking competitivo 2v2 sienta a cada jugador en un asiento de su equipo: el reparto
+  parejo que elegía se perdía al sentar por orden de cola.
+- En la mesa de seis, el asiento que se libera antes de empezar conserva su equipo y la mesa puede
+  arrancar. El alta por invitación a una mesa existente guarda el equipo del asiento.
+
+### Cambiado
+
+- `playerRoomGrant` es `{ roomId, seat }`: el permiso de asiento lleva el asiento de `table_seats` y
+  el game-server sienta exactamente ahí. Un `preferredSeat` distinto responde `FORBIDDEN`; un asiento
+  ocupado o fuera de la mesa, `CONFLICT`.
+- `MatchCompletionBridge` pasa `winnerUserIds` en vez de `winnerTeam`.
+
 ## [Unreleased] — 2026-12-06 (admisión a mesas privadas)
 
 ### Seguridad

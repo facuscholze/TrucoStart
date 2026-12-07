@@ -1071,13 +1071,11 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
           userId: match.homeUserId,
           nickname: nicknames.get(match.homeUserId) ?? 'Jugador',
           seat: 0,
-          team: 0,
         },
         {
           userId: match.awayUserId,
           nickname: nicknames.get(match.awayUserId) ?? 'Jugador',
           seat: 1,
-          team: 1,
         },
       ],
       isCompetitive: false,
@@ -1112,7 +1110,7 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
   async completeByRoom(input: {
     readonly roomId: string;
     readonly matchId: string;
-    readonly winnerTeam: number;
+    readonly winnerUserIds: readonly string[];
     readonly endedAt: Date;
   }): Promise<boolean> {
     const match = await this.repository.findMatchByRoomId(input.roomId);
@@ -1124,12 +1122,14 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
     ) {
       return false;
     }
-    const winnerUserId = input.winnerTeam === 0 ? match.homeUserId : match.awayUserId;
+    const homeWon = input.winnerUserIds.includes(match.homeUserId);
+    const awayWon = input.winnerUserIds.includes(match.awayUserId);
+    if (homeWon === awayWon) return false;
     return await this.markMatchPlayed({
       matchId: match.id,
-      winnerUserId,
-      homeScore: input.winnerTeam === 0 ? 30 : 0,
-      awayScore: input.winnerTeam === 0 ? 0 : 30,
+      winnerUserId: homeWon ? match.homeUserId : match.awayUserId,
+      homeScore: homeWon ? 30 : 0,
+      awayScore: homeWon ? 0 : 30,
       realMatchId: input.matchId,
       now: input.endedAt,
     });

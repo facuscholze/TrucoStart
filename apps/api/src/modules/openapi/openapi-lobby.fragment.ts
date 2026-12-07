@@ -360,8 +360,10 @@ export const OPENAPI_LOBBY_PATHS: Record<string, unknown> = {
       tags: ['Lobby'],
       summary: 'Emitir el ticket de WebSocket con permiso de asiento en esta mesa (ADR-042)',
       description:
-        'Mismo ticket que /auth/ws-ticket más `playerRoomGrant` con el id de la mesa. Sólo se ' +
-        'emite a quien ocupa un asiento activo. Las mesas privadas no sientan sin este permiso.',
+        'Mismo ticket que /auth/ws-ticket más `playerRoomGrant`: el id de la mesa y el asiento ' +
+        'activo de la cuenta en table_seats. Sólo se emite a quien ocupa un asiento activo. Las ' +
+        'mesas privadas no sientan sin este permiso, y con él el game-server sienta exactamente ' +
+        'en ese asiento.',
       security: [{ accessCookie: [] }],
       parameters: [
         { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },

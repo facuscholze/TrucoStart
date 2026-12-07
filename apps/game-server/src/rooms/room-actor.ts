@@ -629,7 +629,13 @@ export class RoomActor {
       return;
     }
 
-    const outcome = evaluateSeatJoin(this.seats, this.status, claims, msg.payload.preferredSeat);
+    const outcome = evaluateSeatJoin(
+      this.seats,
+      this.status,
+      claims,
+      this.roomId,
+      msg.payload.preferredSeat,
+    );
     if (!outcome.ok) {
       this.sendSocketError(socket, outcome.code, outcome.message, msg.eventId);
       return;
@@ -663,7 +669,7 @@ export class RoomActor {
       return;
     }
     const now = this.deps.nowFn();
-    this.seats[seatIdx] = createEmptySeatBinding(seatIdx);
+    this.seats[seatIdx] = createEmptySeatBinding(seatIdx, teamForSeat(this.mode, seatIdx));
     await this.persistAndEmit(now, [this.buildTableStateEvent(now)]);
     if (seatObj.userId) {
       await emitSeatVacatedLifecycle({

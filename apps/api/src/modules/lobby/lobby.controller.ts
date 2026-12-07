@@ -109,8 +109,11 @@ export class LobbyController {
     @Req() req: FastifyRequest,
   ): Promise<WsTicketResponse> {
     const params = parseWithZod(TableIdParamSchema, rawParams);
-    await this.lobbyService.assertSeatedAt(principal, params.id);
-    return this.sessionService.issueWsTicket(principal, extractClientMeta(req), params.id);
+    const seat = await this.lobbyService.seatOf(principal, params.id);
+    return this.sessionService.issueWsTicket(principal, extractClientMeta(req), {
+      roomId: params.id,
+      seat,
+    });
   }
 
   @Post(':id/invite')

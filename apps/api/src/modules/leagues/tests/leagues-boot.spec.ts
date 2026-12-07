@@ -92,7 +92,7 @@ describe('M10b ligas: el módulo se resuelve y la API sirve sus rutas', () => {
       const handled = await bridge.complete({
         roomId: '019a7e40-0000-7000-8000-0000000000e1',
         matchId: '019a7e40-0000-7000-8000-0000000000e2',
-        winnerTeam: 0,
+        winnerUserIds: ['019a7e40-0000-7000-8000-0000000000e3'],
         endedAt: new Date(),
       });
       expect(handled, 'alguno se hizo cargo de la sala').toBe(true);

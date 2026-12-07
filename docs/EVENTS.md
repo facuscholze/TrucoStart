@@ -18,7 +18,7 @@
     }
     ```
   - Si falta el token, la firma no coincide o `exp <= now`, el handshake se rechaza con `Error("UNAUTHORIZED")` antes de abrir la sesión WS.
-  - Campo opcional `playerRoomGrant` (ADR-042): id de la sala en la que la API comprobó que la cuenta tiene asiento. Lo firma sólo `POST /v1/tables/:id/seat-ticket`. El ticket común de `POST /v1/auth/ws-ticket` no lo trae.
+  - Campo opcional `playerRoomGrant` (ADR-042): `{ roomId, seat }`, la sala y el asiento que la cuenta ocupa en `table_seats`. Lo firma sólo `POST /v1/tables/:id/seat-ticket`. El ticket común de `POST /v1/auth/ws-ticket` no lo trae.
 
 ---
 
@@ -65,7 +65,9 @@ Cuando se supera cualquier límite, el servidor responde `type: "error"` con `co
 
 Une al usuario autenticado a una sala (o la inicializa si es el primer ocupante). Verifica que el usuario no tenga otra sala activa (`CONFLICT` en caso contrario).
 
-Admisión (ADR-042): la API aprovisiona cada sala con `admission`. En una sala `GRANT_REQUIRED` (toda mesa privada: invitación, torneo, liga, práctica, matchmaking y desafío) sólo se sienta alguien nuevo si su ticket trae `playerRoomGrant` igual al `roomId`. Sin él, responde `error` con `code: "NOT_FOUND"` y el mismo mensaje que un `roomId` inexistente, antes de cualquier otro chequeo, así no confirma que la mesa existe. Quien ya tiene asiento en la sala vuelve a entrar con cualquier ticket de jugador, así que la reconexión no cambia. Las mesas públicas son `OPEN` y sientan a cualquier ticket de jugador. Un ticket de espectador nunca se sienta.
+Admisión (ADR-042): la API aprovisiona cada sala con `admission`. En una sala `GRANT_REQUIRED` (toda mesa privada: invitación, torneo, liga, práctica, matchmaking y desafío) sólo se sienta alguien nuevo si su ticket trae `playerRoomGrant.roomId` igual al `roomId`. Sin él, responde `error` con `code: "NOT_FOUND"` y el mismo mensaje que un `roomId` inexistente, antes de cualquier otro chequeo, así no confirma que la mesa existe. Quien ya tiene asiento en la sala vuelve a entrar con cualquier ticket de jugador, así que la reconexión no cambia. Las mesas públicas son `OPEN` y sientan a cualquier ticket de jugador. Un ticket de espectador nunca se sienta.
+
+Asiento (ISSUE-040): con `playerRoomGrant` de la sala, el jugador entra exactamente en `playerRoomGrant.seat`, en cualquier modo de admisión, y el equipo sale de ese asiento. Un `preferredSeat` distinto responde `FORBIDDEN`. Si el asiento está ocupado por otra cuenta o no existe en la mesa, responde `CONFLICT`. Sin permiso (sólo en salas `OPEN`), toma `preferredSeat` si está libre o el primer asiento libre.
 
 ```json
 {

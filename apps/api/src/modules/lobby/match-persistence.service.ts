@@ -469,7 +469,9 @@ export class MatchPersistenceService implements OnApplicationBootstrap, OnApplic
         .complete({
           roomId: committed.tableId,
           matchId: event.matchId,
-          winnerTeam: event.winnerTeam,
+          winnerUserIds: event.players
+            .filter((player) => player.team === event.winnerTeam)
+            .map((player) => player.userId),
           endedAt: new Date(event.endedAtMs),
         })
         .catch((error: unknown) => {

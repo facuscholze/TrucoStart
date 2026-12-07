@@ -739,13 +739,13 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
     expect(semi.roomId).toBeTruthy();
     expect(semi.homeUserId).toBeTruthy();
 
-    // El equipo 0 es el local del cruce: gana el local. La partida tiene que existir en
-    // `matches` porque el vínculo del cruce es una FK real.
+    // Gana el local, por cuenta (ISSUE-040). La partida tiene que existir en `matches` porque
+    // el vínculo del cruce es una FK real.
     const gameMatchId = await seedGameMatch(tournament.id, semi.id);
     const applied = await service.completeByRoom({
       roomId: semi.roomId!,
       matchId: gameMatchId,
-      winnerTeam: 0,
+      winnerUserIds: [semi.homeUserId!],
       endedAt: new Date(clockMs),
     });
     expect(applied).toBe(true);
@@ -763,7 +763,7 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
       await service.completeByRoom({
         roomId: semi.roomId!,
         matchId: gameMatchId,
-        winnerTeam: 0,
+        winnerUserIds: [semi.homeUserId!],
         endedAt: new Date(clockMs),
       }),
     ).toBe(false);
@@ -773,7 +773,7 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
       await service.completeByRoom({
         roomId: generateUuidV7(),
         matchId: generateUuidV7(),
-        winnerTeam: 0,
+        winnerUserIds: [semi.homeUserId!],
         endedAt: new Date(clockMs),
       }),
     ).toBe(false);

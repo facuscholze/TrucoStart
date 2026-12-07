@@ -24,7 +24,6 @@ import {
   type TableInviteResponse,
   TableInviteResponseSchema,
   type TableVisibility,
-  teamForSeat,
   verifyTableInviteToken,
   generateUuidV7,
 } from '@truco/shared';
@@ -47,7 +46,8 @@ import {
   resolveRuleSetByCode,
   resolveRuleSetSelection,
 } from './lobby.config.js';
-import { type InitialSeatParticipant, LobbyRepository } from './lobby.repository.js';
+import { LobbyRepository } from './lobby.repository.js';
+import { assignMatchmadeSeats, type MatchmadePlayer } from './matchmade-seats.js';
 import { LobbyRealtimeGateway } from './lobby-realtime.gateway.js';
 import {
   type TableAggregate,
@@ -232,7 +232,6 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
           userId: principal.userId,
           nickname: principal.nickname,
           seat: 0,
-          team: 0,
         },
       ],
       isPractice: Boolean(body.practice),
@@ -297,11 +296,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
     readonly mode: GameMode;
     readonly rulesetCode: RulesetCode;
     readonly competitive?: boolean;
-    readonly players: ReadonlyArray<{
-      readonly userId: string;
-      readonly nickname: string;
-      readonly team?: number;
-    }>;
+    readonly players: readonly MatchmadePlayer[];
   }): Promise<TableAggregate> {
     await this.sweepExpiredTables();
     const ruleset = resolveRuleSetByCode(input.rulesetCode);
@@ -313,13 +308,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
     const targetScore: 15 | 30 = ruleset.targetScore === 15 ? 15 : 30;
     const turnTimeoutMs = this.config.defaultTurnTimeoutMs;
 
-    const participants: InitialSeatParticipant[] = input.players.map((p, idx) => ({
-      userId: p.userId,
-      nickname: p.nickname,
-      seat: idx,
-      // En 3v3 hay tres equipos: `idx % 2` juntaría a dos equipos en el mismo.
-      team: p.team ?? teamForSeat(input.mode, idx),
-    }));
+    const participants = assignMatchmadeSeats(input.mode, input.players);
 
     const aggregate = await this.lobbyRepository.createTableWithSeatsTx({
       tableId,
@@ -527,13 +516,19 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
     );
   }
 
-  async assertSeatedAt(principal: AuthenticatedPrincipal, tableId: string): Promise<void> {
+  /**
+   * Asiento activo de la cuenta en la mesa, según `table_seats`. Es el que firma el permiso de
+   * asiento (ADR-042, ISSUE-040). Sin asiento responde 404, como una mesa inexistente.
+   */
+  async seatOf(principal: AuthenticatedPrincipal, tableId: string): Promise<number> {
     const aggregate = await this.lobbyRepository.getTableWithSeats(tableId);
-    if (!aggregate?.activeSeats.some((seat) => seat.userId === principal.userId)) {
+    const seat = aggregate?.activeSeats.find((row) => row.userId === principal.userId);
+    if (!seat) {
       throw new DomainApiException(404, 'NOT_FOUND', 'La mesa solicitada no existe.', {
         reason: 'TABLE_NOT_FOUND',
       });
     }
+    return seat.seat;
   }
 
   async joinPublicTableById(

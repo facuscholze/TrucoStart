@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   type AuthSessionResponse,
   type LogoutRequest,
+  type PlayerRoomGrant,
   type SessionDeviceItem,
   signWsAuthTicket,
   type WsTicketResponse,
@@ -255,7 +256,7 @@ export class AuthSessionService {
   async issueWsTicket(
     principal: AuthenticatedPrincipal,
     meta: RequestClientMeta,
-    playerRoomGrant?: string,
+    playerRoomGrant?: PlayerRoomGrant,
   ): Promise<WsTicketResponse> {
     await this.rateLimiter.enforce({
       endpointGroup: 'auth:ws-ticket',

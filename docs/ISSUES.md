@@ -651,19 +651,60 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 
 ### ISSUE-040: en torneos y ligas el ganador se acredita por equipo de mesa y no por cuenta
 
-- **Severidad:** Alta si se confirma (integridad de resultados). Por confirmar.
-- **Estado:** Abierto (2026-12-07). Visto en la revisión de seguridad de ISSUE-037, leyendo el
-  código. No se reprodujo.
-- **Detalle:**
-  - `tournaments.service.ts` (alrededor de la línea 1779) toma el equipo 0 como el local del cruce
-    ("como se armaron los asientos al aprovisionar") y acredita `homeUserId` u `homeTeamId`.
-  - El aprovisionamiento no lleva asientos y el game-server sienta por orden de llegada
-    (`evaluateSeatJoin`). La web manda `table.join` sin `preferredSeat`.
-  - Si el visitante entra primero y gana, `winnerTeam = 0` se le acreditaría al local. Hay que revisar
-    también las ligas (`match-persistence.service.ts` pasa `winnerTeam` sin remapear por cuenta).
-- **A revisar:** reproducirlo con un test de integración (el visitante se sienta primero y gana).
-  Arreglo posible: que el permiso de asiento lleve el asiento de `table_seats` y que el game-server
-  lo imponga, o acreditar por cuenta y no por número de equipo.
+- **Severidad:** Alta (integridad de resultados: cuadro, tabla, premios y ascensos).
+- **Estado:** **Resuelto** (2026-12-07) en `fix/seat-binding`. Visto en la revisión de seguridad de
+  ISSUE-037, leyendo el código.
+- **Reproducción:** `apps/api/src/modules/lobby/tests/seat-binding-results.spec.ts`, con la API y el
+  game-server reales. El visitante (o el equipo visitante) pide su permiso de asiento, se sienta
+  primero sin `preferredSeat`, como la web, y la partida se juega entera con el bot del motor. Se
+  compara contra quien ganó de verdad (`match_players.outcome`). Falló en los tres casos antes del
+  arreglo:
+  - **Torneo 1v1:** el cuadro guardó como ganador al perdedor real. El perdedor real quedó `WINNER`
+    y cobró el premio del primer puesto (100); el ganador real quedó `ELIMINATED` y cobró el del
+    segundo (40).
+  - **Torneo 2v2:** el game-server armó equipos mixtos (un local y un visitante en cada equipo).
+    Avanzó el equipo local entero: uno de los ganadores reales quedó eliminado con el premio del
+    segundo puesto y uno de los perdedores reales quedó campeón con el del primero.
+  - **Liga:** la partida, la tabla, el campeón, el ascenso y el premio (100) fueron para el
+    perdedor real; el ganador real descendió.
+  - En los tres casos los asientos del game-server no coincidían con `table_seats`.
+  - **Rating:** no aplica. Las mesas de torneo y de liga no son competitivas (ADR-030, ADR-035): la
+    partida queda con `isCompetitive = false` y sin `rating_jobs`, antes y después del arreglo.
+  - **Monedas por partida:** no dependen del resultado. Todos los jugadores cobran lo mismo y una
+    partida abandonada no paga (`ProgressionService.processCompletedMatch`).
+- **Causa:**
+  - El game-server sentaba por orden de llegada (`evaluateSeatJoin`) y el equipo sale del asiento
+    (`teamForSeat`). El asiento que la API guarda en `table_seats` no llegaba al game-server.
+  - `TournamentsService.completeByRoom` y `LeaguesService.completeByRoom` tomaban el equipo 0 de la
+    mesa como el local del cruce.
+- **Resolución (adenda de ADR-042):**
+  - `playerRoomGrant` pasa a ser `{ roomId, seat }`. `POST /v1/tables/:id/seat-ticket` firma el
+    asiento activo de la cuenta en `table_seats`.
+  - Con permiso, el game-server sienta a la cuenta exactamente en ese asiento. Un `preferredSeat`
+    distinto responde `FORBIDDEN`; un asiento ocupado por otra cuenta o fuera de la mesa responde
+    `CONFLICT`. La reconexión por `existingSeat`, la respuesta `NOT_FOUND` para quien no tiene
+    permiso, los espectadores, la práctica y las salas `OPEN` sin permiso no cambian.
+  - El puente de resultados (`MatchCompletionBridge`) pasa las cuentas del equipo ganador
+    (`winnerUserIds`), no el número de equipo. El torneo 1v1, el 2v2 y la liga acreditan por cuenta.
+    Si las cuentas ganadoras no señalan a un solo lado del cruce, no se acredita nada.
+  - Coherencia asiento-equipo revisada en la API y el game-server:
+    - `table_seats.team` sale siempre de `teamForSeat(modo, asiento)`. `createTableWithSeatsTx` ya
+      no recibe el equipo, y el alta por invitación a una mesa existente usaba `seat % 2` (en la mesa
+      de seis, el asiento 2 quedaba en el equipo 0).
+    - El matchmaking competitivo 2v2 elige el reparto de equipos más parejo, pero la mesa sentaba por
+      orden de cola y deshacía el reparto. `assignMatchmadeSeats` sienta a cada jugador en un asiento
+      de su equipo.
+    - En el game-server, el asiento que se libera en una mesa de seis volvía con `seat % 2`. La mesa
+      quedaba con equipos inválidos y no arrancaba nunca. `createEmptySeatBinding` exige el equipo.
+- **Verificación:**
+  - `seat-binding-results.spec.ts` pasa en los tres casos.
+  - `apps/game-server/tests/room-admission.spec.ts`: asiento del permiso aunque haya otro libre,
+    `preferredSeat` distinto, asiento ocupado, asiento fuera de la mesa, sala `OPEN` con y sin
+    permiso, y asiento liberado en la mesa de seis (falla con `seat % 2`).
+  - `apps/api/src/modules/lobby/tests/matchmade-seats.spec.ts`: reparto 2v2 del matchmaking.
+- **Queda abierto:** en una mesa pública (`OPEN`) una cuenta todavía puede sentarse por WebSocket sin
+  pasar por la API (ISSUE-037, `docs/THREAT_MODEL.md`). Si ocupa el asiento que la API le dio a otra
+  cuenta, esa cuenta recibe `CONFLICT` en vez de sentarse en otro asiento.
 
 ---
 
@@ -672,7 +713,7 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - **Severidad:** Baja.
 - **Estado:** Abierto (2026-12-07). Visto en la revisión de seguridad de ISSUE-037.
 - **Detalle:**
-  - `POST /v1/tables/:id/seat-ticket` cobra el límite de pedidos después de `assertSeatedAt`: los 404
+  - `POST /v1/tables/:id/seat-ticket` cobra el límite de pedidos después de `LobbyService.seatOf` (antes `assertSeatedAt`): los 404
     no consumen cupo y cada uno cuesta una consulta a la base.
   - `useLiveGameRoom` cae al ticket común ante cualquier error del ticket de asiento. Un participante
     que todavía no se sentó y tiene una falla transitoria (5xx o red) recibe `NOT_FOUND` y no se
@@ -681,3 +722,31 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
     de producción lo usa, pero nada impide que uno nuevo reabra ISSUE-037.
   - `admission` es obligatorio y el esquema es `.strict()`: la API y el game-server se tienen que
     desplegar juntos, y una PWA con el bundle viejo no entra a mesas privadas hasta actualizarse.
+
+---
+
+### ISSUE-042: `table.leave` antes de empezar borra el asiento de un cruce de torneo o de liga
+
+- **Severidad:** Baja (sólo lo dispara un cliente WebSocket propio; la web no manda `table.leave`).
+- **Estado:** Abierto (2026-12-07). Visto leyendo el código durante ISSUE-040. No se reprodujo.
+- **Detalle:**
+  - `RoomActor.onTableLeave` emite `table.seatVacated` con la sala en `WAITING`.
+  - `MatchPersistenceService.handleSeatVacated` borra la fila de `table_seats` de esa cuenta sin
+    mirar si la mesa es de un torneo o de una liga, y cierra la mesa (`ABANDONED`) si no queda nadie.
+  - Después la cuenta ya no obtiene `POST /v1/tables/:id/seat-ticket` (404) y no puede volver a su
+    cruce, que queda para la definición por ausencia.
+- **A revisar:** si las mesas de torneo y de liga tienen que conservar el asiento al salir antes de
+  empezar.
+
+---
+
+### ISSUE-043: la partida de liga guarda 30 a 0 sin importar el puntaje real
+
+- **Severidad:** Baja (desempate de la tabla).
+- **Estado:** Abierto (2026-12-07). Visto leyendo el código durante ISSUE-040. No se reprodujo.
+- **Detalle:**
+  - `LeaguesService.completeByRoom` escribe `homeScore`/`awayScore` 30 y 0 según quién ganó, aunque
+    la liga juegue a 15 y aunque la partida termine 30 a 28.
+  - `buildLeagueStandings` desempata por diferencia de puntos (`scoreFor - scoreAgainst`). Con 30 a
+    0 fijo esa diferencia repite la cuenta de partidos ganados y no desempata nada.
+  - El puntaje real está en el evento `match.completed` (`scoresByTeam`).

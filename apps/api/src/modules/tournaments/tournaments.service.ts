@@ -1374,11 +1374,12 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
     const ownerId = seats[0]!.userId;
     const roomId = generateUuidV7(input.now.getTime());
 
-    await this.lobbyRepository.createTableWithSeatsTx({
+    const aggregate = await this.lobbyRepository.createTableWithSeatsTx({
       tableId: roomId,
       ownerId,
       mode: input.tournament.mode,
       visibility: 'PRIVATE',
+      admission: 'GRANT_REQUIRED',
       rulesetId: rulesetRow.id,
       rulesetCode: input.tournament.rulesetCode,
       targetScore: input.tournament.targetScore === 15 ? 15 : 30,
@@ -1394,8 +1395,8 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
       await this.provisioner.provisionRoom({
         roomId,
         mode: input.tournament.mode,
-        visibility: 'PRIVATE',
-        admission: 'GRANT_REQUIRED',
+        visibility: aggregate.row.visibility,
+        admission: aggregate.row.admission,
         rulesetCode: input.tournament.rulesetCode,
         ruleset: ruleset as unknown as Record<string, unknown>,
         targetScore: input.tournament.targetScore === 15 ? 15 : 30,

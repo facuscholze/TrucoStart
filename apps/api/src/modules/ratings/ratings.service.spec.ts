@@ -769,6 +769,7 @@ describe('RatingsService — durable competitive rating lifecycle', () => {
         florEnabled: true,
         turnTimeoutMs: 25_000,
         visibility: 'PRIVATE',
+        admission: 'GRANT_REQUIRED',
         status: 'IN_GAME',
         isCompetitive: true,
         competitiveSeasonId: context.seasonId,

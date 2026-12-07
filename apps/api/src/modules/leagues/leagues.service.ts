@@ -1049,11 +1049,12 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
     const nicknames = await this.repository.nicknamesFor([match.homeUserId, match.awayUserId]);
     const roomId = generateUuidV7(now.getTime());
 
-    await this.lobbyRepository.createTableWithSeatsTx({
+    const aggregate = await this.lobbyRepository.createTableWithSeatsTx({
       tableId: roomId,
       ownerId: match.homeUserId,
       mode: league.mode,
       visibility: 'PRIVATE',
+      admission: 'GRANT_REQUIRED',
       rulesetId: rulesetRow.id,
       rulesetCode: league.rulesetCode,
       targetScore: league.targetScore === 15 ? 15 : 30,
@@ -1085,8 +1086,8 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
       await this.provisioner.provisionRoom({
         roomId,
         mode: league.mode,
-        visibility: 'PRIVATE',
-        admission: 'GRANT_REQUIRED',
+        visibility: aggregate.row.visibility,
+        admission: aggregate.row.admission,
         rulesetCode: league.rulesetCode,
         ruleset: ruleset as unknown as Record<string, unknown>,
         targetScore: league.targetScore === 15 ? 15 : 30,

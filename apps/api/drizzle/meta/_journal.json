@@ -113,6 +113,13 @@
       "when": 1795814334327,
       "tag": "0015_m10b_league_notification_types",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796672001816,
+      "tag": "0016_issue041_table_admission",
+      "breakpoints": true
     }
   ]
 }

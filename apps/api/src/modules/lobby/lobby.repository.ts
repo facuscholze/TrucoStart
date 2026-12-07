@@ -4,6 +4,7 @@ import {
   teamForSeat,
   type GameMode,
   type ListTablesQuery,
+  type RoomAdmission,
   type RulesetCode,
   type TableVisibility,
   generateUuidV7,
@@ -104,6 +105,8 @@ export class LobbyRepository {
     readonly ownerId: string;
     readonly mode: GameMode;
     readonly visibility: TableVisibility;
+    /** Se aprovisiona desde la fila guardada; la base rechaza una mesa privada `OPEN`. */
+    readonly admission: RoomAdmission;
     readonly rulesetId: string;
     readonly rulesetCode: RulesetCode;
     readonly targetScore: 15 | 30;
@@ -156,6 +159,7 @@ export class LobbyRepository {
             florEnabled: input.florEnabled,
             turnTimeoutMs: input.turnTimeoutMs,
             visibility: input.visibility,
+            admission: input.admission,
             joinCode,
             status: 'WAITING',
             isPractice: input.isPractice ?? false,
@@ -770,6 +774,7 @@ export class LobbyRepository {
           florEnabled: input.florEnabled,
           turnTimeoutMs: input.turnTimeoutMs,
           visibility: 'PRIVATE',
+          admission: 'GRANT_REQUIRED',
           joinCode: generateJoinCode(),
           status: 'WAITING',
           isPractice: false,

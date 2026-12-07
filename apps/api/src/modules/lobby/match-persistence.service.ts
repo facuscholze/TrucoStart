@@ -13,14 +13,16 @@ import type {
   TableVisibility,
 } from '@truco/shared';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { type AppDatabase, DRIZZLE_DB } from '../../db/database.provider.js';
+import { type AppDatabase, type AppTransaction, DRIZZLE_DB } from '../../db/database.provider.js';
 import {
+  leagueMatchesTable,
   matchEventsTable,
   matchesTable,
   matchPlayersTable,
   ratingSeasonsTable,
   tableSeatsTable,
   tablesTable,
+  tournamentMatchesTable,
   usersTable,
 } from '../../db/schema/index.js';
 import { resolveRuleSetByCode } from './lobby.config.js';
@@ -187,6 +189,8 @@ export class MatchPersistenceService implements OnApplicationBootstrap, OnApplic
         .for('update');
       const tableRow = locked[0];
       if (!tableRow || tableRow.status !== 'WAITING') return null;
+      // El asiento de un cruce lo asignó la competencia: salir antes de empezar no lo libera.
+      if (await isCompetitionTable(tx, tableRow.id)) return null;
 
       await tx
         .delete(tableSeatsTable)
@@ -498,4 +502,20 @@ export class MatchPersistenceService implements OnApplicationBootstrap, OnApplic
     // processMatch uses the rating_jobs primary key as its transactional idempotency guard.
     if (committed?.isCompetitive) await this.ratingsService.processMatch(committed.matchId);
   }
+}
+
+/** Mesa aprovisionada para un cruce de torneo o una partida de liga. */
+async function isCompetitionTable(tx: AppTransaction, tableId: string): Promise<boolean> {
+  const [tournamentMatch] = await tx
+    .select({ id: tournamentMatchesTable.id })
+    .from(tournamentMatchesTable)
+    .where(eq(tournamentMatchesTable.roomId, tableId))
+    .limit(1);
+  if (tournamentMatch) return true;
+  const [leagueMatch] = await tx
+    .select({ id: leagueMatchesTable.id })
+    .from(leagueMatchesTable)
+    .where(eq(leagueMatchesTable.roomId, tableId))
+    .limit(1);
+  return leagueMatch !== undefined;
 }

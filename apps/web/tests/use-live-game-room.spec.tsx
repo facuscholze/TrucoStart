@@ -74,6 +74,7 @@ vi.mock('socket.io-client', () => ({
 type SeatTicketStep =
   | { readonly status: number; readonly body: unknown }
   | { readonly networkError: true }
+  | { readonly bodyLost: true }
   | { readonly hang: true };
 
 const seatTicketSteps: SeatTicketStep[] = [];
@@ -89,6 +90,13 @@ const fetchMock = vi.fn((input: unknown, init?: RequestInit): Promise<unknown> =
   const step = seatTicketSteps.shift();
   if (!step) return Promise.reject(new Error('El test no preparó otra respuesta'));
   if ('networkError' in step) return Promise.reject(new TypeError('Failed to fetch'));
+  if ('bodyLost' in step) {
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.reject(new DOMException('The operation was aborted.', 'AbortError')),
+    });
+  }
   if ('hang' in step) {
     return new Promise((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => {
@@ -313,6 +321,17 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
     expect(plainMintMock).not.toHaveBeenCalled();
     expect(sock.disconnected).toBe(false);
     expect(result.current.toastMessage).toBeNull();
+    unmount();
+  });
+
+  it('un 200 cuyo cuerpo no se pudo leer cuenta como falla transitoria y se reintenta', async () => {
+    const ticket = makeFakeTicket('01950000-0000-7000-8000-000000000098', 'jti-body');
+    seatTicketSteps.push({ bodyLost: true }, ticketStep(ticket, 'SEAT_GRANT'));
+    const roomId = '01950000-0000-7000-8000-000000000558';
+    const { sock, unmount } = await bootRoom(roomId);
+
+    expect(await authorize(sock)).toEqual({ token: ticket });
+    expect(seatTicketUrls).toHaveLength(2);
     unmount();
   });
 

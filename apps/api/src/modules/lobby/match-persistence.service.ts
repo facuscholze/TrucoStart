@@ -189,7 +189,7 @@ export class MatchPersistenceService implements OnApplicationBootstrap, OnApplic
         .for('update');
       const tableRow = locked[0];
       if (!tableRow || tableRow.status !== 'WAITING') return null;
-      if (await isCompetitionTable(tx, tableRow.id)) return null;
+      if (await seatAssignedByCompetition(tx, tableRow.id)) return null;
 
       await tx
         .delete(tableSeatsTable)
@@ -475,7 +475,7 @@ export class MatchPersistenceService implements OnApplicationBootstrap, OnApplic
           winnerUserIds: event.players
             .filter((player) => player.team === event.winnerTeam)
             .map((player) => player.userId),
-          scoreByUserId: new Map(event.players.map((player) => [player.userId, player.score])),
+          teamScoreByUserId: new Map(event.players.map((player) => [player.userId, player.score])),
           endedAt: new Date(event.endedAtMs),
         })
         .catch((error: unknown) => {
@@ -504,7 +504,7 @@ export class MatchPersistenceService implements OnApplicationBootstrap, OnApplic
   }
 }
 
-async function isCompetitionTable(tx: AppTransaction, tableId: string): Promise<boolean> {
+async function seatAssignedByCompetition(tx: AppTransaction, tableId: string): Promise<boolean> {
   const [tournamentMatch] = await tx
     .select({ id: tournamentMatchesTable.id })
     .from(tournamentMatchesTable)

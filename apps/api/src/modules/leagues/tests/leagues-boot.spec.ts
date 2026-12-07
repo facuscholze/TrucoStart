@@ -93,7 +93,7 @@ describe('M10b ligas: el módulo se resuelve y la API sirve sus rutas', () => {
         roomId: '019a7e40-0000-7000-8000-0000000000e1',
         matchId: '019a7e40-0000-7000-8000-0000000000e2',
         winnerUserIds: ['019a7e40-0000-7000-8000-0000000000e3'],
-        scoreByUserId: new Map([['019a7e40-0000-7000-8000-0000000000e3', 15]]),
+        teamScoreByUserId: new Map([['019a7e40-0000-7000-8000-0000000000e3', 15]]),
         endedAt: new Date(),
       });
       expect(handled, 'alguno se hizo cargo de la sala').toBe(true);

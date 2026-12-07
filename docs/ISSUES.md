@@ -820,7 +820,7 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   empatan en puntos, victorias y resultado directo. Antes del arreglo las dos partidas quedaban 30
   a 0, la diferencia era 30 para los dos y la tabla ponía primero al ganador por 15 a 14
   (`decidedBy: 'SEED'`).
-- **Resolución:** `MatchCompletionBridge` pasa `scoreByUserId`, los puntos con los que terminó el
+- **Resolución:** `MatchCompletionBridge` pasa `teamScoreByUserId`, los puntos con los que terminó el
   equipo de cada cuenta (`players[].score` de `match.completed`). La liga los guarda como
   `homeScore` y `awayScore` y no acredita nada si falta alguno. Si la partida termina por abandono,
   el motor completa el puntaje del ganador hasta el objetivo (`docs/RULES.md`).
@@ -861,7 +861,7 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - **Estado:** Abierto (2026-12-07). Visto durante ISSUE-042, leyendo las migraciones `0011` y `0014`.
 - **Detalle:**
   - Cada `match.completed` busca el cruce por sala en las dos tablas (`findMatchByRoomId` de
-    torneos y de ligas), y desde ISSUE-042 cada `table.seatVacated` también (`isCompetitionTable`
+    torneos y de ligas), y desde ISSUE-042 cada `table.seatVacated` también (`seatAssignedByCompetition`
     en `match-persistence.service.ts`). Sin índice, cada búsqueda recorre la tabla entera.
   - Hoy las tablas son chicas; el costo crece con la cantidad de cruces guardados.
 - **A revisar:** un índice parcial `WHERE room_id IS NOT NULL` en las dos tablas, con su migración.

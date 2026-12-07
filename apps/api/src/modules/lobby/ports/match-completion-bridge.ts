@@ -6,7 +6,7 @@ export interface CompletedMatchInfo {
   readonly roomId: string;
   readonly matchId: string;
   readonly winnerUserIds: readonly string[];
-  readonly scoreByUserId: ReadonlyMap<string, number>;
+  readonly teamScoreByUserId: ReadonlyMap<string, number>;
   readonly endedAt: Date;
 }
 

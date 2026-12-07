@@ -1124,8 +1124,8 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
     const homeWon = input.winnerUserIds.includes(match.homeUserId);
     const awayWon = input.winnerUserIds.includes(match.awayUserId);
     if (homeWon === awayWon) return false;
-    const homeScore = input.scoreByUserId.get(match.homeUserId);
-    const awayScore = input.scoreByUserId.get(match.awayUserId);
+    const homeScore = input.teamScoreByUserId.get(match.homeUserId);
+    const awayScore = input.teamScoreByUserId.get(match.awayUserId);
     if (homeScore === undefined || awayScore === undefined) return false;
     return await this.markMatchPlayed({
       matchId: match.id,

@@ -14,6 +14,16 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 - La partida de liga guarda el marcador real de la mesa en vez de 30 a 0. La tabla vuelve a
   desempatar por diferencia de tantos y por tantos a favor; antes decidía el número de inscripción
   (ISSUE-043).
+- El cuadro de un torneo 2v2 marca como ganador al equipo que ganó el cruce. Antes comparaba
+  cuentas que en 2v2 llegan nulas: decía «Ganó» el equipo local y marcaba a los dos equipos como
+  ganadores.
+
+### Pruebas
+
+- Los E2E de torneo 1v1, torneo 2v2 y liga juegan un cruce con el visitante entrando primero a la
+  mesa y el local yéndose al mazo en cada mano, así gana el visitante (ISSUE-040). Cada cruce se
+  comprueba en la pantalla: el cuadro dice «Ganó» quien ganó en la mesa, la tabla del torneo pone
+  primero al campeón y la tabla de la liga suma la partida al ganador.
 
 ## [Unreleased] — 2026-12-07 (endurecimientos del ticket de asiento)
 

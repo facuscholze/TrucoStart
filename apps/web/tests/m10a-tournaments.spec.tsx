@@ -167,6 +167,31 @@ describe('cuadro en pantalla', () => {
     expect(screen.getAllByText('(vos)').length).toBeGreaterThan(0);
   });
 
+  it('en 2v2 marca como ganador sólo al equipo que ganó, aunque sea el visitante', () => {
+    // En un cruce de equipos los lados no tienen persona: `homeUserId`, `awayUserId` y
+    // `winnerUserId` llegan nulos y el resultado vive en `winnerTeamId`.
+    render(
+      <TournamentBracket
+        matches={[
+          match({
+            status: 'COMPLETED',
+            homeNickname: 'Los Pibes',
+            awayNickname: 'La Banda',
+            homeUserId: null,
+            awayUserId: null,
+            homeTeamId: 'team-home',
+            awayTeamId: 'team-away',
+            winnerTeamId: 'team-away',
+          }),
+        ]}
+        format="SINGLE_ELIMINATION"
+        currentUserId={null}
+      />,
+    );
+    expect(screen.getByLabelText('Ronda 1, cruce 1: Ganó La Banda')).toBeTruthy();
+    expect(screen.getAllByText('Ganador')).toHaveLength(1);
+  });
+
   it('explica que el cuadro se arma al arrancar cuando todavía no hay cruces', () => {
     render(<TournamentBracket matches={[]} format="SINGLE_ELIMINATION" currentUserId={null} />);
     expect(screen.getByText(/El cuadro se arma cuando arranca el torneo/)).toBeTruthy();

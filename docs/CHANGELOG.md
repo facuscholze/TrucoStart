@@ -4,6 +4,17 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-07 (asiento y marcador de los cruces de torneo y liga)
+
+### Corregido
+
+- `table.leave` antes de empezar ya no borra el asiento de un cruce de torneo o de una partida de
+  liga, ni cierra la mesa si salen todos. La cuenta vuelve con `seat-ticket` a su asiento mientras
+  el cruce siga pendiente. Las mesas del lobby siguen liberando el asiento (ISSUE-042).
+- La partida de liga guarda el marcador real de la mesa en vez de 30 a 0. La tabla vuelve a
+  desempatar por diferencia de tantos y por tantos a favor; antes decidía el número de inscripción
+  (ISSUE-043).
+
 ## [Unreleased] — 2026-12-07 (endurecimientos del ticket de asiento)
 
 ### Seguridad

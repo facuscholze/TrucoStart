@@ -774,28 +774,65 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 ### ISSUE-042: `table.leave` antes de empezar borra el asiento de un cruce de torneo o de liga
 
 - **Severidad:** Baja (sólo lo dispara un cliente WebSocket propio; la web no manda `table.leave`).
-- **Estado:** Abierto (2026-12-07). Visto leyendo el código durante ISSUE-040. No se reprodujo.
+- **Estado:** **Resuelto** (2026-12-07) en `fix/seat-binding`. Visto leyendo el código durante
+  ISSUE-040.
 - **Detalle:**
   - `RoomActor.onTableLeave` emite `table.seatVacated` con la sala en `WAITING`.
-  - `MatchPersistenceService.handleSeatVacated` borra la fila de `table_seats` de esa cuenta sin
-    mirar si la mesa es de un torneo o de una liga, y cierra la mesa (`ABANDONED`) si no queda nadie.
-  - Después la cuenta ya no obtiene `POST /v1/tables/:id/seat-ticket` (404) y no puede volver a su
-    cruce, que queda para la definición por ausencia.
-- **A revisar:** si las mesas de torneo y de liga tienen que conservar el asiento al salir antes de
-  empezar.
+  - `MatchPersistenceService.handleSeatVacated` borraba la fila de `table_seats` de esa cuenta sin
+    mirar si la mesa era de un torneo o de una liga, y cerraba la mesa (`ABANDONED`) si no quedaba
+    nadie.
+  - Después la cuenta ya no obtenía `POST /v1/tables/:id/seat-ticket` (404) y no podía volver a su
+    cruce, que quedaba para la definición por ausencia.
+- **Reproducción:** `apps/api/src/modules/lobby/tests/seat-binding-results.spec.ts`, con la API y el
+  game-server reales. La cuenta se sienta con su permiso, manda `table.leave`, el test espera a que
+  la API procese `table.seatVacated` y la partida se juega entera. Antes del arreglo:
+  - **Torneo 1v1** (sale el visitante): la fila de `table_seats` desaparece y el `seat-ticket`
+    siguiente responde 404 `TABLE_NOT_FOUND`.
+  - **Liga** (salen los dos): además la mesa queda `CLOSED` y la sala se borra del game-server.
+- **Resolución:** `handleSeatVacated` no cambia nada cuando la mesa es de un cruce de torneo o de una
+  partida de liga (`tournament_matches.room_id` o `league_matches.room_id`): el asiento sigue en
+  `table_seats`, la mesa sigue `WAITING` y la cuenta vuelve con `SEAT_GRANT` a su asiento. Las mesas
+  del lobby no cambian.
+- **Verificación:**
+  - `seat-binding-results.spec.ts`: en el torneo y en la liga quien salió vuelve a su asiento
+    (asientos del game-server = `table_seats`), la partida se juega y el cruce queda `COMPLETED`.
+  - `apps/api/src/modules/lobby/tests/seat-ticket-access.spec.ts`: en una mesa por invitación el
+    asiento se sigue liberando (el `seat-ticket` responde el mismo 404 que una mesa inexistente) y
+    una mesa pública que queda vacía se sigue cerrando como `ABANDONED`. Pasan antes y después.
 
 ---
 
 ### ISSUE-043: la partida de liga guarda 30 a 0 sin importar el puntaje real
 
 - **Severidad:** Baja (desempate de la tabla).
-- **Estado:** Abierto (2026-12-07). Visto leyendo el código durante ISSUE-040. No se reprodujo.
+- **Estado:** **Resuelto** (2026-12-07) en `fix/seat-binding`. Visto leyendo el código durante
+  ISSUE-040.
 - **Detalle:**
-  - `LeaguesService.completeByRoom` escribe `homeScore`/`awayScore` 30 y 0 según quién ganó, aunque
-    la liga juegue a 15 y aunque la partida termine 30 a 28.
-  - `buildLeagueStandings` desempata por diferencia de puntos (`scoreFor - scoreAgainst`). Con 30 a
-    0 fijo esa diferencia repite la cuenta de partidos ganados y no desempata nada.
-  - El puntaje real está en el evento `match.completed` (`scoresByTeam`).
+  - `LeaguesService.completeByRoom` escribía `homeScore`/`awayScore` 30 y 0 según quién ganó, aunque
+    la liga jugara a 15 y aunque la partida terminara 30 a 28.
+  - `buildLeagueStandings` desempata por diferencia de puntos (`SCORE_DIFFERENCE`,
+    `packages/shared/src/competition/standings.ts:214`) y después por tantos a favor
+    (`SCORE_FOR`, línea 215). Con 30 a 0 fijo los dos criterios repetían la cuenta de partidos
+    ganados y no desempataban: decidía el número de inscripción (`SEED`). Es un error de
+    posiciones, y también de ascensos y descensos, que usan la misma tabla.
+- **Reproducción:** `apps/api/src/modules/leagues/tests/league-real-score.spec.ts`. Liga de cuatro a
+  15 puntos; el game-server publica `match.completed` con 15 a 14 y 15 a 3. Los dos ganadores
+  empatan en puntos, victorias y resultado directo. Antes del arreglo las dos partidas quedaban 30
+  a 0, la diferencia era 30 para los dos y la tabla ponía primero al ganador por 15 a 14
+  (`decidedBy: 'SEED'`).
+- **Resolución:** `MatchCompletionBridge` pasa `scoreByUserId`, los puntos con los que terminó el
+  equipo de cada cuenta (`players[].score` de `match.completed`). La liga los guarda como
+  `homeScore` y `awayScore` y no acredita nada si falta alguno. Si la partida termina por abandono,
+  el motor completa el puntaje del ganador hasta el objetivo (`docs/RULES.md`).
+- **Verificación:**
+  - `league-real-score.spec.ts`: marcadores 15-14 y 15-3 guardados; tabla con el ganador por 15 a 3
+    primero (`SCORE_DIFFERENCE`).
+  - `apps/api/src/modules/lobby/tests/seat-binding-results.spec.ts`: la partida de liga jugada entera
+    con el game-server real guarda el mismo marcador que `match_players.score`.
+- **Datos de desarrollo:** no se migran. La base `truco_dev` local, con una consulta de sólo
+  lectura el 2026-12-07, tiene 2 ligas (las dos en `REGISTRATION`), 0 partidas de liga y por lo
+  tanto 0 partidas guardadas 30 a 0. Una base que sí las tenga conserva el 30 a 0 en esas partidas:
+  sólo cambian los resultados nuevos.
 
 ---
 
@@ -815,3 +852,16 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - **A revisar:** si el despliegue corre la migración y cambia la API en el mismo paso
   (`infra/docker-compose.staging.yml` lo hace con el job `migrate`), o si conviene un valor por
   omisión transitorio.
+
+---
+
+### ISSUE-045: `tournament_matches.room_id` y `league_matches.room_id` no tienen índice
+
+- **Severidad:** Baja (rendimiento; sin medir).
+- **Estado:** Abierto (2026-12-07). Visto durante ISSUE-042, leyendo las migraciones `0011` y `0014`.
+- **Detalle:**
+  - Cada `match.completed` busca el cruce por sala en las dos tablas (`findMatchByRoomId` de
+    torneos y de ligas), y desde ISSUE-042 cada `table.seatVacated` también (`isCompetitionTable`
+    en `match-persistence.service.ts`). Sin índice, cada búsqueda recorre la tabla entera.
+  - Hoy las tablas son chicas; el costo crece con la cantidad de cruces guardados.
+- **A revisar:** un índice parcial `WHERE room_id IS NOT NULL` en las dos tablas, con su migración.

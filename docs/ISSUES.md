@@ -966,3 +966,28 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 - **Detalle:** `LeagueModeSchema` acepta `2v2`, pero la partida de liga sienta sólo a `home` y
   `away`. La sala de cuatro asientos quedaría esperando a dos jugadores que nunca llegan.
 - **A revisar:** test de una liga 2v2; si se confirma, limitar las ligas a 1v1 o sentar equipos.
+
+---
+
+### ISSUE-053: el cuadro 2v2 siempre daba por ganador al equipo local
+
+- **Severidad:** Media (la interfaz mostraba un ganador falso; el resultado guardado era correcto).
+- **Estado:** Resuelto (2026-12-07). Visto al agregar el E2E del visitante que entra primero.
+- **Detalle:** en un cruce 2v2 llegan nulos `homeUserId`, `awayUserId` y `winnerUserId`.
+  `describeMatch` y `MatchCard` comparaban `null === null`, así que el cuadro decía «Ganó» el
+  equipo local y marcaba a los dos equipos como ganadores.
+- **Resolución:** `winnerSide()` en `apps/web/src/features/tournaments/tournament-bracket.ts` usa
+  `winnerTeamId` en 2v2. Test unitario en `apps/web/tests/m10a-tournaments.spec.tsx` (falló antes
+  del arreglo con «Ganó Los Pibes» y dos «Ganador») y el E2E 2v2 lo cubre en la interfaz.
+
+---
+
+### ISSUE-054: la tabla de la liga muestra el id de la cuenta en lugar del apodo
+
+- **Severidad:** Baja (visual; el orden y los puntos son correctos).
+- **Estado:** Abierto (2026-12-07). Visto en la captura del E2E de liga.
+- **Detalle:** `LeaguesService.standingsFor` (`leagues.service.ts`) arma `nickname:
+participant.userId`. Probablemente el snapshot de cierre (`league_closures.standings`) guarde lo
+  mismo. El E2E de liga busca la fila propia por la marca, no por el apodo.
+- **A revisar:** cargar el apodo de `users` al armar la tabla, y decidir si el snapshot de cierre
+  guarda el apodo del momento.

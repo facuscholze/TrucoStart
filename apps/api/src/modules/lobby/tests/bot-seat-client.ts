@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { chooseBotAction, type PlayerView } from '@truco/engine';
-import { type WsEnvelope, WsEnvelopeSchema } from '@truco/shared';
+import type { InMemoryMatchLifecycleBus } from '@truco/game-server';
+import { type MatchLifecycleEvent, type WsEnvelope, WsEnvelopeSchema } from '@truco/shared';
 import { io as createSocketClient, type Socket as ClientSocket } from 'socket.io-client';
 
 export class BotSeatClient {
@@ -99,6 +100,25 @@ export class BotSeatClient {
       this.send('game.foldHand', { roomId });
     }
   }
+}
+
+/**
+ * Resuelve cuando la API ya procesó el primer evento que cumple `matches`.
+ *
+ * El bus avisa a los suscriptores de a uno y en el orden en que se anotaron. La API se anota al
+ * arrancar, así que un suscriptor anotado después recibe el evento cuando la API ya terminó.
+ */
+export function lifecycleProcessed(
+  bus: InMemoryMatchLifecycleBus,
+  matches: (event: MatchLifecycleEvent) => boolean,
+): Promise<void> {
+  return new Promise((resolve) => {
+    const unsubscribe = bus.subscribe((event) => {
+      if (!matches(event)) return;
+      unsubscribe();
+      resolve();
+    });
+  });
 }
 
 export function sleep(ms: number): Promise<void> {

@@ -18,7 +18,7 @@ import { tableSeatsTable, tablesTable } from '../../../db/schema/index.js';
 import { buildCookieHeader, extractAuthCookies } from '../../auth/tests/test-cookie-jar.js';
 import { HttpGameRoomProvisioner } from '../ports/game-room-provisioner.js';
 import { InMemoryMatchLifecycleConsumer } from '../ports/match-lifecycle-consumer.js';
-import { BotSeatClient, waitUntil } from './bot-seat-client.js';
+import { BotSeatClient, lifecycleProcessed, waitUntil } from './bot-seat-client.js';
 
 const SHARED_SECRET = 'issue-041-seat-ticket-access-secret-32!!';
 
@@ -43,11 +43,12 @@ describe('ISSUE-041: seat-ticket confirma cuándo la mesa no pide permiso de asi
   let apiApp: NestFastifyApplication;
   let gameServer: GameServerInstance;
   let gameServerUrl: string;
+  let lifecycleBus: InMemoryMatchLifecycleBus;
   const openClients: BotSeatClient[] = [];
 
   beforeAll(async () => {
     dbHandle = await createAdaptiveTestDatabase();
-    const lifecycleBus = new InMemoryMatchLifecycleBus();
+    lifecycleBus = new InMemoryMatchLifecycleBus();
     gameServer = createGameServer({
       sessionSecret: SHARED_SECRET,
       internalSecret: SHARED_SECRET,
@@ -244,4 +245,55 @@ describe('ISSUE-041: seat-ticket confirma cuándo la mesa no pide permiso de asi
 
     await expectSameAsMissingTable(await register('extrano'), tableId);
   }, 120_000);
+
+  /** Sienta a la cuenta, manda `table.leave` y espera a que la API procese `table.seatVacated`. */
+  async function joinAndLeave(account: Account, tableId: string): Promise<void> {
+    const client = await connect((await seatTicket(account, tableId)).ticket);
+    const state = await client.join(tableId);
+    expect(state.type, JSON.stringify(state.payload)).toBe('table.state');
+    const processed = lifecycleProcessed(
+      lifecycleBus,
+      (event) =>
+        event.kind === 'table.seatVacated' &&
+        event.roomId === tableId &&
+        event.userId === account.userId,
+    );
+    client.send('table.leave', { roomId: tableId });
+    await processed;
+    client.close();
+  }
+
+  async function tableRow(tableId: string) {
+    const [row] = await dbHandle.db
+      .select({ status: tablesTable.status, closedReason: tablesTable.closedReason })
+      .from(tablesTable)
+      .where(eq(tablesTable.id, tableId));
+    return row;
+  }
+
+  it('ISSUE-042: en una mesa por invitación table.leave antes de empezar libera el asiento', async () => {
+    const { tableId, owner, guest } = await createPrivateTableWithGuest();
+    await joinAndLeave(guest, tableId);
+
+    const seats = await dbHandle.db
+      .select({ userId: tableSeatsTable.userId })
+      .from(tableSeatsTable)
+      .where(eq(tableSeatsTable.tableId, tableId));
+    expect(seats.map((seat) => seat.userId)).toEqual([owner.userId]);
+    expect((await tableRow(tableId))?.status).toBe('WAITING');
+    await expectSameAsMissingTable(guest, tableId);
+  }, 60_000);
+
+  it('ISSUE-042: una mesa pública que queda vacía por table.leave se cierra', async () => {
+    const owner = await register('solitario');
+    const { roomId: tableId } = await createTable(owner, 'PUBLIC');
+    await joinAndLeave(owner, tableId);
+
+    expect(await tableRow(tableId)).toEqual({ status: 'CLOSED', closedReason: 'ABANDONED' });
+    const seats = await dbHandle.db
+      .select({ userId: tableSeatsTable.userId })
+      .from(tableSeatsTable)
+      .where(eq(tableSeatsTable.tableId, tableId));
+    expect(seats).toHaveLength(0);
+  }, 60_000);
 });

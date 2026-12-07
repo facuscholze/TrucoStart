@@ -21,6 +21,7 @@ import {
   matchPlayersTable,
   ratingJobsTable,
   tableSeatsTable,
+  tablesTable,
   tournamentMatchesTable,
   tournamentParticipantsTable,
   walletTransactionsTable,
@@ -31,7 +32,7 @@ import { LeaguesService } from '../../leagues/leagues.service.js';
 import { TournamentsService } from '../../tournaments/tournaments.service.js';
 import { HttpGameRoomProvisioner } from '../ports/game-room-provisioner.js';
 import { InMemoryMatchLifecycleConsumer } from '../ports/match-lifecycle-consumer.js';
-import { BotSeatClient, waitUntil } from './bot-seat-client.js';
+import { BotSeatClient, lifecycleProcessed, waitUntil } from './bot-seat-client.js';
 
 const SHARED_SECRET = 'issue-040-seat-binding-secret-32-chars!!';
 const PRIZE_FIRST = 100;
@@ -47,12 +48,13 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
   let apiApp: NestFastifyApplication;
   let gameServer: GameServerInstance;
   let gameServerUrl: string;
+  let lifecycleBus: InMemoryMatchLifecycleBus;
   let competitionClockMs = Date.now();
   const openClients: BotSeatClient[] = [];
 
   beforeAll(async () => {
     dbHandle = await createAdaptiveTestDatabase();
-    const lifecycleBus = new InMemoryMatchLifecycleBus();
+    lifecycleBus = new InMemoryMatchLifecycleBus();
     gameServer = createGameServer({
       sessionSecret: SHARED_SECRET,
       internalSecret: SHARED_SECRET,
@@ -407,7 +409,7 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
     await expectNoRating(played.matchId);
   }, 150_000);
 
-  it('partida de liga: el visitante se sienta primero y la tabla suma al ganador real', async () => {
+  async function startLeagueMatch() {
     const leagues = apiApp.get(LeaguesService);
     const organizer = await register('liga0');
     const players = [await register('ligaa'), await register('ligab')];
@@ -443,7 +445,7 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
         prizes: [{ position: 1, coins: PRIZE_FIRST, cosmeticId: null }],
         official: false,
       },
-      { ip: '10.0.40.250' },
+      { ip: `10.0.41.${Math.floor(Math.random() * 200) + 1}` },
     );
     for (const player of players) await leagues.join(player.principal, league.id);
     await leagues.start(organizer.principal, league.id);
@@ -465,8 +467,12 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
     const byId = (userId: string) => players.find((p) => p.principal.userId === userId)!;
     const home = byId(leagueMatch!.homeUserId);
     const away = byId(leagueMatch!.awayUserId);
+    return { leagues, organizer, league, leagueMatch: leagueMatch!, home, away };
+  }
 
-    const played = await playRoom(leagueMatch!.roomId!, [away, home]);
+  it('partida de liga: el visitante se sienta primero y la tabla suma al ganador real', async () => {
+    const { leagues, organizer, league, leagueMatch, home, away } = await startLeagueMatch();
+    const played = await playRoom(leagueMatch.roomId!, [away, home]);
     const [winner] = played.winners;
     const [loser] = played.losers;
 
@@ -474,7 +480,7 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
       const [row] = await dbHandle.db
         .select()
         .from(leagueMatchesTable)
-        .where(eq(leagueMatchesTable.id, leagueMatch!.id));
+        .where(eq(leagueMatchesTable.id, leagueMatch.id));
       return row?.status === 'COMPLETED' ? row : null;
     });
     expect.soft(closed.winnerUserId, 'ganador de la partida de liga').toBe(winner);
@@ -493,7 +499,90 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
     expect.soft(coins.get(loser!) ?? 0, 'el perdedor real no cobra premio').toBe(0);
     expect
       .soft(Object.fromEntries(played.gameSeatByUser), 'asientos del game-server = table_seats')
-      .toEqual(Object.fromEntries(await apiSeatByUser(leagueMatch!.roomId!)));
+      .toEqual(Object.fromEntries(await apiSeatByUser(leagueMatch.roomId!)));
     await expectNoRating(played.matchId);
+  }, 150_000);
+
+  /**
+   * La cuenta se sienta con su permiso y manda `table.leave` antes de empezar. Espera a que la
+   * API procese `table.seatVacated` y comprueba que el asiento del cruce sigue en `table_seats`.
+   */
+  async function joinAndLeave(roomId: string, account: Account): Promise<void> {
+    const userId = account.principal.userId;
+    const seatBefore = (await apiSeatByUser(roomId)).get(userId);
+    expect(seatBefore, 'la cuenta tiene asiento en el cruce').toBeDefined();
+    const ticket = await apiApp.inject({
+      method: 'POST',
+      url: `/v1/tables/${roomId}/seat-ticket`,
+      headers: { cookie: account.cookie },
+    });
+    expect(ticket.statusCode, ticket.body).toBe(200);
+    const client = new BotSeatClient();
+    await client.connect(gameServerUrl, ticket.json<{ ticket: string }>().ticket);
+    openClients.push(client);
+    const state = await client.join(roomId);
+    expect(state.type, JSON.stringify(state.payload)).toBe('table.state');
+
+    const processed = lifecycleProcessed(
+      lifecycleBus,
+      (event) =>
+        event.kind === 'table.seatVacated' && event.roomId === roomId && event.userId === userId,
+    );
+    client.send('table.leave', { roomId });
+    await processed;
+    client.close();
+
+    expect
+      .soft((await apiSeatByUser(roomId)).get(userId), 'table.leave conserva el asiento')
+      .toBe(seatBefore);
+    const [table] = await dbHandle.db
+      .select({ status: tablesTable.status })
+      .from(tablesTable)
+      .where(eq(tablesTable.id, roomId));
+    expect.soft(table?.status, 'la mesa del cruce sigue abierta').toBe('WAITING');
+  }
+
+  it('ISSUE-042: en un cruce de torneo quien sale antes de empezar vuelve a su asiento y juega', async () => {
+    const tournaments = apiApp.get(TournamentsService);
+    const players = [await register('vuelve1a'), await register('vuelve1b')];
+    const tournamentId = await createTournament('1v1', players[0]!);
+    for (const player of players) {
+      await tournaments.register(player.principal, tournamentId);
+      await tournaments.checkIn(player.principal, tournamentId);
+    }
+    const cross = await startTournament(tournamentId);
+    const byId = (userId: string | null) => players.find((p) => p.principal.userId === userId)!;
+    const home = byId(cross.homeUserId);
+    const away = byId(cross.awayUserId);
+
+    await joinAndLeave(cross.roomId!, away);
+
+    const played = await playRoom(cross.roomId!, [away, home]);
+    expect(Object.fromEntries(played.gameSeatByUser), 'cada cuenta en su asiento').toEqual(
+      Object.fromEntries(await apiSeatByUser(cross.roomId!)),
+    );
+    const closed = await finishedTournamentMatch(cross.id);
+    expect(closed.winnerUserId).toBe(played.winners[0]);
+  }, 150_000);
+
+  it('ISSUE-042: en una partida de liga los dos salen antes de empezar, vuelven y juegan', async () => {
+    const { leagueMatch, home, away } = await startLeagueMatch();
+    const roomId = leagueMatch.roomId!;
+
+    await joinAndLeave(roomId, away);
+    await joinAndLeave(roomId, home);
+
+    const played = await playRoom(roomId, [away, home]);
+    expect(Object.fromEntries(played.gameSeatByUser), 'cada cuenta en su asiento').toEqual(
+      Object.fromEntries(await apiSeatByUser(roomId)),
+    );
+    const closed = await waitUntil('el cierre de la partida de liga', async () => {
+      const [row] = await dbHandle.db
+        .select()
+        .from(leagueMatchesTable)
+        .where(eq(leagueMatchesTable.id, leagueMatch.id));
+      return row?.status === 'COMPLETED' ? row : null;
+    });
+    expect(closed.winnerUserId).toBe(played.winners[0]);
   }, 150_000);
 });

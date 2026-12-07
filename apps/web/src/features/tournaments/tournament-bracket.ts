@@ -67,13 +67,6 @@ export function groupBracket(
   return sections;
 }
 
-/**
- * Lado que ganó un cruce cerrado, o `null` si todavía no hay ganador.
- *
- * En 2v2 el lado es un equipo: las personas del cruce llegan nulas y el resultado vive en
- * `winnerTeamId`. Comparar `winnerUserId` con `homeUserId` daba `null === null` y el cuadro
- * marcaba como ganadores a los dos equipos y decía que había ganado el local.
- */
 export function winnerSide(match: TournamentMatchView): 'home' | 'away' | null {
   const isTeamMatch = match.homeTeamId !== null || match.awayTeamId !== null;
   const winner = isTeamMatch ? match.winnerTeamId : match.winnerUserId;

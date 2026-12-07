@@ -246,7 +246,6 @@ describe('ISSUE-041: seat-ticket confirma cuándo la mesa no pide permiso de asi
     await expectSameAsMissingTable(await register('extrano'), tableId);
   }, 120_000);
 
-  /** Sienta a la cuenta, manda `table.leave` y espera a que la API procese `table.seatVacated`. */
   async function joinAndLeave(account: Account, tableId: string): Promise<void> {
     const client = await connect((await seatTicket(account, tableId)).ticket);
     const state = await client.join(tableId);

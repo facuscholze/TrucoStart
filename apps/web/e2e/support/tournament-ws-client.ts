@@ -106,10 +106,6 @@ export class TournamentWsPlayer {
     return this.transcriptEvents.some((event) => event.type === 'game.ended');
   }
 
-  /**
-   * `true` si el equipo de este asiento ganó la partida, según `game.ended` del servidor; `null`
-   * mientras no terminó. Es lo que pasó en la mesa: el cuadro tiene que decir lo mismo.
-   */
   wonAtTable(): boolean | null {
     const ended = this.transcriptEvents.find((event) => event.type === 'game.ended');
     if (!ended || !this.latestView) return null;
@@ -120,12 +116,6 @@ export class TournamentWsPlayer {
     this.socket?.disconnect();
   }
 
-  /**
-   * Juega hasta que la partida termina, usando las decisiones del bot del motor.
-   *
-   * Con `foldEveryHand` el asiento se va al mazo cada vez que puede: así un E2E decide qué lado
-   * gana sin tocar el motor ni el servidor, sólo con jugadas legales.
-   */
   async playToEnd(
     roomId: string,
     timeoutMs: number,

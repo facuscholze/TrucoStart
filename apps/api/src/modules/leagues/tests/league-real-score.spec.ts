@@ -85,7 +85,6 @@ describe('ISSUE-043: la liga guarda el puntaje real de la partida', () => {
     };
   }
 
-  /** Liga de cuatro a 15 puntos con la primera jornada abierta: dos partidas con sala. */
   async function startFourPlayerLeague() {
     const leagues = app.get(LeaguesService);
     const organizer = await register('org');
@@ -154,7 +153,6 @@ describe('ISSUE-043: la liga guarda el puntaje real de la partida', () => {
     return { leagues, organizer, league, matches, seedOf };
   }
 
-  /** Lo que publica el game-server al terminar: el local en el equipo 0 gana. */
   async function homeWins(match: LeagueMatchRow, homeScore: number, awayScore: number) {
     const startedAtMs = clockMs;
     const event: MatchCompletedLifecycleEvent = {
@@ -195,10 +193,6 @@ describe('ISSUE-043: la liga guarda el puntaje real de la partida', () => {
 
   it('la partida guarda el marcador de la mesa y la tabla desempata por la diferencia real', async () => {
     const { leagues, organizer, league, matches, seedOf } = await startFourPlayerLeague();
-    // Los dos locales ganan y empatan en puntos, victorias y resultado directo (no se cruzaron).
-    // Con 30 a 0 fijo también empatan en diferencia y en tantos a favor, y decide el número de
-    // inscripción. Por eso el triunfo ajustado va al ganador con mejor número: con el puntaje
-    // real queda segundo.
     const [narrow, wide] = [...matches].sort(
       (a, b) => seedOf.get(a.homeUserId)! - seedOf.get(b.homeUserId)!,
     );

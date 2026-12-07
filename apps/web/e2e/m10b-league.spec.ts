@@ -190,11 +190,6 @@ async function stepTurn(page: Page): Promise<boolean> {
   return false;
 }
 
-/**
- * Turno del lado que tiene que perder: se va al mazo cada vez que la mesa lo deja. Es una
- * jugada legal que pasa por el game-server como cualquier otra; si no puede irse (un canto
- * pendiente que hay que contestar antes) juega el turno normal.
- */
 async function foldTurn(page: Page): Promise<boolean> {
   const fold = page.getByRole('button', { name: messagesEsAr.mesa.foldHandCta, exact: true });
   if (
@@ -216,12 +211,6 @@ async function foldTurn(page: Page): Promise<boolean> {
   return stepTurn(page);
 }
 
-/**
- * Cómo se juega una partida. `home-first`: el local entra primero y la partida se juega
- * normal. `away-first-away-wins`: el visitante entra primero a la mesa y el local se va al
- * mazo en cada mano, así gana el visitante. Es el caso de ISSUE-040: el game-server sentaba
- * por orden de llegada y la liga tomaba el primer asiento como el local.
- */
 type CrossingPlan = 'home-first' | 'away-first-away-wins';
 
 /**
@@ -439,8 +428,6 @@ test.describe('M10b — liga real de 4 jugadores', () => {
         return found;
       };
 
-      // Cada cruce se juega en la mesa, entrando desde «mi próxima partida de liga». En la
-      // primera el visitante entra antes y gana (ISSUE-040); la segunda va en el orden de siempre.
       const plans: readonly CrossingPlan[] = ['away-first-away-wins', 'home-first'];
       const results: Array<{ winner: Player; loser: Player }> = [];
       for (const [index, match] of matches.entries()) {
@@ -471,11 +458,6 @@ test.describe('M10b — liga real de 4 jugadores', () => {
         );
       }
 
-      // Cada jugador ve en su pantalla la partida acreditada a quien ganó en la mesa: en «Mis
-      // partidas» y en su propia fila de la tabla (la marcada como suya), con 1 o 0 ganadas. La
-      // fila se busca por la marca y no por el apodo porque la tabla de la liga muestra el id de
-      // la cuenta en vez del apodo (fuera del alcance de esta prueba). La pantalla se refresca
-      // sola: no hace falta preguntarle nada a la API.
       for (const { winner, loser } of results) {
         for (const [player, wins] of [
           [winner, '1'],

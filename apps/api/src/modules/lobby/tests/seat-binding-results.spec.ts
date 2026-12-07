@@ -515,10 +515,6 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
     await expectNoRating(played.matchId);
   }, 150_000);
 
-  /**
-   * La cuenta se sienta con su permiso y manda `table.leave` antes de empezar. Espera a que la
-   * API procese `table.seatVacated` y comprueba que el asiento del cruce sigue en `table_seats`.
-   */
   async function joinAndLeave(roomId: string, account: Account): Promise<void> {
     const userId = account.principal.userId;
     const seatBefore = (await apiSeatByUser(roomId)).get(userId);

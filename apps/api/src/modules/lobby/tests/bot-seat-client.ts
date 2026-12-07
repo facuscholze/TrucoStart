@@ -102,12 +102,6 @@ export class BotSeatClient {
   }
 }
 
-/**
- * Resuelve cuando la API ya procesó el primer evento que cumple `matches`.
- *
- * El bus avisa a los suscriptores de a uno y en el orden en que se anotaron. La API se anota al
- * arrancar, así que un suscriptor anotado después recibe el evento cuando la API ya terminó.
- */
 export function lifecycleProcessed(
   bus: InMemoryMatchLifecycleBus,
   matches: (event: MatchLifecycleEvent) => boolean,

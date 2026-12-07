@@ -29,19 +29,8 @@ import { TournamentWsPlayer } from './support/tournament-ws-client.js';
  * La partida va a 15 puntos, sin flor y con `ar-corto-15-v1`: el RuleSet más corto.
  */
 
-/**
- * Cómo se juega un cruce. `home-first`: el equipo local entra primero y la partida la juega
- * el bot del motor en los cuatro asientos. `away-first-away-wins`: el equipo visitante entra
- * primero y los dos del local se van al mazo en cada mano, así gana el visitante. Es el caso
- * de ISSUE-040: el game-server sentaba por orden de llegada (armaba equipos mixtos) y el
- * cuadro tomaba el equipo del primer asiento como el local.
- */
 type CrossingPlan = 'home-first' | 'away-first-away-wins';
 
-/**
- * Abre la mesa del cruce con un cliente WebSocket real por cada integrante, en el orden de
- * entrada que pide el plan.
- */
 async function joinMatchRoom(
   home: readonly { cookie: string; nickname: string; userId: string }[],
   away: readonly { cookie: string; nickname: string; userId: string }[],
@@ -118,11 +107,6 @@ test.describe('M10a — torneo real 2v2 con equipos', () => {
       );
       expect(twice.status, 'un jugador no se inscribe dos veces').toBe(409);
 
-      /**
-       * Juega un cruce: abre la mesa de cada integrante con un cliente WebSocket real y
-       * deja que los cuatro asientos jueguen hasta el final. Comprueba en el cuadro de la web
-       * que ganó el equipo que ganó en la mesa y devuelve su id.
-       */
       const playBracketMatch = async (
         round: number,
         slot: number,
@@ -174,8 +158,6 @@ test.describe('M10a — torneo real 2v2 con equipos', () => {
           for (const client of clients) client.disconnect();
         }
 
-        // Quién tenía que ganar: con el plan, el visitante; si no, el equipo de los que ganaron
-        // en la mesa (si los ganadores no son un equipo del cruce, la mesa armó equipos mixtos).
         const membersOf = (side: typeof match.home) =>
           side.members.map((member) => member.userId).sort();
         const expected =
@@ -184,8 +166,6 @@ test.describe('M10a — torneo real 2v2 con equipos', () => {
             : [match.home, match.away].find((side) => tableWinners.includes(membersOf(side)[0]!));
         expect(expected, 'en la mesa ganó uno de los dos equipos del cruce').toBeTruthy();
 
-        // El cuadro que ve un jugador nombra como ganador al equipo que ganó en la mesa. La
-        // pantalla se refresca sola: no hace falta preguntarle nada a la API.
         const viewer = expected!.members[0]!.page;
         await viewer.goto(`${WEB}/torneos/${tournamentId}`);
         await expect(
@@ -204,8 +184,6 @@ test.describe('M10a — torneo real 2v2 con equipos', () => {
         return closed.winnerTeamId as string;
       };
 
-      // Una semifinal y la final con el equipo visitante entrando primero y ganando
-      // (ISSUE-040); la otra semifinal en el orden de siempre.
       const semiOne = await playBracketMatch(1, 1, 'away-first-away-wins');
       const semiTwo = await playBracketMatch(1, 2, 'home-first');
       // El resultado de la mesa tiene que cerrar los dos cruces y armar la final.

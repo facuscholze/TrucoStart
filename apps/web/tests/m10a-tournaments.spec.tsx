@@ -168,8 +168,6 @@ describe('cuadro en pantalla', () => {
   });
 
   it('en 2v2 marca como ganador sólo al equipo que ganó, aunque sea el visitante', () => {
-    // En un cruce de equipos los lados no tienen persona: `homeUserId`, `awayUserId` y
-    // `winnerUserId` llegan nulos y el resultado vive en `winnerTeamId`.
     render(
       <TournamentBracket
         matches={[

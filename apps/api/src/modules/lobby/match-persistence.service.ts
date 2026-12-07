@@ -189,7 +189,6 @@ export class MatchPersistenceService implements OnApplicationBootstrap, OnApplic
         .for('update');
       const tableRow = locked[0];
       if (!tableRow || tableRow.status !== 'WAITING') return null;
-      // El asiento de un cruce lo asignó la competencia: salir antes de empezar no lo libera.
       if (await isCompetitionTable(tx, tableRow.id)) return null;
 
       await tx
@@ -505,7 +504,6 @@ export class MatchPersistenceService implements OnApplicationBootstrap, OnApplic
   }
 }
 
-/** Mesa aprovisionada para un cruce de torneo o una partida de liga. */
 async function isCompetitionTable(tx: AppTransaction, tableId: string): Promise<boolean> {
   const [tournamentMatch] = await tx
     .select({ id: tournamentMatchesTable.id })

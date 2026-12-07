@@ -107,11 +107,6 @@ async function stepTurn(page: Page): Promise<boolean> {
   return false;
 }
 
-/**
- * Turno del lado que tiene que perder: se va al mazo cada vez que la mesa lo deja. Es una
- * jugada legal que pasa por el game-server como cualquier otra; si no puede irse (un canto
- * pendiente que hay que contestar antes) juega el turno normal.
- */
 async function foldTurn(page: Page): Promise<boolean> {
   const fold = page.getByRole('button', { name: /^Irse al mazo$/i }).first();
   if ((await fold.isVisible().catch(() => false)) && (await fold.isEnabled().catch(() => false))) {
@@ -121,12 +116,6 @@ async function foldTurn(page: Page): Promise<boolean> {
   return stepTurn(page);
 }
 
-/**
- * Cómo se juega un cruce. `home-first`: el local entra primero y la partida se juega
- * normal. `away-first-away-wins`: el visitante entra primero a la mesa y el local se va al
- * mazo en cada mano, así gana el visitante. Es el caso de ISSUE-040: el game-server sentaba
- * por orden de llegada y el cuadro tomaba el primer asiento como el local.
- */
 type CrossingPlan = 'home-first' | 'away-first-away-wins';
 
 /** Deja que dos clientes jueguen hasta que uno gane, turno a turno y en paralelo. */
@@ -254,10 +243,6 @@ test.describe('M10a — torneo real de 4 jugadores', () => {
       const firstRound = matches.filter((match) => match.round === 1);
       expect(firstRound).toHaveLength(2);
 
-      /**
-       * Juega un cruce en la mesa, comprueba en el cuadro de la web que ganó quien ganó en la
-       * mesa y devuelve a ese jugador.
-       */
       const playBracketMatch = async (
         round: number,
         slot: number,
@@ -272,7 +257,6 @@ test.describe('M10a — torneo real de 4 jugadores', () => {
         expect(match.roomId, `sala del cruce ${round}-${slot}`).toBeTruthy();
         const home = await playerById(match.homeUserId!);
         const away = await playerById(match.awayUserId!);
-        // Los dos entran a la misma mesa desde su propia pantalla de torneo, en el orden del plan.
         const entryOrder = plan === 'home-first' ? [home, away] : [away, home];
         for (const player of entryOrder) {
           await player.page.goto(`${WEB}/torneos/${tournamentId}`);
@@ -298,8 +282,6 @@ test.describe('M10a — torneo real de 4 jugadores', () => {
         const wonAtTable = await playMatch(home, away, plan);
         const winner = wonAtTable === 'home' ? home : away;
 
-        // El cuadro que ve el jugador nombra como ganador a quien ganó en la mesa. La pantalla
-        // se refresca sola: no hace falta preguntarle nada a la API.
         await winner.page.goto(`${WEB}/torneos/${tournamentId}`);
         await expect(
           winner.page.getByRole('article', {
@@ -314,8 +296,6 @@ test.describe('M10a — torneo real de 4 jugadores', () => {
         return winner;
       };
 
-      // Una semifinal y la final con el visitante entrando primero y ganando (ISSUE-040); la
-      // otra semifinal en el orden de siempre.
       const semiOneWinner = await playBracketMatch(1, 1, 'away-first-away-wins');
       const semiTwoWinner = await playBracketMatch(1, 2, 'home-first');
 
@@ -349,7 +329,6 @@ test.describe('M10a — torneo real de 4 jugadores', () => {
 
       await champion.page.goto(`${WEB}/torneos/${tournamentId}`);
       await expect(champion.page.getByText(/^Campeón$/).first()).toBeVisible({ timeout: 30_000 });
-      // El primer puesto de la tabla es el campeón que ganó la final en la mesa.
       const firstPlace = champion.page
         .getByRole('region', { name: 'Posiciones' })
         .getByRole('listitem')

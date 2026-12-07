@@ -48,11 +48,6 @@ export const tablesTable = pgTable(
       .$type<'PUBLIC' | 'PRIVATE'>()
       .notNull()
       .default('PUBLIC'),
-    /**
-     * Cómo sienta la sala a alguien nuevo (ADR-042). Es el valor que se aprovisiona en el
-     * game-server. Sin valor por omisión: quien crea la mesa lo decide. Una mesa privada nunca es
-     * `OPEN` (`tables_private_admission_chk`, ISSUE-041).
-     */
     admission: varchar('admission', { length: 16 }).$type<RoomAdmission>().notNull(),
     joinCode: varchar('join_code', { length: 12 }).unique(),
     status: varchar('status', { length: 16 }).notNull().default('WAITING'),

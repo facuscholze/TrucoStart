@@ -20,17 +20,6 @@ import { HttpGameRoomProvisioner } from '../ports/game-room-provisioner.js';
 import { InMemoryMatchLifecycleConsumer } from '../ports/match-lifecycle-consumer.js';
 import { BotSeatClient, waitUntil } from './bot-seat-client.js';
 
-/**
- * ISSUE-041: `POST /v1/tables/:id/seat-ticket` confirma explícitamente cuándo la mesa no pide
- * permiso de asiento, para que la web deje de caer al ticket común ante cualquier error.
- *
- * - `SEAT_GRANT`: la cuenta ocupa un asiento activo; el ticket lleva `playerRoomGrant`.
- * - `OPEN_TABLE`: la mesa es `OPEN`; el ticket no lleva permiso y el game-server la sienta igual.
- * - `PREVIOUS_SEAT`: la partida terminó, la API desactivó el asiento y la sala sigue viva para la
- *   revancha; el ticket no lleva permiso y el game-server la reconecta por `existingSeat`.
- * - Cualquier otra cuenta recibe el mismo 404 que una mesa inexistente (ISSUE-037).
- */
-
 const SHARED_SECRET = 'issue-041-seat-ticket-access-secret-32!!';
 
 interface Account {
@@ -232,7 +221,6 @@ describe('ISSUE-041: seat-ticket confirma cuándo la mesa no pide permiso de asi
     for (const client of clients) client.send('table.ready', { roomId: tableId, ready: true });
     await Promise.all(clients.map((client) => client.playToEnd(tableId, 90_000)));
 
-    // La API cierra la partida: mesa FINISHED y asientos inactivos, con la sala viva.
     await waitUntil('la mesa terminada con los asientos inactivos', async () => {
       const [table] = await dbHandle.db
         .select({ status: tablesTable.status })

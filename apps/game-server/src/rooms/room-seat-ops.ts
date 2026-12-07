@@ -14,7 +14,6 @@ import {
 import type { PersistedRoomSnapshot, PersistedSeatBinding } from '../store/game-store.interface.js';
 import { buildBotSeats } from './bot-seats.js';
 
-/** Asiento vacío. `team` es `teamForSeat(modo, seat)`, el mismo que usa la API. */
 export function createEmptySeatBinding(seat: number, team: number): PersistedSeatBinding {
   return {
     seat,
@@ -113,19 +112,10 @@ export function canClaimSeat(input: {
   );
 }
 
-/** Asiento que la API asignó a la cuenta en esta sala, o `null` si el ticket no trae permiso. */
 function grantedSeat(claims: WsAuthTicketClaims, roomId: string): number | null {
   return claims.playerRoomGrant?.roomId === roomId ? claims.playerRoomGrant.seat : null;
 }
 
-/**
- * Decide en qué asiento entra una cuenta.
- *
- * - Quien ya está sentado reconecta en su asiento, con cualquier ticket de jugador.
- * - Con permiso de asiento (ISSUE-040), entra en el asiento de `table_seats` y en ningún otro:
- *   el equipo es el que armó la API, no el orden de llegada.
- * - Sin permiso (sólo en salas `OPEN`), toma `preferredSeat` si está libre o el primero libre.
- */
 export function evaluateSeatJoin(
   seats: PersistedSeatBinding[],
   status: TableStatus,

@@ -12,12 +12,6 @@ const textDecoder = new TextDecoder('utf-8', { fatal: true });
 
 const MAX_SEAT_INDEX = Math.max(...Object.values(SEATS_BY_MODE)) - 1;
 
-/**
- * Permiso de asiento (ADR-042, adenda ISSUE-040): la sala y el asiento que la cuenta ocupa en
- * `table_seats`. El game-server sienta a la cuenta exactamente en `seat` y en ningún otro, así el
- * equipo de la mesa es el que armó la API y no el orden de llegada. Una sala `GRANT_REQUIRED`
- * sólo sienta a alguien nuevo con este permiso.
- */
 export const PlayerRoomGrantSchema = z
   .object({
     roomId: z.string().min(3).max(64),
@@ -48,7 +42,6 @@ export const WsAuthTicketClaimsSchema = z.object({
   spectatorPolicy: z
     .enum(['PUBLIC_TABLE', 'TOURNAMENT', 'LEAGUE', 'OWNER_PERMISSION', 'SIGNED_LINK'])
     .optional(),
-  /** Permiso de asiento firmado por `POST /v1/tables/:id/seat-ticket` (ADR-042). */
   playerRoomGrant: PlayerRoomGrantSchema.optional(),
 });
 

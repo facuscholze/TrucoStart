@@ -71,10 +71,6 @@ vi.mock('socket.io-client', () => ({
   },
 }));
 
-/**
- * Respuestas de `POST /v1/tables/:id/seat-ticket`, en orden. Se prueba el cliente HTTP real
- * (`mintSeatWsTicket`) con `fetch` simulado: así se ve qué reintenta y qué no.
- */
 type SeatTicketStep =
   | { readonly status: number; readonly body: unknown }
   | { readonly networkError: true }
@@ -285,7 +281,6 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
     return { ...rendered, sock: fakeSockets[0]! };
   }
 
-  /** Socket.IO pide el ticket; se corren todos los reintentos y plazos pendientes. */
   async function authorize(sock: FakeSocketInstance): Promise<{ token?: string } | undefined> {
     let payload: { token?: string } | undefined;
     vi.useFakeTimers();
@@ -310,7 +305,6 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
     const roomId = '01950000-0000-7000-8000-000000000557';
     const { sock, result, unmount } = await bootRoom(roomId);
 
-    // Red caída, 503 y plazo vencido: el cuarto intento, el último permitido, consigue el ticket.
     expect(SEAT_TICKET_MAX_ATTEMPTS).toBe(4);
     expect(await authorize(sock)).toEqual({ token: ticket });
     expect(seatTicketUrls).toEqual(

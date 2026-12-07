@@ -33,15 +33,6 @@ import { HttpGameRoomProvisioner } from '../ports/game-room-provisioner.js';
 import { InMemoryMatchLifecycleConsumer } from '../ports/match-lifecycle-consumer.js';
 import { BotSeatClient, waitUntil } from './bot-seat-client.js';
 
-/**
- * ISSUE-040: el resultado de un cruce de torneo o de una partida de liga tiene que acreditarse a
- * la cuenta que ganó en la mesa, aunque el visitante se siente antes que el local.
- *
- * Los jugadores entran en el orden "visitante primero" y sin `preferredSeat`, como la web. Se
- * juega la partida entera con el bot del motor y se compara, contra quien ganó de verdad
- * (`match_players.outcome`), lo que acreditaron el cuadro, la tabla, los premios y los ascensos.
- */
-
 const SHARED_SECRET = 'issue-040-seat-binding-secret-32-chars!!';
 const PRIZE_FIRST = 100;
 const PRIZE_SECOND = 40;
@@ -147,13 +138,6 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
     };
   }
 
-  /**
-   * Sienta a las cuentas en el orden dado (el visitante primero), todas con su permiso de
-   * asiento y sin `preferredSeat`, y juega la partida entera con el bot del motor.
-   *
-   * Devuelve el asiento que cada cuenta ocupó en el game-server y quién ganó de verdad según la
-   * partida persistida (`match_players.outcome`).
-   */
   async function playRoom(
     roomId: string,
     arrivalOrder: readonly Account[],
@@ -222,7 +206,6 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
     return new Map(rows.map((row) => [row.userId, row.seat]));
   }
 
-  /** Monedas de premio por cuenta, cuando ya se acreditaron `recipients` premios. */
   async function prizeCoinsByUser(
     referenceId: string,
     recipients: number,
@@ -342,7 +325,6 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
     const [loser] = played.losers;
 
     const closed = await finishedTournamentMatch(cross.id);
-    // Los premios se pagan después de cerrar el torneo: con ellos, los estados ya son finales.
     const coins = await prizeCoinsByUser(tournamentId, 2);
     const statuses = await participantStatus(tournamentId);
     expect.soft(closed.winnerUserId, 'ganador del cruce en el cuadro').toBe(winner);
@@ -402,7 +384,6 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
       .toHaveLength(1);
 
     const closed = await finishedTournamentMatch(cross.id);
-    // Los premios se pagan después de cerrar el torneo: con ellos, los estados ya son finales.
     const coins = await prizeCoinsByUser(tournamentId, 4);
     const statuses = await participantStatus(tournamentId);
     const creditedWinners = players

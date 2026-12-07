@@ -523,16 +523,6 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
     );
   }
 
-  /**
-   * Qué ticket de asiento corresponde a la cuenta en la mesa (ADR-042, ISSUE-040, ISSUE-041).
-   *
-   * - Asiento activo en `table_seats`: permiso con ese asiento.
-   * - Mesa `OPEN` (admisión guardada en `tables`): no hace falta permiso.
-   * - Asiento desactivado al terminar la partida: no hace falta permiso, porque el game-server la
-   *   reconecta por su asiento si la sala sigue viva para la revancha.
-   * - Cualquier otro caso: el mismo 404 que una mesa inexistente, así una cuenta ajena no
-   *   distingue una mesa privada de una que no existe (ISSUE-037).
-   */
   async seatTicketAccess(
     principal: AuthenticatedPrincipal,
     tableId: string,

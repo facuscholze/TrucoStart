@@ -739,8 +739,6 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
     expect(semi.roomId).toBeTruthy();
     expect(semi.homeUserId).toBeTruthy();
 
-    // Gana el local, por cuenta (ISSUE-040). La partida tiene que existir en `matches` porque
-    // el vínculo del cruce es una FK real.
     const gameMatchId = await seedGameMatch(tournament.id, semi.id);
     const applied = await service.completeByRoom({
       roomId: semi.roomId!,

@@ -10,8 +10,6 @@ const player = (userId: string, team?: number) => ({
 
 describe('assignMatchmadeSeats', () => {
   it('2v2 competitivo: cada jugador queda en un asiento de su equipo, no en el orden de cola', () => {
-    // Orden de cola a, b, c, d con el reparto {a, b} contra {c, d}: por orden de cola b caía en
-    // el asiento 1, que es del equipo 1, y el game-server lo ponía con c y d.
     const seats = assignMatchmadeSeats('2v2', [
       player('a', 0),
       player('b', 0),

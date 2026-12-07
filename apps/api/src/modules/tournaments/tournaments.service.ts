@@ -1740,17 +1740,6 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
     return true;
   }
 
-  /**
-   * Cierra el cruce de torneo que corresponde a una sala, a partir del resultado real de la
-   * partida. Es el puente entre `match.completed` y la llave.
-   *
-   * El ganador se busca por cuenta entre las que ganaron en la mesa, nunca por número de equipo:
-   * el equipo 0 de la mesa no es el local del cruce (ISSUE-040).
-   *
-   * Devuelve `false` sin tocar nada si la sala no es de un torneo, si el cruce ya estaba
-   * cerrado o si las cuentas ganadoras no señalan a un solo lado del cruce. El avance queda
-   * idempotente por `matchId` a través de `completeMatchByGame`.
-   */
   async completeByRoom(input: {
     readonly roomId: string;
     readonly matchId: string;
@@ -1768,8 +1757,6 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
       userIds.some((userId) => input.winnerUserIds.includes(userId));
 
     if (tournament.mode === '2v2') {
-      // Los dos integrantes del equipo ganador avanzan y cobran; el equipo perdedor queda
-      // eliminado.
       const members = await this.repository.listTeamMembers(tournament.id);
       const membersOf = (teamId: string | null) =>
         members.filter((member) => member.teamId === teamId).map((member) => member.userId);

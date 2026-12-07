@@ -30,10 +30,6 @@ import {
 import { generateJoinCode } from './join-code.js';
 import { maxSeatsForMode, type TableAggregate, type TableRow } from './lobby-row-mapper.js';
 
-/**
- * Asiento inicial de una mesa. No lleva equipo: `table_seats.team` sale siempre de
- * `teamForSeat(modo, asiento)`, la misma regla con la que el game-server arma los equipos.
- */
 export interface InitialSeatParticipant {
   readonly userId: string;
   readonly nickname: string;
@@ -105,7 +101,6 @@ export class LobbyRepository {
     readonly ownerId: string;
     readonly mode: GameMode;
     readonly visibility: TableVisibility;
-    /** Se aprovisiona desde la fila guardada; la base rechaza una mesa privada `OPEN`. */
     readonly admission: RoomAdmission;
     readonly rulesetId: string;
     readonly rulesetCode: RulesetCode;
@@ -221,10 +216,6 @@ export class LobbyRepository {
       .where(eq(tablesTable.id, tableId));
   }
 
-  /**
-   * Admisión guardada de la mesa y la fila de `table_seats` de la cuenta, activa o no
-   * (`table_seats_table_user_uniq` deja una sola). `null` si la mesa no existe.
-   */
   async findSeatTicketFacts(
     tableId: string,
     userId: string,

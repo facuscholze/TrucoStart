@@ -261,7 +261,6 @@ export class AuthSessionService {
     return this.signWsTicket(principal);
   }
 
-  /** Cobra un pedido del cupo de tickets de WebSocket (`auth:ws-ticket`, por cuenta y por IP). */
   async enforceWsTicketLimit(
     principal: AuthenticatedPrincipal,
     meta: RequestClientMeta,
@@ -273,10 +272,6 @@ export class AuthSessionService {
     });
   }
 
-  /**
-   * Firma un ticket de WebSocket de un solo uso. No cobra el cupo: quien lo llama ya lo cobró con
-   * `enforceWsTicketLimit`, antes de cualquier consulta (ISSUE-041).
-   */
   signWsTicket(
     principal: AuthenticatedPrincipal,
     playerRoomGrant?: PlayerRoomGrant,

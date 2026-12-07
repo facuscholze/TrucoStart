@@ -119,8 +119,6 @@ export function useLiveGameRoom({
           reconnectionDelay: 600,
           reconnectionDelayMax: 3500,
           // CRÍTICO: pide un ws-ticket single-use NUEVO en la conexión inicial y en CADA reconexión.
-          // La API decide si lleva permiso de asiento o si la mesa no lo pide; sin ticket no se
-          // conecta, y nunca se cae al ticket común por un error (ISSUE-041).
           auth: (cb) => {
             void mintSeatWsTicket(roomId).then(
               (res) => {

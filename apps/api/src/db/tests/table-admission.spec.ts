@@ -13,7 +13,6 @@ import {
   DEFAULT_MIGRATIONS_FOLDER,
 } from '../database.provider.js';
 
-/** Migración que agrega `tables.admission` (ISSUE-041). */
 const ADMISSION_MIGRATION_TAG = '0016_issue041_table_admission';
 
 /** Drizzle envuelve el error del driver: se junta el mensaje de toda la cadena de `cause`. */
@@ -123,10 +122,6 @@ describe('ISSUE-041: una mesa privada no puede tener admisión OPEN', () => {
   });
 });
 
-/**
- * La migración completa las filas que ya existían con el valor con el que la API las aprovisionó.
- * Necesita PostgreSQL real para migrar una base en dos pasos, como `api-sigterm.spec.ts`.
- */
 describe.runIf(Boolean(process.env['DATABASE_URL']?.trim()))(
   'ISSUE-041: la migración de tables.admission sobre una base con mesas',
   () => {
@@ -134,7 +129,6 @@ describe.runIf(Boolean(process.env['DATABASE_URL']?.trim()))(
     let migrationsBefore: string;
 
     beforeAll(async () => {
-      // Copia de las migraciones con el journal cortado justo antes de la de `admission`.
       migrationsBefore = mkdtempSync(path.join(tmpdir(), 'truco-admission-'));
       cpSync(DEFAULT_MIGRATIONS_FOLDER, migrationsBefore, { recursive: true });
       const journalPath = path.join(migrationsBefore, 'meta', '_journal.json');

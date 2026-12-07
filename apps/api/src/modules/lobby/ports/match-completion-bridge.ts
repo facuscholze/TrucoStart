@@ -5,10 +5,6 @@ export interface CompletedMatchInfo {
   /** Sala (= tabla) donde se jugó; es la misma que el torneo guardó en su cruce. */
   readonly roomId: string;
   readonly matchId: string;
-  /**
-   * Cuentas del equipo que ganó en la mesa. El resultado se acredita por cuenta y no por número
-   * de equipo: el equipo 0 de la mesa no es el local del cruce (ISSUE-040).
-   */
   readonly winnerUserIds: readonly string[];
   readonly endedAt: Date;
 }

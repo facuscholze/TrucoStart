@@ -809,17 +809,11 @@ export async function mintSingleUseWsTicket(): Promise<WsTicketResponse> {
   });
 }
 
-/**
- * Reintentos del ticket de asiento (ISSUE-041): pocos, con espera creciente y tope. Sólo se
- * reintenta una falla transitoria; un rechazo de la API corta en el primer intento.
- */
 export const SEAT_TICKET_MAX_ATTEMPTS = 4;
 export const SEAT_TICKET_RETRY_BASE_DELAY_MS = 250;
 export const SEAT_TICKET_RETRY_MAX_DELAY_MS = 2_000;
-/** Plazo de cada intento: vencido, cuenta como falla transitoria. */
 export const SEAT_TICKET_ATTEMPT_TIMEOUT_MS = 5_000;
 
-/** Falla que vale la pena reintentar: sin respuesta (red caída o plazo vencido) o un 5xx. */
 export function isTransientApiFailure(err: unknown): boolean {
   return !(err instanceof WebApiError) || err.status >= 500;
 }
@@ -848,11 +842,6 @@ async function requestSeatTicketOnce(tableId: string): Promise<SeatTicketRespons
   }
 }
 
-/**
- * Ticket WS para sentarse en `/mesa/:id` (ADR-042). La API decide si lleva permiso de asiento o
- * si la mesa no lo pide (`access`); la web nunca lo cambia por el ticket común por su cuenta.
- * Reintenta las fallas transitorias según `SEAT_TICKET_*` y, si no pasan, lanza la última.
- */
 export async function mintSeatWsTicket(tableId: string): Promise<SeatTicketResponse> {
   for (let attempt = 1; ; attempt++) {
     try {

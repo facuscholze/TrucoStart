@@ -11,10 +11,8 @@ import { buildCookieHeader, extractAuthCookies } from '../../auth/tests/test-coo
 import { LobbyRepository } from '../lobby.repository.js';
 
 const SECRET = 'issue-041-seat-ticket-rate-limit-secret!!';
-/** Cupo por cuenta del grupo `auth:ws-ticket` en este test. */
 const TICKETS_PER_ACCOUNT = 3;
 
-/** Espía cada método del repositorio del lobby: ninguno puede correr si el pedido ya excedió el cupo. */
 function spyOnLobbyRepository(repository: LobbyRepository): Map<string, MockInstance> {
   const methods = repository as unknown as Record<string, (...args: unknown[]) => unknown>;
   const prototype = Object.getPrototypeOf(repository) as Record<string, unknown>;

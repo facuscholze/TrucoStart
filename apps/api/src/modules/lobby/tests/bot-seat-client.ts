@@ -3,10 +3,6 @@ import { chooseBotAction, type PlayerView } from '@truco/engine';
 import { type WsEnvelope, WsEnvelopeSchema } from '@truco/shared';
 import { io as createSocketClient, type Socket as ClientSocket } from 'socket.io-client';
 
-/**
- * Cliente de WebSocket de prueba que se sienta como la web (`table.join` sin `preferredSeat`) y
- * juega con el bot del motor hasta `game.ended`. Lo comparten los tests de asiento del lobby.
- */
 export class BotSeatClient {
   readonly transcript: WsEnvelope[] = [];
   latestView: PlayerView | null = null;
@@ -44,7 +40,6 @@ export class BotSeatClient {
     this.socket.emit('envelope', { eventId: randomUUID(), ts: Date.now(), type, payload });
   }
 
-  /** Pide asiento sin `preferredSeat`, como la web, y devuelve `table.state` o el error. */
   async join(roomId: string): Promise<WsEnvelope> {
     const from = this.transcript.length;
     this.send('table.join', { roomId });

@@ -41,7 +41,6 @@ export function teamForSeat(mode: GameMode, seat: number): number {
   return seat % teamCountForMode(mode);
 }
 
-/** Asientos de un equipo, en orden. En `2v2` el equipo 1 ocupa el 1 y el 3. */
 export function seatsForTeam(mode: GameMode, team: number): number[] {
   return Array.from({ length: seatsForMode(mode) }, (_, seat) => seat).filter(
     (seat) => teamForSeat(mode, seat) === team,

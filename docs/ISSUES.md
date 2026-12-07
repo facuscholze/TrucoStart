@@ -744,7 +744,8 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   - La web usa el ticket de `seat-ticket` y nunca cae al ticket común. Reintenta sólo red, plazo de
     5 s y 5xx, hasta 4 intentos con esperas de 250, 500 y 1000 ms (`SEAT_TICKET_*` en
     `apps/web/src/lib/api-client.ts`). Un 4xx o la última falla transitoria dejan la mesa
-    desconectada, con aviso y «Reintentar ahora».
+    desconectada, con aviso y «Reintentar ahora». La respuesta se valida con
+    `SeatTicketResponseSchema`: un 200 con el cuerpo cortado por el plazo cuenta como transitorio.
   - Migración `0016_issue041_table_admission`: `tables.admission` con `tables_admission_chk` y
     `tables_private_admission_chk`, sin valor por omisión. Las filas existentes se completan con
     `GRANT_REQUIRED` si son privadas y `OPEN` si no. El aprovisionamiento lee `visibility` y
@@ -753,8 +754,8 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   - `seat-ticket-rate-limit.spec.ts`: el pedido que excede el cupo responde 429 sin llamar a ningún
     método de `LobbyRepository`, y un ticket con permiso cuesta un solo pedido del cupo.
   - `use-live-game-room.spec.tsx`: falla transitoria y después éxito, falla transitoria hasta el
-    tope, esperas crecientes, 404 sin reintento ni ticket común, `OPEN_TABLE` y `PREVIOUS_SEAT`
-    después de la partida.
+    tope, esperas crecientes, 404 sin reintento ni ticket común, 200 con el cuerpo cortado que se
+    reintenta, `OPEN_TABLE` y `PREVIOUS_SEAT` después de la partida.
   - `seat-ticket-access.spec.ts`: `SEAT_GRANT` con el asiento, el mismo 404 por una mesa privada
     ajena que por una inexistente, `OPEN_TABLE` que se sienta, y `PREVIOUS_SEAT` después de una
     partida jugada entera que reconecta en el mismo asiento.

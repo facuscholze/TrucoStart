@@ -70,6 +70,7 @@ import type {
   RescheduleLeagueMatchResponse,
   SpectatorAccessResponse,
 } from '@truco/shared';
+import { SeatTicketResponseSchema } from '@truco/shared';
 
 export class WebApiError extends Error {
   constructor(
@@ -833,10 +834,11 @@ async function requestSeatTicketOnce(tableId: string): Promise<SeatTicketRespons
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SEAT_TICKET_ATTEMPT_TIMEOUT_MS);
   try {
-    return await requestJson<SeatTicketResponse>(
+    const body = await requestJson<unknown>(
       `/v1/tables/${encodeURIComponent(tableId)}/seat-ticket`,
       { method: 'POST', signal: controller.signal },
     );
+    return SeatTicketResponseSchema.parse(body);
   } finally {
     clearTimeout(timer);
   }

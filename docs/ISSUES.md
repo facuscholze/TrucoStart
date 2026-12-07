@@ -646,6 +646,11 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   de M11a (M11a-0, parte A) lo corrige y agrega un test que exige `when` crecientes, sin excepciones.
 - **Reparación:** cómo detectar y reparar una base de desarrollo que salteó `0015`, en
   `docs/RUNBOOKS.md` §9 (probado el 2026-12-07 en un PostgreSQL 16 descartable).
+- **Con `0016` (ISSUE-041, 2026-12-07):** `0016_issue041_table_admission` tiene un `when`
+  (1796672001816) mayor que el de `0014`, así que el journal no empeora. Pero una base que salteó
+  `0015` y aplica `0016` queda con el `created_at` de `0016` como último. Corregir el `when` de
+  `0015` a 1795814827297 (plan de M11a, parte A) ya no la repara en el próximo `pnpm db:migrate`:
+  esa base se repara con `docs/RUNBOOKS.md` §9.
 
 ---
 
@@ -711,17 +716,57 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 ### ISSUE-041: endurecimientos pendientes del ticket de asiento (ADR-042)
 
 - **Severidad:** Baja.
-- **Estado:** Abierto (2026-12-07). Visto en la revisión de seguridad de ISSUE-037.
+- **Estado:** **Resuelto** (2026-12-07) en `fix/seat-binding`. Visto en la revisión de seguridad de
+  ISSUE-037.
 - **Detalle:**
-  - `POST /v1/tables/:id/seat-ticket` cobra el límite de pedidos después de `LobbyService.seatOf` (antes `assertSeatedAt`): los 404
-    no consumen cupo y cada uno cuesta una consulta a la base.
-  - `useLiveGameRoom` cae al ticket común ante cualquier error del ticket de asiento. Un participante
-    que todavía no se sentó y tiene una falla transitoria (5xx o red) recibe `NOT_FOUND` y no se
-    reintenta.
-  - `RoomProvisionSpecSchema` acepta `visibility: 'PRIVATE'` con `admission: 'OPEN'`. Ningún llamador
-    de producción lo usa, pero nada impide que uno nuevo reabra ISSUE-037.
-  - `admission` es obligatorio y el esquema es `.strict()`: la API y el game-server se tienen que
-    desplegar juntos, y una PWA con el bundle viejo no entra a mesas privadas hasta actualizarse.
+  - `POST /v1/tables/:id/seat-ticket` cobraba el límite de pedidos después de `LobbyService.seatOf`
+    (antes `assertSeatedAt`): los 404 no consumían cupo y cada uno costaba una consulta a la base.
+  - `useLiveGameRoom` caía al ticket común ante cualquier error del ticket de asiento. Un
+    participante que todavía no se sentó y tenía una falla transitoria (5xx o red) recibía
+    `NOT_FOUND` y no se reintentaba.
+  - `RoomProvisionSpecSchema` acepta `visibility: 'PRIVATE'` con `admission: 'OPEN'`, y `admission`
+    no se guardaba en la mesa: cada llamador la calculaba al aprovisionar.
+- **Reproducción:**
+  - `apps/api/src/modules/lobby/tests/seat-ticket-rate-limit.spec.ts`: con un cupo de 3 por cuenta,
+    el cuarto pedido sobre una mesa inexistente respondía 404 en vez de 429.
+  - `apps/web/tests/use-live-game-room.spec.tsx`, con `fetch` simulado contra el cliente HTTP real:
+    ante red caída, 503 o 404 la web conectaba con el ticket común y no reintentaba.
+  - `apps/api/src/modules/lobby/tests/seat-ticket-access.spec.ts`, con la API y el game-server
+    reales: una cuenta sin asiento en una mesa `OPEN` y quien estuvo sentado después de la partida
+    recibían 404.
+- **Resolución (segunda adenda de ADR-042):**
+  - `seat-ticket` cobra el cupo de `auth:ws-ticket` antes de leer la mesa, una sola vez
+    (`AuthSessionService.enforceWsTicketLimit` y `signWsTicket`).
+  - `seat-ticket` responde `access`: `SEAT_GRANT` (asiento activo, ticket con permiso),
+    `OPEN_TABLE` (mesa `OPEN` sin asiento) o `PREVIOUS_SEAT` (asiento desactivado al terminar la
+    partida). En los dos últimos el ticket va sin permiso. Cualquier otra cuenta recibe el mismo 404
+    que una mesa inexistente.
+  - La web usa el ticket de `seat-ticket` y nunca cae al ticket común. Reintenta sólo red, plazo de
+    5 s y 5xx, hasta 4 intentos con esperas de 250, 500 y 1000 ms (`SEAT_TICKET_*` en
+    `apps/web/src/lib/api-client.ts`). Un 4xx o la última falla transitoria dejan la mesa
+    desconectada, con aviso y «Reintentar ahora».
+  - Migración `0016_issue041_table_admission`: `tables.admission` con `tables_admission_chk` y
+    `tables_private_admission_chk`, sin valor por omisión. Las filas existentes se completan con
+    `GRANT_REQUIRED` si son privadas y `OPEN` si no. El aprovisionamiento lee `visibility` y
+    `admission` de la fila guardada.
+- **Verificación:**
+  - `seat-ticket-rate-limit.spec.ts`: el pedido que excede el cupo responde 429 sin llamar a ningún
+    método de `LobbyRepository`, y un ticket con permiso cuesta un solo pedido del cupo.
+  - `use-live-game-room.spec.tsx`: falla transitoria y después éxito, falla transitoria hasta el
+    tope, esperas crecientes, 404 sin reintento ni ticket común, `OPEN_TABLE` y `PREVIOUS_SEAT`
+    después de la partida.
+  - `seat-ticket-access.spec.ts`: `SEAT_GRANT` con el asiento, el mismo 404 por una mesa privada
+    ajena que por una inexistente, `OPEN_TABLE` que se sienta, y `PREVIOUS_SEAT` después de una
+    partida jugada entera que reconecta en el mismo asiento.
+  - `apps/api/src/db/tests/table-admission.spec.ts`: la base rechaza una mesa privada `OPEN` al
+    insertar y al actualizar, y la migración completa una base con mesas: privada
+    `GRANT_REQUIRED`, pública `OPEN`. Sin `tables_private_admission_chk` en la migración fallan
+    dos de sus cinco casos.
+  - Base de desarrollo local antes de migrar, con consultas de sólo lectura: 15 mesas `PRIVATE`,
+    1 `PUBLIC`, ninguna con `visibility` nula y 0 filas que el relleno dejaría privadas y `OPEN`.
+    Después de `pnpm db:migrate`: 15 `PRIVATE`/`GRANT_REQUIRED`, 1 `PUBLIC`/`OPEN`, 17 migraciones
+    aplicadas.
+- **Queda abierto:** el despliegue conjunto de la API, el game-server y la migración, en ISSUE-044.
 
 ---
 
@@ -750,3 +795,22 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   - `buildLeagueStandings` desempata por diferencia de puntos (`scoreFor - scoreAgainst`). Con 30 a
     0 fijo esa diferencia repite la cuenta de partidos ganados y no desempata nada.
   - El puntaje real está en el evento `match.completed` (`scoresByTeam`).
+
+---
+
+### ISSUE-044: la API, el game-server y la migración `0016` se tienen que desplegar juntos
+
+- **Severidad:** Baja (sólo afecta un despliegue escalonado; hoy staging es una sola instancia).
+- **Estado:** Abierto (2026-12-07). Visto durante ISSUE-041, leyendo el código. No se reprodujo.
+- **Detalle:**
+  - `RoomProvisionSpecSchema.admission` es obligatorio y el esquema es `.strict()`: una API nueva
+    contra un game-server viejo, o al revés, no aprovisiona salas (venía en ISSUE-041).
+  - Desde `0016`, `tables.admission` es `NOT NULL` sin valor por omisión. Una instancia de la API
+    anterior a ISSUE-041 que siga atendiendo después de la migración no puede crear mesas: su
+    `INSERT` no trae `admission`.
+  - Una PWA con el bundle anterior a ISSUE-037 no entra a mesas privadas hasta actualizarse. Una
+    con el bundle anterior a ISSUE-041 sigue funcionando: ignora `access` y, ante un 404, cae al
+    ticket común como antes.
+- **A revisar:** si el despliegue corre la migración y cambia la API en el mismo paso
+  (`infra/docker-compose.staging.yml` lo hace con el job `migrate`), o si conviene un valor por
+  omisión transitorio.

@@ -4,6 +4,29 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-07 (endurecimientos del ticket de asiento)
+
+### Seguridad
+
+- `POST /v1/tables/:id/seat-ticket` cobra el cupo de tickets de WebSocket antes de leer la mesa: un
+  404 también lo consume y el pedido que lo excede responde 429 sin consultar la base (ISSUE-041).
+- La base rechaza una mesa privada con admisión `OPEN` (`tables_private_admission_chk`), y el
+  aprovisionamiento lee la admisión guardada en la mesa (ISSUE-041).
+
+### Corregido
+
+- La web ya no cae al ticket común cuando falla el ticket de asiento. Reintenta sólo las fallas
+  transitorias (red, plazo de 5 s o 5xx), hasta 4 intentos con esperas de 250, 500 y 1000 ms. Un
+  rechazo de la API corta enseguida y deja la mesa desconectada con aviso (ISSUE-041).
+
+### Agregado
+
+- `access` en la respuesta de `seat-ticket`: `SEAT_GRANT`, `OPEN_TABLE` o `PREVIOUS_SEAT`. La API
+  confirma cuándo la mesa no pide permiso: mesa `OPEN` sin asiento, o quien estuvo sentado después
+  de la partida, que reconecta a su asiento para la revancha.
+- Migración `0016_issue041_table_admission`: `tables.admission` (`OPEN` | `GRANT_REQUIRED`), sin
+  valor por omisión, completada según la visibilidad de cada mesa.
+
 ## [Unreleased] — 2026-12-07 (asiento asignado y resultados por cuenta)
 
 ### Corregido

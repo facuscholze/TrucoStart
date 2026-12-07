@@ -495,11 +495,7 @@ export class RoomActor {
       eventId: randomUUID(),
       ts: this.deps.nowFn(),
       type: 'error',
-      payload: {
-        code,
-        message,
-        ...(refEventId ? { refEventId } : {}),
-      },
+      payload: { code, message, ...(refEventId ? { refEventId } : {}) },
     } satisfies WsEnvelope);
   }
 
@@ -635,12 +631,7 @@ export class RoomActor {
       return;
     }
 
-    const outcome = evaluateSeatJoin({
-      seats: this.seats,
-      status: this.status,
-      claims,
-      preferredSeat: msg.payload.preferredSeat,
-    });
+    const outcome = evaluateSeatJoin(this.seats, this.status, claims, msg.payload.preferredSeat);
     if (!outcome.ok) {
       this.sendSocketError(socket, outcome.code, outcome.message, msg.eventId);
       return;

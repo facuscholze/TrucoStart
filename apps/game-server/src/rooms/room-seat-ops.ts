@@ -113,13 +113,12 @@ export function canClaimSeat(input: {
   );
 }
 
-export function evaluateSeatJoin(input: {
-  readonly seats: PersistedSeatBinding[];
-  readonly status: TableStatus;
-  readonly claims: WsAuthTicketClaims;
-  readonly preferredSeat?: number | undefined;
-}): JoinSeatOutcome {
-  const { seats, status, claims, preferredSeat } = input;
+export function evaluateSeatJoin(
+  seats: PersistedSeatBinding[],
+  status: TableStatus,
+  claims: WsAuthTicketClaims,
+  preferredSeat?: number,
+): JoinSeatOutcome {
   const existingSeat = seats.findIndex((s) => s.userId === claims.userId && !s.isBot);
   if (existingSeat !== -1) {
     seats[existingSeat] = { ...seats[existingSeat]!, connected: true };

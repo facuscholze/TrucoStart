@@ -220,8 +220,13 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
     expect(seatedUserIds(answer), 'la cuenta ajena quedó sentada').not.toContain(
       outsider.principal.userId,
     );
+    // El game-server le contesta lo mismo que a un roomId que no existe.
     expect(answer.type).toBe('error');
-    expect(answer.payload['code']).toBe('FORBIDDEN');
+    expect(answer.payload).toMatchObject({
+      code: 'NOT_FOUND',
+      message: `Sala inexistente: ${roomId}`,
+    });
+    expect(answer.payload['details']).toBeUndefined();
 
     // La API tampoco le firma el permiso: para ella la mesa no existe.
     const denied = await requestSeatTicket(outsider, roomId);
@@ -424,7 +429,7 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
     const client = await connect(await seatTicket(intruder, ownRoomId));
     const answer = await client.join(victim.roomId);
     expect(answer.type).toBe('error');
-    expect(answer.payload['code']).toBe('FORBIDDEN');
+    expect(answer.payload['code']).toBe('NOT_FOUND');
   }, 60_000);
 
   it('quien ya está sentado reconecta con un ticket común', async () => {

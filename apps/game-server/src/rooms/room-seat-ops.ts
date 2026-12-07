@@ -92,18 +92,30 @@ export function prepareRecoveredSnapshot(
 
 export type JoinSeatOutcome =
   | { readonly ok: true; readonly seatIdx: number; readonly alreadySeated: boolean }
-  | {
-      readonly ok: false;
-      readonly code: ErrorCode;
-      readonly message: string;
-      readonly reason?: 'ROOM_GRANT_REQUIRED';
-    };
+  | { readonly ok: false; readonly code: ErrorCode; readonly message: string };
+
+export function roomNotFoundMessage(roomId: string): string {
+  return `Sala inexistente: ${roomId}`;
+}
+
+/** Quien ya tiene asiento, cualquiera en una sala `OPEN` o quien trae el permiso de esta sala. */
+export function canClaimSeat(input: {
+  readonly seats: readonly PersistedSeatBinding[];
+  readonly roomId: string;
+  readonly admission: RoomAdmission;
+  readonly claims: WsAuthTicketClaims;
+}): boolean {
+  const { seats, claims } = input;
+  return (
+    seats.some((s) => s.userId === claims.userId && !s.isBot) ||
+    input.admission === 'OPEN' ||
+    claims.playerRoomGrant === input.roomId
+  );
+}
 
 export function evaluateSeatJoin(input: {
   readonly seats: PersistedSeatBinding[];
   readonly status: TableStatus;
-  readonly roomId: string;
-  readonly admission: RoomAdmission;
   readonly claims: WsAuthTicketClaims;
   readonly preferredSeat?: number | undefined;
 }): JoinSeatOutcome {
@@ -112,17 +124,6 @@ export function evaluateSeatJoin(input: {
   if (existingSeat !== -1) {
     seats[existingSeat] = { ...seats[existingSeat]!, connected: true };
     return { ok: true, seatIdx: existingSeat, alreadySeated: true };
-  }
-
-  // Antes que el chequeo de partida en curso: a quien no tiene permiso no se le cuenta nada de la
-  // sala, ni siquiera que ya empezó.
-  if (input.admission === 'GRANT_REQUIRED' && claims.playerRoomGrant !== input.roomId) {
-    return {
-      ok: false,
-      code: 'FORBIDDEN',
-      message: 'Esta mesa es privada: entrá desde tu invitación, tu torneo o tu liga.',
-      reason: 'ROOM_GRANT_REQUIRED',
-    };
   }
 
   if (status === 'IN_GAME') {

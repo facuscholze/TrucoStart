@@ -154,15 +154,6 @@ describe('ISSUE-037: admisión de asientos por sala (ADR-042)', () => {
     return spec.roomId;
   }
 
-  it('GRANT_REQUIRED: sin permiso no hay asiento y el error lo dice', async () => {
-    const roomId = await provision('GRANT_REQUIRED');
-    const outsider = await connect();
-    const answer = await outsider.join(roomId);
-    expect(answer.type).toBe('error');
-    expect(answer.payload['code']).toBe('FORBIDDEN');
-    expect(answer.payload['details']).toEqual({ reason: 'ROOM_GRANT_REQUIRED' });
-  });
-
   /** La respuesta sin el roomId, para comparar una sala con otra. */
   function anonymized(answer: WsEnvelope, roomId: string) {
     return {
@@ -200,7 +191,7 @@ describe('ISSUE-037: admisión de asientos por sala (ADR-042)', () => {
     const outsider = await connect({ playerRoomGrant: otherRoomId });
     const answer = await outsider.join(roomId);
     expect(answer.type).toBe('error');
-    expect(answer.payload['code']).toBe('FORBIDDEN');
+    expect(answer.payload['code']).toBe('NOT_FOUND');
   });
 
   it('GRANT_REQUIRED: con el permiso de la sala se sienta y reconecta sin volver a pedirlo', async () => {
@@ -230,7 +221,7 @@ describe('ISSUE-037: admisión de asientos por sala (ADR-042)', () => {
 
     const outsider = await connect();
     const answer = await outsider.join(roomId);
-    expect(answer.payload['code']).toBe('FORBIDDEN');
+    expect(answer.payload['code']).toBe('NOT_FOUND');
   });
 
   it('OPEN: cualquier ticket de jugador se sienta, como en las mesas públicas', async () => {
@@ -271,6 +262,6 @@ describe('ISSUE-037: admisión de asientos por sala (ADR-042)', () => {
     const outsider = await connect();
     const answer = await outsider.join(legacyRoomId);
     expect(answer.type).toBe('error');
-    expect(answer.payload['code']).toBe('FORBIDDEN');
+    expect(answer.payload['code']).toBe('NOT_FOUND');
   });
 });

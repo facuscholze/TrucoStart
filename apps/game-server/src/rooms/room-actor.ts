@@ -77,7 +77,9 @@ import { deliverRejoinDeltaOrResync } from './room-rejoin-helper.js';
 import {
   buildEmptyRoomSnapshot,
   createEmptySeatBinding,
+  canClaimSeat,
   evaluateSeatJoin,
+  roomNotFoundMessage,
   prepareRecoveredSnapshot,
 } from './room-seat-ops.js';
 import {
@@ -488,7 +490,6 @@ export class RoomActor {
     code: ErrorCode,
     message: string,
     refEventId?: string,
-    details?: Record<string, unknown>,
   ): void {
     socket.emit('envelope', {
       eventId: randomUUID(),
@@ -498,7 +499,6 @@ export class RoomActor {
         code,
         message,
         ...(refEventId ? { refEventId } : {}),
-        ...(details ? { details } : {}),
       },
     } satisfies WsEnvelope);
   }
@@ -615,6 +615,14 @@ export class RoomActor {
     msg: Extract<ClientMessage, { type: 'table.join' }>,
   ): Promise<void> {
     if (!this.recordEventId(msg.eventId)) return;
+    // Primero que todo: a quien no puede sentarse se le contesta como si la sala no existiera, así
+    // ningún otro error confirma que el roomId es de una mesa privada (ADR-042).
+    if (
+      !canClaimSeat({ seats: this.seats, roomId: this.roomId, admission: this.admission, claims })
+    ) {
+      this.sendSocketError(socket, 'NOT_FOUND', roomNotFoundMessage(this.roomId), msg.eventId);
+      return;
+    }
     if (!(await this.assertAccountCanPlay(socket, claims.userId, msg.eventId))) return;
     const activeOtherRoom = await this.deps.store.getUserActiveRoom(claims.userId);
     if (activeOtherRoom && activeOtherRoom !== this.roomId) {
@@ -630,19 +638,11 @@ export class RoomActor {
     const outcome = evaluateSeatJoin({
       seats: this.seats,
       status: this.status,
-      roomId: this.roomId,
-      admission: this.admission,
       claims,
       preferredSeat: msg.payload.preferredSeat,
     });
     if (!outcome.ok) {
-      this.sendSocketError(
-        socket,
-        outcome.code,
-        outcome.message,
-        msg.eventId,
-        outcome.reason ? { reason: outcome.reason } : undefined,
-      );
+      this.sendSocketError(socket, outcome.code, outcome.message, msg.eventId);
       return;
     }
 

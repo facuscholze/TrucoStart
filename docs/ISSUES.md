@@ -865,3 +865,104 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
     en `match-persistence.service.ts`). Sin índice, cada búsqueda recorre la tabla entera.
   - Hoy las tablas son chicas; el costo crece con la cantidad de cruces guardados.
 - **A revisar:** un índice parcial `WHERE room_id IS NOT NULL` en las dos tablas, con su migración.
+
+---
+
+### ISSUE-046: «Salir» de la sala de espera deja al jugador sentado en el game-server
+
+- **Severidad:** Media (traba la mesa y al jugador; venía de antes de ISSUE-040).
+- **Estado:** Abierto (2026-12-07). Visto en la revisión independiente del PR #21 con un probe
+  del game-server en memoria; el camino completo con la API no se reprodujo.
+- **Detalle:**
+  - `WaitingRoomScreen.handleLeave` llama sólo a `POST /v1/tables/:id/leave`. En el caso `LEFT`,
+    `leaveTable` (`lobby.service.ts`, `lobby.repository.ts`) borra la fila de `table_seats` y no
+    avisa al game-server.
+  - Al desconectarse en `WAITING`, el game-server conserva el asiento y la sala activa de la
+    cuenta (`room-actor.ts`, medido con el probe).
+  - Efecto: el siguiente que entra por la API recibe ese número de asiento y `CONFLICT`, y quien
+    salió recibe `CONFLICT «Ya tenés partida activa»` en otra mesa hasta que la primera vence.
+    Antes de ISSUE-040 el síntoma en 1v1 era `ROOM_FULL`.
+- **A revisar:** que `leaveTable` en el caso `LEFT` libere el asiento en el game-server (una RPC
+  como `evictUser`) o que la web mande `table.leave` antes de `POST /leave`. Test: 2v2, B sale con
+  «Salir», C entra por la API y se sienta, B entra a otra mesa.
+
+---
+
+### ISSUE-047: las mesas públicas del lobby siguen con admisión `OPEN`
+
+- **Severidad:** Baja (molestia; no afecta resultados).
+- **Estado:** Abierto (2026-12-07). Recomendación de la revisión independiente del PR #21.
+- **Detalle:**
+  - Las mesas de matchmaking (1v1 y 2v2, casual y competitivo), torneos y ligas ya son `PRIVATE`
+    con `GRANT_REQUIRED` (`lobby.service.ts`). Una cuenta que entra sólo por WebSocket recibe
+    `NOT_FOUND`; no puede ocupar ni trabar esas mesas. No hace falta cambio ahí.
+  - Sólo las mesas públicas del lobby (`createTable`) son `OPEN`. En ellas una cuenta que se
+    sienta por WebSocket sin `POST /join` puede ocupar el asiento que la API le da al siguiente,
+    que recibe `CONFLICT` (antes de ISSUE-040 caía en otro asiento libre).
+- **Recomendación:** pasar las mesas públicas a `GRANT_REQUIRED` y quitar la rama `OPEN_TABLE`.
+  No es un cambio chico: toca unos cinco o seis archivos (`lobby.service.ts`, `auth.schema.ts`,
+  la web, `seat-ticket-access.spec.ts`, `use-live-game-room.spec.tsx`) y abrir `/mesa/:id` de una
+  mesa pública sin `POST /join` dejaría de sentar, así que la web tiene que unir antes.
+
+---
+
+### ISSUE-048: el permiso de asiento dura lo que dura el socket
+
+- **Severidad:** Baja (sólo lo dispara un cliente propio).
+- **Estado:** Abierto (2026-12-07). Medido en la revisión del PR #21 con el game-server en memoria.
+- **Detalle:** tras `table.leave` en `WAITING` en una mesa del lobby, la API borra la fila de
+  `table_seats`, pero el mismo socket conserva su permiso y puede volver a sentarse. Si otra cuenta
+  entra por código a ese asiento, recibe `CONFLICT`.
+- **A revisar:** invalidar el permiso del socket (o cerrarlo) cuando libera el asiento.
+
+---
+
+### ISSUE-049: el ingreso por código o enlace no excluye mesas de matchmaking
+
+- **Severidad:** Media si se confirma (una partida con rating sin pasar por el matchmaking).
+- **Estado:** Abierto (2026-12-07). Inferido leyendo el código en la revisión del PR #21; no se
+  reprodujo.
+- **Detalle:** `joinTableByCodeOrInvite` (`lobby.service.ts`) no mira `isCompetitive` ni si la mesa
+  es de un cruce. Si un asiento de una mesa de matchmaking queda libre en `WAITING`, otra cuenta
+  con el código podría ocuparlo. En torneos y ligas, desde ISSUE-042 el asiento ya no se libera.
+- **A revisar:** test que lo reproduzca; si se confirma, rechazar el ingreso por código o enlace a
+  mesas de matchmaking, torneo y liga.
+
+---
+
+### ISSUE-050: un resultado que no se puede acreditar no deja rastro
+
+- **Severidad:** Baja (observabilidad).
+- **Estado:** Abierto (2026-12-07). Visto en la revisión del PR #21.
+- **Detalle:** si las cuentas ganadoras no señalan a un solo lado del cruce, `completeByRoom` de
+  torneos y ligas devuelve `false` sin log ni auditoría, y el vencimiento cierra el cruce como
+  ausencia doble. En una reentrega del evento, `handleMatchCompleted` no vuelve a llamar al puente
+  porque `tableId` queda en `null` (`match-persistence.service.ts`).
+- **A revisar:** log y métrica cuando no se acredita, para detectar un desfasaje de asientos.
+
+---
+
+### ISSUE-051: restos de equipos calculados a mano
+
+- **Severidad:** Baja (deuda; hoy coinciden con `teamForSeat`/`seatsForTeam`).
+- **Estado:** Abierto (2026-12-07). Visto en la revisión del PR #21 y en `/no-comments`.
+- **Detalle:**
+  - El desafío entre amigos guarda `team: 0` y `team: 1` literales (`lobby.repository.ts`).
+  - `seatForTeamMember` (`tournament-teams.ts`) copia `seatsForTeam('2v2')`.
+  - La web calcula el equipo con `% 2` en `useLiveGameRoom.ts`, `GameTableView.tsx` y
+    `WaitingRoomScreen.tsx`; sólo se nota en la interfaz del 3v3.
+  - `room-lifecycle-notifier.ts` usa `finalState.winnerTeam ?? 0`.
+  - Refactors marcados por `/no-comments`: `createEmptySeatBinding` podría recibir el modo y
+    calcular el equipo; `evaluateSeatJoin` podría incluir el chequeo de admisión de
+    `canClaimSeat`; `signWsTicket` se puede llamar sin cobrar el cupo; `MatchmadePlayer.team` es
+    opcional por jugador cuando debería ser de todos o de ninguno.
+
+---
+
+### ISSUE-052: una liga 2v2 sienta a dos personas en una sala de cuatro
+
+- **Severidad:** Media si se confirma (la partida no arrancaría).
+- **Estado:** Abierto (2026-12-07). Inferido en la revisión del PR #21; no se reprodujo.
+- **Detalle:** `LeagueModeSchema` acepta `2v2`, pero la partida de liga sienta sólo a `home` y
+  `away`. La sala de cuatro asientos quedaría esperando a dos jugadores que nunca llegan.
+- **A revisar:** test de una liga 2v2; si se confirma, limitar las ligas a 1v1 o sentar equipos.

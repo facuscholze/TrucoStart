@@ -808,7 +808,6 @@ export async function mintSingleUseWsTicket(): Promise<WsTicketResponse> {
   });
 }
 
-/** Ticket WS con permiso de asiento: las mesas privadas no sientan sin él (ADR-042). */
 export async function mintSeatWsTicket(tableId: string): Promise<WsTicketResponse> {
   return requestJson<WsTicketResponse>(`/v1/tables/${encodeURIComponent(tableId)}/seat-ticket`, {
     method: 'POST',

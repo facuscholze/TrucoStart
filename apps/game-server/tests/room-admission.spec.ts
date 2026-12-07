@@ -19,7 +19,6 @@ type ExtraClaims = Pick<
   'playerRoomGrant' | 'spectatorRoomId' | 'spectatorPolicy'
 >;
 
-/** Socket con un ticket armado a mano: cuenta, y permiso de asiento o de espectador si hace falta. */
 class AdmissionClient {
   readonly transcript: WsEnvelope[] = [];
   private socket!: ClientSocket;
@@ -72,7 +71,6 @@ class AdmissionClient {
     throw new Error(`Timeout esperando ${label}`);
   }
 
-  /** Pide asiento y devuelve la primera respuesta: el estado de la mesa o un error. */
   async join(roomId: string): Promise<WsEnvelope> {
     const from = this.transcript.length;
     this.send('table.join', { roomId });
@@ -154,7 +152,6 @@ describe('ISSUE-037: admisión de asientos por sala (ADR-042)', () => {
     return spec.roomId;
   }
 
-  /** La respuesta sin el roomId, para comparar una sala con otra. */
   function anonymized(answer: WsEnvelope, roomId: string) {
     return {
       type: answer.type,
@@ -202,7 +199,6 @@ describe('ISSUE-037: admisión de asientos por sala (ADR-042)', () => {
     expect(seated.type).toBe('table.state');
     expect(seatedUserIds(seated)).toEqual([userId]);
 
-    // Reconexión con un ticket común: quien ya tiene asiento no necesita permiso nuevo.
     first.close();
     const again = await connect({}, userId);
     const rejoined = await again.join(roomId);

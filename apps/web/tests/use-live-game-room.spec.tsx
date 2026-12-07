@@ -218,7 +218,6 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
   });
 
   it('si la API ya no firma el permiso de asiento, conecta con el ticket común', async () => {
-    // Pasa después de una partida: la API desactiva los asientos pero la sala sigue para la revancha.
     const ticket = makeFakeTicket('01950000-0000-7000-8000-000000000098', 'jti-plain');
     mintMock.mockRejectedValueOnce(new Error('404 TABLE_NOT_FOUND'));
     plainMintMock.mockResolvedValueOnce({ ticket, expiresAt: '2026-11-13T12:00:30.000Z' });

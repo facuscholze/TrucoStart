@@ -527,11 +527,6 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
     );
   }
 
-  /**
-   * Condición para firmar el permiso de asiento (ADR-042): la cuenta ocupa un asiento activo de
-   * la mesa. Lo demás responde 404, igual que una mesa privada ajena: la negativa no confirma
-   * que la mesa exista.
-   */
   async assertSeatedAt(principal: AuthenticatedPrincipal, tableId: string): Promise<void> {
     const aggregate = await this.lobbyRepository.getTableWithSeats(tableId);
     if (!aggregate?.activeSeats.some((seat) => seat.userId === principal.userId)) {

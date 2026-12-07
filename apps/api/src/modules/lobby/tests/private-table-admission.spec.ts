@@ -31,11 +31,9 @@ interface Account {
 
 interface PrivateRoom {
   readonly roomId: string;
-  /** Las dos cuentas con asiento en la mesa según la API. */
   readonly participants: readonly [Account, Account];
 }
 
-/** Cliente de la mesa con la transcripción de lo que el servidor le mandó. */
 class SeatClient {
   readonly transcript: WsEnvelope[] = [];
   private socket!: ClientSocket;
@@ -63,7 +61,6 @@ class SeatClient {
     });
   }
 
-  /** Pide asiento y devuelve la primera respuesta: el estado de la mesa o un error. */
   async join(roomId: string): Promise<WsEnvelope> {
     const from = this.transcript.length;
     this.socket.emit('envelope', {
@@ -98,8 +95,6 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
   let apiApp: NestFastifyApplication;
   let gameServer: GameServerInstance;
   let gameServerUrl: string;
-  // Torneos y ligas abren sus salas por reloj: se adelanta a mano. Arranca en la hora real para
-  // que el vencimiento de las mesas que crean no las barra el lobby, que usa el reloj real.
   let competitionClockMs = Date.now();
   const openClients: SeatClient[] = [];
 
@@ -181,7 +176,6 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
     };
   }
 
-  /** Ticket de jugador común, el que cualquier cuenta logueada pide sin decir para qué mesa. */
   async function plainTicket(account: Account): Promise<string> {
     const response = await apiApp.inject({
       method: 'POST',
@@ -220,7 +214,6 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
     expect(seatedUserIds(answer), 'la cuenta ajena quedó sentada').not.toContain(
       outsider.principal.userId,
     );
-    // El game-server le contesta lo mismo que a un roomId que no existe.
     expect(answer.type).toBe('error');
     expect(answer.payload).toMatchObject({
       code: 'NOT_FOUND',
@@ -228,12 +221,10 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
     });
     expect(answer.payload['details']).toBeUndefined();
 
-    // La API tampoco le firma el permiso: para ella la mesa no existe.
     const denied = await requestSeatTicket(outsider, roomId);
     expect(denied.statusCode).toBe(404);
   }
 
-  /** Los dos participantes piden su permiso, se sientan y quedan juntos en la mesa. */
   async function expectParticipantsSeated(room: PrivateRoom): Promise<void> {
     let lastState: WsEnvelope | null = null;
     for (const participant of room.participants) {
@@ -354,7 +345,6 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
       .orderBy(asc(leagueRoundsTable.number))
       .limit(1);
     competitionClockMs = round!.startsAt.getTime() + 60_000;
-    // La primera pasada abre la jornada; la segunda aprovisiona lo que quedó pendiente.
     await leagues.runMaintenance();
     await leagues.runMaintenance();
     const [match] = await dbHandle.db
@@ -374,7 +364,6 @@ describe('ISSUE-037: una cuenta ajena no se sienta en una mesa privada', () => {
     };
   }
 
-  /** Mesa privada del lobby: la crea el anfitrión y el invitado entra con el código. */
   async function provisionInviteTable(): Promise<PrivateRoom> {
     const owner = await register('anfitrion');
     const guest = await register('invitado');

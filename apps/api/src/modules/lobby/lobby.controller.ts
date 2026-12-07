@@ -100,7 +100,6 @@ export class LobbyController {
     return this.lobbyService.joinPublicTableById(principal, params.id, body);
   }
 
-  /** Ticket de WebSocket con permiso de asiento en esta mesa (ADR-042). */
   @Post(':id/seat-ticket')
   @UseGuards(SessionAuthGuard)
   @HttpCode(200)

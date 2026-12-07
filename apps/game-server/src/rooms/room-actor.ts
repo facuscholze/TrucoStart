@@ -611,8 +611,6 @@ export class RoomActor {
     msg: Extract<ClientMessage, { type: 'table.join' }>,
   ): Promise<void> {
     if (!this.recordEventId(msg.eventId)) return;
-    // Primero que todo: a quien no puede sentarse se le contesta como si la sala no existiera, así
-    // ningún otro error confirma que el roomId es de una mesa privada (ADR-042).
     if (
       !canClaimSeat({ seats: this.seats, roomId: this.roomId, admission: this.admission, claims })
     ) {

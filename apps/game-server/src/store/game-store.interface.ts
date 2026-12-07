@@ -42,7 +42,6 @@ export interface PersistedRoomSnapshot {
   readonly status: TableStatus;
   readonly mode: GameMode;
   readonly visibility?: TableVisibility;
-  /** Ausente en las salas guardadas antes de ADR-042: el actor la deduce de `visibility`. */
   readonly admission?: RoomAdmission;
   readonly rulesetCode: RulesetCode;
   readonly ruleset?: RuleSet;

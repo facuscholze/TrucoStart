@@ -682,7 +682,6 @@ describe('M4 Full Distributed E2E: real apps/api + real apps/game-server + Postg
     expect(joinedTable.id).toBe(createdTable.id);
     expect(joinedTable.mySeat).toBe(1);
 
-    // 6. Ambos piden el ticket con permiso de asiento de la mesa privada y conectan al game-server
     const t1Res = await apiApp.inject({
       method: 'POST',
       url: `/v1/tables/${createdTable.id}/seat-ticket`,

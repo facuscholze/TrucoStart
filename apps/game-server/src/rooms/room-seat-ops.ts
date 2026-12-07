@@ -98,7 +98,6 @@ export function roomNotFoundMessage(roomId: string): string {
   return `Sala inexistente: ${roomId}`;
 }
 
-/** Quien ya tiene asiento, cualquiera en una sala `OPEN` o quien trae el permiso de esta sala. */
 export function canClaimSeat(input: {
   readonly seats: readonly PersistedSeatBinding[];
   readonly roomId: string;

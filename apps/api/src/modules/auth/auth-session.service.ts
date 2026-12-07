@@ -252,10 +252,6 @@ export class AuthSessionService {
     });
   }
 
-  /**
-   * `playerRoomGrant` sólo lo pasa quien ya comprobó que la cuenta tiene asiento en esa mesa
-   * (`POST /v1/tables/:id/seat-ticket`, ADR-042).
-   */
   async issueWsTicket(
     principal: AuthenticatedPrincipal,
     meta: RequestClientMeta,

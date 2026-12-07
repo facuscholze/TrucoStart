@@ -6,6 +6,8 @@ export interface CompletedMatchInfo {
   readonly roomId: string;
   readonly matchId: string;
   readonly winnerUserIds: readonly string[];
+  /** Puntos de truco con los que terminó el equipo de cada cuenta. */
+  readonly scoreByUserId: ReadonlyMap<string, number>;
   readonly endedAt: Date;
 }
 

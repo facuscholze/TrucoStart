@@ -44,7 +44,10 @@ import {
 } from '../lobby/lobby.config.js';
 import { LobbyRepository } from '../lobby/lobby.repository.js';
 import { LobbyRealtimeGateway } from '../lobby/lobby-realtime.gateway.js';
-import { MatchCompletionBridge } from '../lobby/ports/match-completion-bridge.js';
+import {
+  type CompletedMatchInfo,
+  MatchCompletionBridge,
+} from '../lobby/ports/match-completion-bridge.js';
 import {
   GAME_ROOM_PROVISIONER,
   type GameRoomProvisioner,
@@ -1108,12 +1111,7 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
    * Se devuelve `false` cuando la sala no es de liga, para no interferir con otros consumidores
    * del mismo puente.
    */
-  async completeByRoom(input: {
-    readonly roomId: string;
-    readonly matchId: string;
-    readonly winnerUserIds: readonly string[];
-    readonly endedAt: Date;
-  }): Promise<boolean> {
+  async completeByRoom(input: CompletedMatchInfo): Promise<boolean> {
     const match = await this.repository.findMatchByRoomId(input.roomId);
     if (!match) return false;
     if (
@@ -1126,11 +1124,14 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
     const homeWon = input.winnerUserIds.includes(match.homeUserId);
     const awayWon = input.winnerUserIds.includes(match.awayUserId);
     if (homeWon === awayWon) return false;
+    const homeScore = input.scoreByUserId.get(match.homeUserId);
+    const awayScore = input.scoreByUserId.get(match.awayUserId);
+    if (homeScore === undefined || awayScore === undefined) return false;
     return await this.markMatchPlayed({
       matchId: match.id,
       winnerUserId: homeWon ? match.homeUserId : match.awayUserId,
-      homeScore: homeWon ? 30 : 0,
-      awayScore: homeWon ? 0 : 30,
+      homeScore,
+      awayScore,
       realMatchId: input.matchId,
       now: input.endedAt,
     });

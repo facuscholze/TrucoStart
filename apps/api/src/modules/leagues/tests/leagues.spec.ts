@@ -814,6 +814,10 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
       roomId: match.roomId!,
       matchId: realMatchId,
       winnerUserIds: [match.homeUserId],
+      scoreByUserId: new Map([
+        [match.homeUserId, 30],
+        [match.awayUserId, 21],
+      ]),
       endedAt: new Date(clockMs),
     });
     expect(first).toBe(true);
@@ -822,6 +826,10 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
       roomId: match.roomId!,
       matchId: realMatchId,
       winnerUserIds: [match.awayUserId],
+      scoreByUserId: new Map([
+        [match.homeUserId, 21],
+        [match.awayUserId, 30],
+      ]),
       endedAt: new Date(clockMs),
     });
     expect(second).toBe(false);

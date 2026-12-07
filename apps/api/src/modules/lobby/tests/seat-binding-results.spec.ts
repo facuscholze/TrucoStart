@@ -484,6 +484,18 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
       return row?.status === 'COMPLETED' ? row : null;
     });
     expect.soft(closed.winnerUserId, 'ganador de la partida de liga').toBe(winner);
+    const tableScores = await dbHandle.db
+      .select({ userId: matchPlayersTable.userId, score: matchPlayersTable.score })
+      .from(matchPlayersTable)
+      .where(eq(matchPlayersTable.matchId, played.matchId));
+    const tableScoreOf = (userId: string) =>
+      tableScores.find((row) => row.userId === userId)?.score;
+    expect
+      .soft({ home: closed.homeScore, away: closed.awayScore }, 'marcador de la mesa (ISSUE-043)')
+      .toEqual({
+        home: tableScoreOf(home.principal.userId),
+        away: tableScoreOf(away.principal.userId),
+      });
 
     const detail = await leagues.detail(organizer.principal, league.id);
     const table = detail.standings as ReadonlyArray<{ userId: string; points: number }>;

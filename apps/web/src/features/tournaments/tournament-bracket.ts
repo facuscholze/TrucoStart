@@ -67,6 +67,24 @@ export function groupBracket(
   return sections;
 }
 
+/**
+ * Lado que ganó un cruce cerrado, o `null` si todavía no hay ganador.
+ *
+ * En 2v2 el lado es un equipo: las personas del cruce llegan nulas y el resultado vive en
+ * `winnerTeamId`. Comparar `winnerUserId` con `homeUserId` daba `null === null` y el cuadro
+ * marcaba como ganadores a los dos equipos y decía que había ganado el local.
+ */
+export function winnerSide(match: TournamentMatchView): 'home' | 'away' | null {
+  const isTeamMatch = match.homeTeamId !== null || match.awayTeamId !== null;
+  const winner = isTeamMatch ? match.winnerTeamId : match.winnerUserId;
+  const home = isTeamMatch ? match.homeTeamId : match.homeUserId;
+  const away = isTeamMatch ? match.awayTeamId : match.awayUserId;
+  if (winner === null) return null;
+  if (winner === home) return 'home';
+  if (winner === away) return 'away';
+  return null;
+}
+
 /** Estado legible de un cruce, para el texto y para las etiquetas accesibles. */
 export function describeMatch(match: TournamentMatchView): string {
   const home = match.homeNickname ?? 'A confirmar';
@@ -77,8 +95,9 @@ export function describeMatch(match: TournamentMatchView): string {
       : `${home} contra ${away}: definido por incidencia`;
   }
   if (match.status === 'COMPLETED') {
-    const winner = match.winnerUserId === match.homeUserId ? home : away;
-    return `Ganó ${winner}`;
+    const side = winnerSide(match);
+    if (side === null) return `${home} contra ${away}: terminado`;
+    return `Ganó ${side === 'home' ? home : away}`;
   }
   if (match.homeNickname === null && match.awayNickname === null) return 'A confirmar';
   if (match.homeNickname === null || match.awayNickname === null) return 'Esperando rival';

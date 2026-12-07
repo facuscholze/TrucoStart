@@ -106,12 +106,31 @@ export class TournamentWsPlayer {
     return this.transcriptEvents.some((event) => event.type === 'game.ended');
   }
 
+  /**
+   * `true` si el equipo de este asiento ganó la partida, según `game.ended` del servidor; `null`
+   * mientras no terminó. Es lo que pasó en la mesa: el cuadro tiene que decir lo mismo.
+   */
+  wonAtTable(): boolean | null {
+    const ended = this.transcriptEvents.find((event) => event.type === 'game.ended');
+    if (!ended || !this.latestView) return null;
+    return ended.payload['winnerTeam'] === this.latestView.myTeam;
+  }
+
   disconnect(): void {
     this.socket?.disconnect();
   }
 
-  /** Juega hasta que la partida termina, usando las decisiones del bot del motor. */
-  async playToEnd(roomId: string, timeoutMs: number): Promise<void> {
+  /**
+   * Juega hasta que la partida termina, usando las decisiones del bot del motor.
+   *
+   * Con `foldEveryHand` el asiento se va al mazo cada vez que puede: así un E2E decide qué lado
+   * gana sin tocar el motor ni el servidor, sólo con jugadas legales.
+   */
+  async playToEnd(
+    roomId: string,
+    timeoutMs: number,
+    options: { readonly foldEveryHand?: boolean } = {},
+  ): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       if (this.ended()) return;
@@ -126,7 +145,11 @@ export class TournamentWsPlayer {
         continue;
       }
       const before = this.lastSeq;
-      this.applyBotDecision(roomId, view);
+      if (options.foldEveryHand && view.legalActions.some((a) => a.type === 'FOLD_HAND')) {
+        this.send('game.foldHand', { roomId });
+      } else {
+        this.applyBotDecision(roomId, view);
+      }
       const waitUntil = Date.now() + 2_000;
       while (Date.now() < waitUntil && this.lastSeq <= before && !this.ended()) await sleep(10);
     }

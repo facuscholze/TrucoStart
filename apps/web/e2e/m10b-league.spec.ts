@@ -191,13 +191,48 @@ async function stepTurn(page: Page): Promise<boolean> {
 }
 
 /**
+ * Turno del lado que tiene que perder: se va al mazo cada vez que la mesa lo deja. Es una
+ * jugada legal que pasa por el game-server como cualquier otra; si no puede irse (un canto
+ * pendiente que hay que contestar antes) juega el turno normal.
+ */
+async function foldTurn(page: Page): Promise<boolean> {
+  const fold = page.getByRole('button', { name: messagesEsAr.mesa.foldHandCta, exact: true });
+  if (
+    (await fold
+      .first()
+      .isVisible()
+      .catch(() => false)) &&
+    (await fold
+      .first()
+      .isEnabled()
+      .catch(() => false))
+  ) {
+    await fold
+      .first()
+      .click({ timeout: 3_000 })
+      .catch(() => undefined);
+    return true;
+  }
+  return stepTurn(page);
+}
+
+/**
+ * Cómo se juega una partida. `home-first`: el local entra primero y la partida se juega
+ * normal. `away-first-away-wins`: el visitante entra primero a la mesa y el local se va al
+ * mazo en cada mano, así gana el visitante. Es el caso de ISSUE-040: el game-server sentaba
+ * por orden de llegada y la liga tomaba el primer asiento como el local.
+ */
+type CrossingPlan = 'home-first' | 'away-first-away-wins';
+
+/**
  * Deja que dos clientes jueguen hasta que uno gane, turno a turno y en paralelo.
  *
  * Al final **espera** el cartel de resultado en cualquiera de los dos: el estado de fin de
  * partida puede llegar por WebSocket un instante después del último clic y sin esa espera la
  * prueba fallaba por carrera, no por producto.
  */
-async function playMatch(home: Player, away: Player): Promise<'home' | 'away'> {
+async function playMatch(home: Player, away: Player, plan: CrossingPlan): Promise<'home' | 'away'> {
+  const homeTurn = plan === 'away-first-away-wins' ? foldTurn : stepTurn;
   const resultHeading = (page: Page) =>
     page.getByRole('heading', { name: /Ganamos la partida|Se nos escapó esta vuelta/i }).first();
 
@@ -210,7 +245,7 @@ async function playMatch(home: Player, away: Player): Promise<'home' | 'away'> {
       ),
     );
     if (done[0] || done[1]) break;
-    await Promise.all([stepTurn(home.page), stepTurn(away.page)]);
+    await Promise.all([homeTurn(home.page), stepTurn(away.page)]);
     await home.page.waitForTimeout(120);
   }
 
@@ -404,11 +439,15 @@ test.describe('M10b — liga real de 4 jugadores', () => {
         return found;
       };
 
-      // Cada cruce se juega en la mesa, entrando desde «mi próxima partida de liga».
-      for (const match of matches) {
+      // Cada cruce se juega en la mesa, entrando desde «mi próxima partida de liga». En la
+      // primera el visitante entra antes y gana (ISSUE-040); la segunda va en el orden de siempre.
+      const plans: readonly CrossingPlan[] = ['away-first-away-wins', 'home-first'];
+      const results: Array<{ winner: Player; loser: Player }> = [];
+      for (const [index, match] of matches.entries()) {
+        const plan = plans[index]!;
         const home = playerById(match.homeUserId);
         const away = playerById(match.awayUserId);
-        for (const player of [home, away]) {
+        for (const player of plan === 'home-first' ? [home, away] : [away, home]) {
           await player.page.goto(`${WEB}/ligas/${leagueId}`);
           const enter = player.page.getByRole('button', { name: /Entrar a la mesa/i }).first();
           await enter.waitFor({ timeout: 60_000 });
@@ -423,7 +462,38 @@ test.describe('M10b — liga real de 4 jugadores', () => {
         for (const player of [home, away]) {
           await waitForHand(player.page, `${WEB}/mesa/${match.roomId}`);
         }
-        await playMatch(home, away);
+        const wonAtTable = await playMatch(home, away, plan);
+        if (plan === 'away-first-away-wins') {
+          expect(wonAtTable, 'el visitante ganó en la mesa').toBe('away');
+        }
+        results.push(
+          wonAtTable === 'home' ? { winner: home, loser: away } : { winner: away, loser: home },
+        );
+      }
+
+      // Cada jugador ve en su pantalla la partida acreditada a quien ganó en la mesa: en «Mis
+      // partidas» y en su propia fila de la tabla (la marcada como suya), con 1 o 0 ganadas. La
+      // fila se busca por la marca y no por el apodo porque la tabla de la liga muestra el id de
+      // la cuenta en vez del apodo (fuera del alcance de esta prueba). La pantalla se refresca
+      // sola: no hace falta preguntarle nada a la API.
+      for (const { winner, loser } of results) {
+        for (const [player, wins] of [
+          [winner, '1'],
+          [loser, '0'],
+        ] as const) {
+          await player.page.goto(`${WEB}/ligas/${leagueId}`);
+          const myRow = player.page
+            .getByRole('table', { name: /Tabla de posiciones de la liga/ })
+            .locator('tr[aria-current="true"]');
+          await expect(
+            myRow.getByRole('cell').nth(3),
+            `partidas ganadas de ${player.nickname} en su fila de la tabla`,
+          ).toHaveText(wins, { timeout: 60_000 });
+          await expect(
+            player.page.getByText(`Ganó ${winner.nickname} `),
+            `«Mis partidas» de ${player.nickname} acredita la partida a ${winner.nickname}`,
+          ).toBeVisible();
+        }
       }
 
       // La tabla se movió: dos ganadores con 3 puntos y dos con 0.

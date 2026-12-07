@@ -2,6 +2,11 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WsEnvelope } from '@truco/shared';
 import type * as ApiClientModule from '../src/lib/api-client.js';
+import {
+  SEAT_TICKET_MAX_ATTEMPTS,
+  SEAT_TICKET_RETRY_BASE_DELAY_MS,
+  SEAT_TICKET_RETRY_MAX_DELAY_MS,
+} from '../src/lib/api-client.js';
 
 type AuthFn = (cb: (data: { token?: string }) => void) => void | Promise<void>;
 
@@ -305,8 +310,12 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
     const roomId = '01950000-0000-7000-8000-000000000557';
     const { sock, result, unmount } = await bootRoom(roomId);
 
+    // Red caída, 503 y plazo vencido: el cuarto intento, el último permitido, consigue el ticket.
+    expect(SEAT_TICKET_MAX_ATTEMPTS).toBe(4);
     expect(await authorize(sock)).toEqual({ token: ticket });
-    expect(seatTicketUrls).toEqual(Array(4).fill(`/v1/tables/${roomId}/seat-ticket`));
+    expect(seatTicketUrls).toEqual(
+      Array(SEAT_TICKET_MAX_ATTEMPTS).fill(`/v1/tables/${roomId}/seat-ticket`),
+    );
     expect(plainMintMock).not.toHaveBeenCalled();
     expect(sock.disconnected).toBe(false);
     expect(result.current.toastMessage).toBeNull();
@@ -314,18 +323,52 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
   });
 
   it('si la falla transitoria no pasa, corta en el tope de intentos sin usar el ticket común', async () => {
-    for (let attempt = 0; attempt < 10; attempt++) {
+    for (let attempt = 0; attempt <= SEAT_TICKET_MAX_ATTEMPTS; attempt++) {
       seatTicketSteps.push({ status: 502, body: null });
     }
     const roomId = '01950000-0000-7000-8000-000000000558';
     const { sock, result, unmount } = await bootRoom(roomId);
 
     expect(await authorize(sock)).toBeUndefined();
-    expect(seatTicketUrls).toHaveLength(4);
+    expect(seatTicketUrls).toHaveLength(SEAT_TICKET_MAX_ATTEMPTS);
     expect(plainMintMock).not.toHaveBeenCalled();
     expect(sock.disconnected).toBe(true);
     expect(result.current.connectionStatus).toBe('disconnected');
     expect(result.current.toastMessage).toBeTruthy();
+    unmount();
+  });
+
+  it('espera cada vez más entre intentos, hasta el tope de espera', async () => {
+    for (let attempt = 0; attempt < SEAT_TICKET_MAX_ATTEMPTS; attempt++) {
+      seatTicketSteps.push({ status: 503, body: null });
+    }
+    const { sock, unmount } = await bootRoom('01950000-0000-7000-8000-000000000562');
+
+    vi.useFakeTimers();
+    await act(async () => {
+      await sock.auth(() => undefined);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(seatTicketUrls).toHaveLength(1);
+    for (let failed = 1; failed < SEAT_TICKET_MAX_ATTEMPTS; failed++) {
+      const waitMs = Math.min(
+        SEAT_TICKET_RETRY_BASE_DELAY_MS * 2 ** (failed - 1),
+        SEAT_TICKET_RETRY_MAX_DELAY_MS,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(waitMs - 1);
+      });
+      expect(seatTicketUrls, `antes de la espera ${failed}`).toHaveLength(failed);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(seatTicketUrls, `después de la espera ${failed}`).toHaveLength(failed + 1);
+    }
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(seatTicketUrls).toHaveLength(SEAT_TICKET_MAX_ATTEMPTS);
+    vi.useRealTimers();
     unmount();
   });
 

@@ -1,3 +1,6 @@
+import { SeatTicketResponseSchema } from '@truco/shared';
+import { jsonSchemaOf } from './openapi-json-schema.js';
+
 const ERR_RES = (description: string) => ({
   description,
   content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiErrorResponse' } } },
@@ -236,6 +239,7 @@ export const OPENAPI_LOBBY_SCHEMAS: Record<string, unknown> = {
       cancelled: { type: 'boolean' },
     },
   },
+  SeatTicketResponse: jsonSchemaOf(SeatTicketResponseSchema, 'output'),
 };
 
 export const OPENAPI_LOBBY_PATHS: Record<string, unknown> = {
@@ -358,19 +362,23 @@ export const OPENAPI_LOBBY_PATHS: Record<string, unknown> = {
   '/tables/{id}/seat-ticket': {
     post: {
       tags: ['Lobby'],
-      summary: 'Emitir el ticket de WebSocket con permiso de asiento en esta mesa (ADR-042)',
+      summary: 'Emitir el ticket de WebSocket para sentarse en esta mesa (ADR-042, ISSUE-041)',
       description:
-        'Mismo ticket que /auth/ws-ticket más `playerRoomGrant`: el id de la mesa y el asiento ' +
-        'activo de la cuenta en table_seats. Sólo se emite a quien ocupa un asiento activo. Las ' +
-        'mesas privadas no sientan sin este permiso, y con él el game-server sienta exactamente ' +
-        'en ese asiento.',
+        'Mismo ticket que /auth/ws-ticket y mismo cupo, cobrado antes de leer la mesa. `access` ' +
+        'dice qué confirmó la API: `SEAT_GRANT` (asiento activo en table_seats; el ticket lleva ' +
+        '`playerRoomGrant` con la mesa y el asiento, y el game-server sienta exactamente ahí), ' +
+        '`OPEN_TABLE` (mesa OPEN sin asiento; el ticket no lleva permiso porque la sala no lo ' +
+        'pide) o `PREVIOUS_SEAT` (el asiento se desactivó al terminar la partida; el ticket no ' +
+        'lleva permiso y el game-server reconecta a la cuenta en su asiento si la sala sigue ' +
+        'viva). Cualquier otra cuenta recibe el mismo 404 que una mesa inexistente.',
       security: [{ accessCookie: [] }],
       parameters: [
         { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
       ],
       responses: {
-        200: JSON_RES('Ticket WS emitido', '#/components/schemas/WsTicketResponse'),
-        404: ERR_RES('La mesa no existe o la cuenta no tiene asiento en ella'),
+        200: JSON_RES('Ticket WS emitido', '#/components/schemas/SeatTicketResponse'),
+        404: ERR_RES('La mesa no existe o la cuenta no tiene ni tuvo asiento en ella'),
+        429: ERR_RES('Se agotó el cupo de tickets de WebSocket de la cuenta o de la IP'),
       },
     },
   },

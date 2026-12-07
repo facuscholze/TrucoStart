@@ -221,6 +221,40 @@ export class LobbyRepository {
       .where(eq(tablesTable.id, tableId));
   }
 
+  /**
+   * Admisión guardada de la mesa y la fila de `table_seats` de la cuenta, activa o no
+   * (`table_seats_table_user_uniq` deja una sola). `null` si la mesa no existe.
+   */
+  async findSeatTicketFacts(
+    tableId: string,
+    userId: string,
+  ): Promise<{
+    readonly admission: RoomAdmission;
+    readonly seat: { readonly seat: number; readonly isActive: boolean } | null;
+  } | null> {
+    const [row] = await this.db
+      .select({
+        admission: tablesTable.admission,
+        seat: tableSeatsTable.seat,
+        isActive: tableSeatsTable.isActive,
+      })
+      .from(tablesTable)
+      .leftJoin(
+        tableSeatsTable,
+        and(eq(tableSeatsTable.tableId, tablesTable.id), eq(tableSeatsTable.userId, userId)),
+      )
+      .where(eq(tablesTable.id, tableId))
+      .limit(1);
+    if (!row) return null;
+    return {
+      admission: row.admission,
+      seat:
+        row.seat === null || row.isActive === null
+          ? null
+          : { seat: row.seat, isActive: row.isActive },
+    };
+  }
+
   async getTableWithSeats(tableId: string): Promise<TableAggregate | null> {
     const rows = await this.db
       .select()

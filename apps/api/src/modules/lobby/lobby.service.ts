@@ -18,6 +18,7 @@ import {
   PublicTableListResponseSchema,
   roomAdmissionForVisibility,
   type RulesetCode,
+  type SeatTicketAccess,
   signTableInviteToken,
   type TableDetailResponse,
   TableDetailResponseSchema,
@@ -55,6 +56,10 @@ import {
   toTableDetailResponse,
 } from './lobby-row-mapper.js';
 import { GAME_ROOM_PROVISIONER, type GameRoomProvisioner } from './ports/game-room-provisioner.js';
+
+export type SeatTicketDecision =
+  | { readonly access: Extract<SeatTicketAccess, 'SEAT_GRANT'>; readonly seat: number }
+  | { readonly access: Exclude<SeatTicketAccess, 'SEAT_GRANT'> };
 
 @Injectable()
 export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -519,18 +524,28 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
   }
 
   /**
-   * Asiento activo de la cuenta en la mesa, según `table_seats`. Es el que firma el permiso de
-   * asiento (ADR-042, ISSUE-040). Sin asiento responde 404, como una mesa inexistente.
+   * Qué ticket de asiento corresponde a la cuenta en la mesa (ADR-042, ISSUE-040, ISSUE-041).
+   *
+   * - Asiento activo en `table_seats`: permiso con ese asiento.
+   * - Mesa `OPEN` (admisión guardada en `tables`): no hace falta permiso.
+   * - Asiento desactivado al terminar la partida: no hace falta permiso, porque el game-server la
+   *   reconecta por su asiento si la sala sigue viva para la revancha.
+   * - Cualquier otro caso: el mismo 404 que una mesa inexistente, así una cuenta ajena no
+   *   distingue una mesa privada de una que no existe (ISSUE-037).
    */
-  async seatOf(principal: AuthenticatedPrincipal, tableId: string): Promise<number> {
-    const aggregate = await this.lobbyRepository.getTableWithSeats(tableId);
-    const seat = aggregate?.activeSeats.find((row) => row.userId === principal.userId);
-    if (!seat) {
-      throw new DomainApiException(404, 'NOT_FOUND', 'La mesa solicitada no existe.', {
-        reason: 'TABLE_NOT_FOUND',
-      });
+  async seatTicketAccess(
+    principal: AuthenticatedPrincipal,
+    tableId: string,
+  ): Promise<SeatTicketDecision> {
+    const facts = await this.lobbyRepository.findSeatTicketFacts(tableId, principal.userId);
+    if (facts?.seat && facts.seat.isActive) {
+      return { access: 'SEAT_GRANT', seat: facts.seat.seat };
     }
-    return seat.seat;
+    if (facts?.admission === 'OPEN') return { access: 'OPEN_TABLE' };
+    if (facts?.seat) return { access: 'PREVIOUS_SEAT' };
+    throw new DomainApiException(404, 'NOT_FOUND', 'La mesa solicitada no existe.', {
+      reason: 'TABLE_NOT_FOUND',
+    });
   }
 
   async joinPublicTableById(

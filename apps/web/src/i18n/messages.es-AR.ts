@@ -92,6 +92,8 @@ export const messagesEsAr = {
     ownReconnectingDetail:
       'Estamos recuperando la conexión y sincronizando las últimas jugadas. Esperá un momento sin salir de la mesa.',
     retryNowCta: 'Reintentar ahora',
+    seatTicketUnavailable:
+      'No pudimos pedir tu lugar en la mesa. Revisá la conexión y tocá «Reintentar ahora».',
     peerDisconnectedBanner: (nickname: string, secondsLeft: number | null) =>
       secondsLeft !== null
         ? `${nickname} perdió conexión. Ventana de gracia: ${secondsLeft}s.`

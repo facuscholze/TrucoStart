@@ -19,9 +19,9 @@ import {
   type LeaveTableResponse,
   ListTablesQuerySchema,
   type PublicTableListResponse,
+  type SeatTicketResponse,
   type TableDetailResponse,
   type TableInviteResponse,
-  type WsTicketResponse,
 } from '@truco/shared';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -107,12 +107,14 @@ export class LobbyController {
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param() rawParams: unknown,
     @Req() req: FastifyRequest,
-  ): Promise<WsTicketResponse> {
+  ): Promise<SeatTicketResponse> {
     const params = parseWithZod(TableIdParamSchema, rawParams);
     // El cupo se cobra antes de leer la mesa: un 404 también lo consume (ISSUE-041).
     await this.sessionService.enforceWsTicketLimit(principal, extractClientMeta(req));
-    const seat = await this.lobbyService.seatOf(principal, params.id);
-    return this.sessionService.signWsTicket(principal, { roomId: params.id, seat });
+    const decision = await this.lobbyService.seatTicketAccess(principal, params.id);
+    const grant =
+      decision.access === 'SEAT_GRANT' ? { roomId: params.id, seat: decision.seat } : undefined;
+    return { ...this.sessionService.signWsTicket(principal, grant), access: decision.access };
   }
 
   @Post(':id/invite')

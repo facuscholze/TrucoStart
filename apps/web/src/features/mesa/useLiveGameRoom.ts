@@ -15,8 +15,9 @@ import { getMyModerationStateRequest } from '../../lib/api-client.js';
 import {
   decodeSessionIdFromWsTicket,
   ensureGuestOrActiveSession,
+  isTransientApiFailure,
   mintSeatWsTicket,
-  mintSingleUseWsTicket,
+  WebApiError,
 } from '../../lib/api-client.js';
 import type { GameTableSessionProps, WsConnectionStatus } from './GameTableView.js';
 import type { MatchEndedSummary } from './MatchResultModal.js';
@@ -117,17 +118,26 @@ export function useLiveGameRoom({
           reconnection: true,
           reconnectionDelay: 600,
           reconnectionDelayMax: 3500,
-          // CRÍTICO: pide un ws-ticket single-use NUEVO en la conexión inicial y en CADA reconexión
+          // CRÍTICO: pide un ws-ticket single-use NUEVO en la conexión inicial y en CADA reconexión.
+          // La API decide si lleva permiso de asiento o si la mesa no lo pide; sin ticket no se
+          // conecta, y nunca se cae al ticket común por un error (ISSUE-041).
           auth: (cb) => {
-            void mintSeatWsTicket(roomId)
-              .catch(() => mintSingleUseWsTicket())
-              .then((res) => {
+            void mintSeatWsTicket(roomId).then(
+              (res) => {
                 sessionIdRef.current = decodeSessionIdFromWsTicket(res.ticket);
                 cb({ token: res.ticket });
-              })
-              .catch(() => {
-                cb({});
-              });
+              },
+              (err: unknown) => {
+                if (cancelled) return;
+                setConnectionStatus('disconnected');
+                setToastMessage(
+                  err instanceof WebApiError && !isTransientApiFailure(err)
+                    ? err.message
+                    : messagesEsAr.reconnection.seatTicketUnavailable,
+                );
+                socket?.disconnect();
+              },
+            );
           },
         });
         socketRef.current = socket;

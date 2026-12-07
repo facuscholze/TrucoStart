@@ -109,11 +109,10 @@ export class LobbyController {
     @Req() req: FastifyRequest,
   ): Promise<WsTicketResponse> {
     const params = parseWithZod(TableIdParamSchema, rawParams);
+    // El cupo se cobra antes de leer la mesa: un 404 también lo consume (ISSUE-041).
+    await this.sessionService.enforceWsTicketLimit(principal, extractClientMeta(req));
     const seat = await this.lobbyService.seatOf(principal, params.id);
-    return this.sessionService.issueWsTicket(principal, extractClientMeta(req), {
-      roomId: params.id,
-      seat,
-    });
+    return this.sessionService.signWsTicket(principal, { roomId: params.id, seat });
   }
 
   @Post(':id/invite')

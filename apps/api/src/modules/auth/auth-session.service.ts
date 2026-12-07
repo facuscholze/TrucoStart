@@ -256,13 +256,31 @@ export class AuthSessionService {
   async issueWsTicket(
     principal: AuthenticatedPrincipal,
     meta: RequestClientMeta,
-    playerRoomGrant?: PlayerRoomGrant,
   ): Promise<WsTicketResponse> {
+    await this.enforceWsTicketLimit(principal, meta);
+    return this.signWsTicket(principal);
+  }
+
+  /** Cobra un pedido del cupo de tickets de WebSocket (`auth:ws-ticket`, por cuenta y por IP). */
+  async enforceWsTicketLimit(
+    principal: AuthenticatedPrincipal,
+    meta: RequestClientMeta,
+  ): Promise<void> {
     await this.rateLimiter.enforce({
       endpointGroup: 'auth:ws-ticket',
       ip: meta.ip,
       accountKey: principal.userId,
     });
+  }
+
+  /**
+   * Firma un ticket de WebSocket de un solo uso. No cobra el cupo: quien lo llama ya lo cobró con
+   * `enforceWsTicketLimit`, antes de cualquier consulta (ISSUE-041).
+   */
+  signWsTicket(
+    principal: AuthenticatedPrincipal,
+    playerRoomGrant?: PlayerRoomGrant,
+  ): WsTicketResponse {
     const nowMs = this.config.nowFn();
     const expiresAt = nowMs + this.config.wsTicketTtlMs;
     const ticket = signWsAuthTicket(

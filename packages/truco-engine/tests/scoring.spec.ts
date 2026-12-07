@@ -9,6 +9,7 @@ import {
   seatHandOrder,
 } from '../src/scoring.js';
 import type { Card } from '../src/types.js';
+import { HEAVY_TEST_TIMEOUT_MS } from './timeouts.js';
 
 function referenceEnvido(c1: Card, c2: Card, c3: Card): number {
   const val = (c: Card) => (c.rank >= 10 ? 0 : c.rank);
@@ -28,47 +29,51 @@ function referenceEnvido(c1: Card, c2: Card, c3: Card): number {
 }
 
 describe('Exhaustive Envido & Flor scoring (all 9,880 3-card hands)', () => {
-  it('matches reference Envido and Flor formulas across all C(40, 3) = 9,880 hands', () => {
-    const deck = createStandardDeck();
-    let count = 0;
-    let florCount = 0;
+  it(
+    'matches reference Envido and Flor formulas across all C(40, 3) = 9,880 hands',
+    () => {
+      const deck = createStandardDeck();
+      let count = 0;
+      let florCount = 0;
 
-    for (let i = 0; i < deck.length; i++) {
-      for (let j = i + 1; j < deck.length; j++) {
-        for (let k = j + 1; k < deck.length; k++) {
-          count++;
-          const hand = [deck[i]!, deck[j]!, deck[k]!];
-          const env = scoreEnvido(hand);
-          const expectedEnv = referenceEnvido(hand[0]!, hand[1]!, hand[2]!);
+      for (let i = 0; i < deck.length; i++) {
+        for (let j = i + 1; j < deck.length; j++) {
+          for (let k = j + 1; k < deck.length; k++) {
+            count++;
+            const hand = [deck[i]!, deck[j]!, deck[k]!];
+            const env = scoreEnvido(hand);
+            const expectedEnv = referenceEnvido(hand[0]!, hand[1]!, hand[2]!);
 
-          expect(env).toBe(expectedEnv);
-          expect(env).toBeGreaterThanOrEqual(0);
-          expect(env).toBeLessThanOrEqual(33);
+            expect(env).toBe(expectedEnv);
+            expect(env).toBeGreaterThanOrEqual(0);
+            expect(env).toBeLessThanOrEqual(33);
 
-          const sameSuit = hand[0]!.suit === hand[1]!.suit && hand[1]!.suit === hand[2]!.suit;
-          expect(isFlor(hand)).toBe(sameSuit);
+            const sameSuit = hand[0]!.suit === hand[1]!.suit && hand[1]!.suit === hand[2]!.suit;
+            expect(isFlor(hand)).toBe(sameSuit);
 
-          if (sameSuit) {
-            florCount++;
-            const expectedFlor =
-              20 +
-              envidoCardValue(hand[0]!) +
-              envidoCardValue(hand[1]!) +
-              envidoCardValue(hand[2]!);
-            expect(scoreFlor(hand)).toBe(expectedFlor);
-            expect(scoreFlor(hand)).toBeGreaterThanOrEqual(20);
-            expect(scoreFlor(hand)).toBeLessThanOrEqual(38);
-          } else {
-            expect(scoreFlor(hand)).toBe(0);
+            if (sameSuit) {
+              florCount++;
+              const expectedFlor =
+                20 +
+                envidoCardValue(hand[0]!) +
+                envidoCardValue(hand[1]!) +
+                envidoCardValue(hand[2]!);
+              expect(scoreFlor(hand)).toBe(expectedFlor);
+              expect(scoreFlor(hand)).toBeGreaterThanOrEqual(20);
+              expect(scoreFlor(hand)).toBeLessThanOrEqual(38);
+            } else {
+              expect(scoreFlor(hand)).toBe(0);
+            }
           }
         }
       }
-    }
 
-    expect(count).toBe(9880);
-    // 4 palos * C(10, 3) = 4 * 120 = 480 flores posibles
-    expect(florCount).toBe(480);
-  });
+      expect(count).toBe(9880);
+      // 4 palos * C(10, 3) = 4 * 120 = 480 flores posibles
+      expect(florCount).toBe(480);
+    },
+    HEAVY_TEST_TIMEOUT_MS,
+  );
 
   it('handles edge cases: empty cards, non-3-card flor check, three figures', () => {
     expect(scoreEnvido([])).toBe(0);

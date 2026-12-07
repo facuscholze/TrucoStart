@@ -9,6 +9,7 @@ import { createSeededRng } from '../src/rng.js';
 import { AR_CORTO_15_V1, AR_STANDARD_V1 } from '../src/rulesets.js';
 import type { CardId, PlayerSeat } from '../src/types.js';
 import { viewFor } from '../src/view.js';
+import { HEAVY_TEST_TIMEOUT_MS } from './timeouts.js';
 
 const SEATS_1V1: PlayerSeat[] = [
   { seat: 0, team: 0 },
@@ -102,33 +103,37 @@ describe('Non-cheating Heuristic AI (chooseBotAction)', () => {
     }
   });
 
-  it('decisively outperforms a uniform random player (> 75% win rate over 200 matches)', () => {
-    let botWins = 0;
-    const totalMatches = 200;
+  it(
+    'decisively outperforms a uniform random player (> 75% win rate over 200 matches)',
+    () => {
+      let botWins = 0;
+      const totalMatches = 200;
 
-    for (let i = 1; i <= totalMatches; i++) {
-      const rng = createSeededRng(10_000 + i);
-      let state = createGame(AR_CORTO_15_V1, SEATS_1V1, rng);
+      for (let i = 1; i <= totalMatches; i++) {
+        const rng = createSeededRng(10_000 + i);
+        let state = createGame(AR_CORTO_15_V1, SEATS_1V1, rng);
 
-      while (state.status === 'IN_PROGRESS') {
-        const seat = state.hand.activeSeat;
-        const view = viewFor(state, seat);
-        const action =
-          seat === 0
-            ? chooseBotAction(view, rng)
-            : view.legalActions[Math.floor(rng.nextFloat() * view.legalActions.length)]!;
+        while (state.status === 'IN_PROGRESS') {
+          const seat = state.hand.activeSeat;
+          const view = viewFor(state, seat);
+          const action =
+            seat === 0
+              ? chooseBotAction(view, rng)
+              : view.legalActions[Math.floor(rng.nextFloat() * view.legalActions.length)]!;
 
-        const step = applyAction(state, action);
-        expect(step.ok).toBe(true);
-        if (!step.ok) break;
-        state = step.value.state;
+          const step = applyAction(state, action);
+          expect(step.ok).toBe(true);
+          if (!step.ok) break;
+          state = step.value.state;
+        }
+
+        if (state.winnerTeam === 0) {
+          botWins++;
+        }
       }
 
-      if (state.winnerTeam === 0) {
-        botWins++;
-      }
-    }
-
-    expect(botWins / totalMatches).toBeGreaterThan(0.75);
-  });
+      expect(botWins / totalMatches).toBeGreaterThan(0.75);
+    },
+    HEAVY_TEST_TIMEOUT_MS,
+  );
 });

@@ -9,6 +9,7 @@ import type { RuleSet } from '../src/rulesets.js';
 import type { DomainEvent, GameState } from '../src/state.types.js';
 import type { PlayerSeat, TeamId } from '../src/types.js';
 import { viewFor } from '../src/view.js';
+import { HEAVY_TEST_TIMEOUT_MS } from './timeouts.js';
 
 /**
  * `teamResponderMode` (`NEXT_IN_TURN` por defecto, `HIGHEST_SCORE` configurable) existe porque el
@@ -161,50 +162,54 @@ describe('teamResponderMode es inerte con dos equipos — función pura', () => 
   });
 });
 
-describe('teamResponderMode es inerte con dos equipos — partidas completas de 2v2', () => {
-  it('dos partidas de 2v2 con la misma semilla terminan igual acción por acción', () => {
-    for (const base of [AR_STANDARD_V1, AR_CORTO_15_V1, AR_CORTO_15_FLOR_V1]) {
-      for (const seed of [1, 7, 23, 99, 1_234]) {
-        const next = playRecording(rulesetWith('NEXT_IN_TURN', base), seed);
-        const highest = playRecording(rulesetWith('HIGHEST_SCORE', base), seed);
+describe(
+  'teamResponderMode es inerte con dos equipos — partidas completas de 2v2',
+  { timeout: HEAVY_TEST_TIMEOUT_MS },
+  () => {
+    it('dos partidas de 2v2 con la misma semilla terminan igual acción por acción', () => {
+      for (const base of [AR_STANDARD_V1, AR_CORTO_15_V1, AR_CORTO_15_FLOR_V1]) {
+        for (const seed of [1, 7, 23, 99, 1_234]) {
+          const next = playRecording(rulesetWith('NEXT_IN_TURN', base), seed);
+          const highest = playRecording(rulesetWith('HIGHEST_SCORE', base), seed);
 
-        expect({ ruleset: base.code, seed, events: highest.events }).toEqual({
-          ruleset: base.code,
-          seed,
-          events: next.events,
-        });
-        expect({ ruleset: base.code, seed, states: highest.states }).toEqual({
-          ruleset: base.code,
-          seed,
-          states: next.states,
-        });
-        expect(highest.final.winnerTeam).toBe(next.final.winnerTeam);
-        // La partida tiene que haberse jugado de verdad, no cortado por el tope de pasos.
-        expect(next.final.status).toBe('FINISHED');
-        expect(next.states.length).toBeGreaterThan(10);
+          expect({ ruleset: base.code, seed, events: highest.events }).toEqual({
+            ruleset: base.code,
+            seed,
+            events: next.events,
+          });
+          expect({ ruleset: base.code, seed, states: highest.states }).toEqual({
+            ruleset: base.code,
+            seed,
+            states: next.states,
+          });
+          expect(highest.final.winnerTeam).toBe(next.final.winnerTeam);
+          // La partida tiene que haberse jugado de verdad, no cortado por el tope de pasos.
+          expect(next.final.status).toBe('FINISHED');
+          expect(next.states.length).toBeGreaterThan(10);
+        }
       }
-    }
-  });
+    });
 
-  it('una partida suelta de 2v2 con HIGHEST_SCORE emite exactamente los mismos eventos', () => {
-    const next = simulateMatch({
-      ruleset: rulesetWith('NEXT_IN_TURN'),
-      numSeats: 4,
-      numTeams: 2,
-      seed: 42,
-      recordEvents: true,
+    it('una partida suelta de 2v2 con HIGHEST_SCORE emite exactamente los mismos eventos', () => {
+      const next = simulateMatch({
+        ruleset: rulesetWith('NEXT_IN_TURN'),
+        numSeats: 4,
+        numTeams: 2,
+        seed: 42,
+        recordEvents: true,
+      });
+      const highest = simulateMatch({
+        ruleset: rulesetWith('HIGHEST_SCORE'),
+        numSeats: 4,
+        numTeams: 2,
+        seed: 42,
+        recordEvents: true,
+      });
+      expect(highest.events).toEqual(next.events);
+      expect(highest.finalState.scoresByTeam).toEqual(next.finalState.scoresByTeam);
     });
-    const highest = simulateMatch({
-      ruleset: rulesetWith('HIGHEST_SCORE'),
-      numSeats: 4,
-      numTeams: 2,
-      seed: 42,
-      recordEvents: true,
-    });
-    expect(highest.events).toEqual(next.events);
-    expect(highest.finalState.scoresByTeam).toEqual(next.finalState.scoresByTeam);
-  });
-});
+  },
+);
 
 /**
  * Control negativo del arnés: la misma comparación con **tres** equipos tiene que fallar.

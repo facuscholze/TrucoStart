@@ -8,6 +8,7 @@ import { AR_STANDARD_V1 } from '../src/rulesets.js';
 import type { DomainEvent, GameState } from '../src/state.types.js';
 import type { CardId, PlayerSeat, SeatId } from '../src/types.js';
 import { projectEventsForSeat, viewFor } from '../src/view.js';
+import { PROPERTY_TEST_TIMEOUT_MS } from './timeouts.js';
 
 const SEATS_2V2: PlayerSeat[] = [
   { seat: 0, team: 0, playerId: 'u0' },
@@ -59,12 +60,9 @@ function assertNoCardOrSignalLeak(
   }
 }
 
-// Vitest falla un test sincrónico que tarda más que su timeout aunque termine bien: https://github.com/vitest-dev/vitest/issues/2920
-const PROPERTY_TIMEOUT_MS = 60_000;
-
 describe(
   'Strict information-hiding guarantees of viewFor & projectEventsForSeat',
-  { timeout: PROPERTY_TIMEOUT_MS },
+  { timeout: PROPERTY_TEST_TIMEOUT_MS },
   () => {
     it('never leaks opponent or partner unplayed cards, nor rival signals, even on Envido/Flor showdowns', () => {
       const hand = (...ids: [CardId, CardId, CardId]) => ids.map((id) => getCardById(id)!);

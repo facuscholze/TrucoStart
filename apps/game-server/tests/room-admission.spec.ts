@@ -163,6 +163,37 @@ describe('ISSUE-037: admisión de asientos por sala (ADR-042)', () => {
     expect(answer.payload['details']).toEqual({ reason: 'ROOM_GRANT_REQUIRED' });
   });
 
+  /** La respuesta sin el roomId, para comparar una sala con otra. */
+  function anonymized(answer: WsEnvelope, roomId: string) {
+    return {
+      type: answer.type,
+      code: answer.payload['code'],
+      message: String(answer.payload['message']).replaceAll(roomId, '<roomId>'),
+      details: answer.payload['details'] ?? null,
+    };
+  }
+
+  it('GRANT_REQUIRED: a quien no tiene permiso le responde igual que si la sala no existiera', async () => {
+    const roomId = await provision('GRANT_REQUIRED');
+    const missingRoomId = randomUUID();
+    const outsider = await connect();
+    const answer = anonymized(await outsider.join(roomId), roomId);
+    expect(answer).toEqual(anonymized(await outsider.join(missingRoomId), missingRoomId));
+    expect(answer.code).toBe('NOT_FOUND');
+  });
+
+  it('GRANT_REQUIRED: tener partida activa en otra sala tampoco delata que esta existe', async () => {
+    const openRoomId = await provision('OPEN');
+    const outsider = await connect();
+    expect((await outsider.join(openRoomId)).type).toBe('table.state');
+
+    const roomId = await provision('GRANT_REQUIRED');
+    const missingRoomId = randomUUID();
+    expect(anonymized(await outsider.join(roomId), roomId)).toEqual(
+      anonymized(await outsider.join(missingRoomId), missingRoomId),
+    );
+  });
+
   it('GRANT_REQUIRED: el permiso de otra sala no sirve', async () => {
     const roomId = await provision('GRANT_REQUIRED');
     const otherRoomId = await provision('GRANT_REQUIRED');

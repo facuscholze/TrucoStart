@@ -1,14 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { chooseBotAction, type PlayerView } from '@truco/engine';
 import {
   createGameServer,
   type GameServerInstance,
   InMemoryMatchLifecycleBus,
 } from '@truco/game-server';
-import { type WsEnvelope, WsEnvelopeSchema } from '@truco/shared';
+import type { WsEnvelope } from '@truco/shared';
 import { and, asc, eq } from 'drizzle-orm';
-import { io as createSocketClient, type Socket as ClientSocket } from 'socket.io-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp } from '../../../bootstrap.js';
 import { TEST_LEGAL_ACCEPTANCE } from '../../../common/testing/legal-acceptance.fixture.js';
@@ -33,6 +31,7 @@ import { LeaguesService } from '../../leagues/leagues.service.js';
 import { TournamentsService } from '../../tournaments/tournaments.service.js';
 import { HttpGameRoomProvisioner } from '../ports/game-room-provisioner.js';
 import { InMemoryMatchLifecycleConsumer } from '../ports/match-lifecycle-consumer.js';
+import { BotSeatClient, waitUntil } from './bot-seat-client.js';
 
 /**
  * ISSUE-040: el resultado de un cruce de torneo o de una partida de liga tiene que acreditarse a
@@ -50,125 +49,6 @@ const PRIZE_SECOND = 40;
 interface Account {
   readonly cookie: string;
   readonly principal: AuthenticatedPrincipal;
-}
-
-class BotSeatClient {
-  readonly transcript: WsEnvelope[] = [];
-  latestView: PlayerView | null = null;
-  private socket!: ClientSocket;
-  private lastSeq = 0;
-
-  constructor(readonly account: Account) {}
-
-  async connect(gameServerUrl: string, ticket: string): Promise<void> {
-    this.socket = createSocketClient(gameServerUrl, {
-      transports: ['websocket'],
-      forceNew: true,
-      reconnection: false,
-      auth: { token: ticket },
-    });
-    this.socket.on('envelope', (raw: unknown) => {
-      const parsed = WsEnvelopeSchema.parse(raw);
-      this.transcript.push(parsed);
-      if (typeof parsed.seq === 'number' && parsed.seq > this.lastSeq) this.lastSeq = parsed.seq;
-      const view = parsed.payload['view'];
-      if (view && typeof view === 'object') this.latestView = view as unknown as PlayerView;
-    });
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Timeout conectando al game-server')), 5_000);
-      this.socket.once('connect', () => {
-        clearTimeout(timer);
-        resolve();
-      });
-      this.socket.once('connect_error', (err) => {
-        clearTimeout(timer);
-        reject(err);
-      });
-    });
-  }
-
-  send(type: string, payload: Record<string, unknown>): void {
-    this.socket.emit('envelope', { eventId: randomUUID(), ts: Date.now(), type, payload });
-  }
-
-  /** Pide asiento sin `preferredSeat`, como la web, y devuelve `table.state` o el error. */
-  async join(roomId: string): Promise<WsEnvelope> {
-    const from = this.transcript.length;
-    this.send('table.join', { roomId });
-    const deadline = Date.now() + 5_000;
-    while (Date.now() < deadline) {
-      const answer = this.transcript
-        .slice(from)
-        .find((env) => env.type === 'table.state' || env.type === 'error');
-      if (answer) return answer;
-      await sleep(20);
-    }
-    throw new Error(`Sin respuesta a table.join en ${roomId}`);
-  }
-
-  ended(): boolean {
-    return this.transcript.some((env) => env.type === 'game.ended');
-  }
-
-  async playToEnd(roomId: string, timeoutMs: number): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      if (this.ended()) return;
-      const view = this.latestView;
-      if (!view || view.hand.activeSeat !== view.mySeat || view.legalActions.length === 0) {
-        await sleep(10);
-        continue;
-      }
-      const before = this.lastSeq;
-      this.applyBotDecision(roomId, view);
-      const waitUntil = Date.now() + 2_000;
-      while (Date.now() < waitUntil && this.lastSeq <= before && !this.ended()) await sleep(5);
-    }
-    throw new Error(`La partida no terminó en ${timeoutMs} ms`);
-  }
-
-  close(): void {
-    this.socket?.disconnect();
-  }
-
-  private applyBotDecision(roomId: string, view: PlayerView): void {
-    const action = chooseBotAction(view);
-    if (action.type === 'PLAY_CARD') {
-      this.send('game.playCard', { roomId, cardId: action.cardId });
-    } else if (
-      action.type === 'CALL_TRUCO' ||
-      action.type === 'CALL_ENVIDO' ||
-      action.type === 'CALL_FLOR'
-    ) {
-      this.send('game.call', { roomId, type: action.bid });
-    } else if (action.type === 'RESPOND_TRUCO') {
-      this.send('game.respond', { roomId, call: 'TRUCO', answer: action.decision });
-    } else if (action.type === 'RESPOND_ENVIDO') {
-      this.send('game.respond', { roomId, call: 'ENVIDO', answer: action.decision });
-    } else if (action.type === 'RESPOND_FLOR') {
-      this.send('game.respond', { roomId, call: 'FLOR', answer: action.decision });
-    } else {
-      this.send('game.foldHand', { roomId });
-    }
-  }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function waitUntil<T>(
-  label: string,
-  read: () => Promise<T | null | undefined>,
-  timeoutMs = 20_000,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const value = await read();
-    if (value !== null && value !== undefined) return value;
-    await sleep(50);
-  }
-  throw new Error(`Timeout esperando ${label}`);
 }
 
 describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
@@ -292,7 +172,7 @@ describe('ISSUE-040: el resultado se acredita a quien ganó en la mesa', () => {
         headers: { cookie: account.cookie },
       });
       expect(ticket.statusCode, ticket.body).toBe(200);
-      const client = new BotSeatClient(account);
+      const client = new BotSeatClient();
       await client.connect(gameServerUrl, ticket.json<{ ticket: string }>().ticket);
       openClients.push(client);
       clients.push(client);

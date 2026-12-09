@@ -460,6 +460,28 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
     expect((closure!.standings as unknown[]).length).toBe(4);
   });
 
+  it('la tabla y la tabla congelada del cierre muestran el apodo, no el id (ISSUE-054)', async () => {
+    const { leagueId, users, organizer } = await setUpLeague({ players: 4 });
+    const nicknameOf = new Map(users.map((user) => [user.id, user.nickname]));
+    const expected = [...nicknameOf].map(([userId, nickname]) => ({ userId, nickname }));
+    const byUser = (rows: ReadonlyArray<{ userId: string; nickname: string }>) =>
+      rows
+        .map(({ userId, nickname }) => ({ userId, nickname }))
+        .sort((a, b) => a.userId.localeCompare(b.userId));
+    expected.sort((a, b) => a.userId.localeCompare(b.userId));
+
+    const detail = await service.detail(organizer.principal, leagueId);
+    expect.soft(byUser(detail.standings), 'tabla de la liga').toEqual(expected);
+
+    at(31);
+    await service.closeSeason({ userId: organizer.id, role: 'PLAYER' }, leagueId);
+    const closure = await repository.findClosure(leagueId);
+    expect(
+      byUser(closure!.standings as Array<{ userId: string; nickname: string }>),
+      'tabla congelada en league_closures.standings',
+    ).toEqual(expected);
+  });
+
   it('un reintento del cierre devuelve el mismo resultado y no acredita de nuevo', async () => {
     const { leagueId, users, organizer } = await setUpLeague({
       players: 4,

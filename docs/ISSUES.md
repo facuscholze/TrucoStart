@@ -1205,3 +1205,16 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
 - **Detalle:** desde ISSUE-054, `league_closures.standings` guarda el apodo. La anonimización de una
   cuenta borrada y el cambio de apodo forzado por moderación no lo limpian.
 - **A revisar:** sumarlo a `docs/LEGAL_CHECKLIST.md` y decidir antes de exponer la tabla congelada.
+
+---
+
+### ISSUE-070: el desafío entre amigos arma su mesa por fuera de `createTableWithSeatsTx`
+
+- **Severidad:** Baja (deuda; una colisión de código es muy improbable).
+- **Estado:** Abierto (2026-12-09). Visto durante ISSUE-057, leyendo el código; no se reprodujo.
+- **Detalle:** `acceptSocialChallengeAndCreateTableTx` (`lobby.repository.ts`) inserta la mesa con
+  `generateJoinCode()` sin el reintento por código repetido de `createTableWithSeatsTx`: una
+  colisión con `tables.join_code` (único) terminaría en 500. Tampoco pasa por `entry`: la mesa es
+  `BY_CODE` sólo porque tiene código.
+- **A revisar:** que el desafío cree la mesa con `createTableWithSeatsTx` y `entry: 'BY_CODE'`
+  dentro de su transacción.

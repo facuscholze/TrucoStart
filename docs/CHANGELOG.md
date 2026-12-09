@@ -20,6 +20,9 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 ### API
 
 - `POST /v1/leagues` responde `400 VALIDATION_ERROR` a `mode: "2v2"`.
+- Cada cruce de `GET /v1/tournaments/:id` y de «mi próxima partida» trae `mode` (`1v1` o `2v2`).
+  El cuadro de la web lo usa para saber si el ganador es un equipo o una cuenta, en lugar de
+  deducirlo de los ids nulos.
 
 ## [Unreleased] — 2026-12-09 (antes de M11a: «Salir», ingreso por código y apodos de la liga)
 

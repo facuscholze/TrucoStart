@@ -1045,6 +1045,17 @@ está ocupado»`.
 - **Resolución:** `winnerSide()` en `apps/web/src/features/tournaments/tournament-bracket.ts` usa
   `winnerTeamId` en 2v2. Test unitario en `apps/web/tests/m10a-tournaments.spec.tsx` (falló antes
   del arreglo con «Ganó Los Pibes» y dos «Ganador») y el E2E 2v2 lo cubre en la interfaz.
+- **Seguimiento (2026-12-09, `fix/pre-m11a-2`):** `winnerSide()` deducía el modo de si llegaba algún
+  id de equipo. `TournamentMatchView` trae ahora `mode` (`TournamentModeSchema`), que la API copia
+  del torneo en `toMatchView`, y `winnerSide()` compara equipos en `2v2` y cuentas en `1v1`;
+  `describeMatch` y `MatchCard` lo usan a través de `winnerSide()`. Antes del cambio fallaban:
+  - «cada cruce dice si es 1v1 o 2v2» (`packages/shared/tests/tournaments.spec.ts`):
+    `expected false to be true`.
+  - Los dos tests de `tournaments.spec.ts` de la API que piden `mode` en el detalle y en «mi
+    próxima partida»: `expected [ undefined, undefined, undefined ] to deeply equal [ '2v2', … ]`.
+  - El test nuevo de la web, «el modo del cruce decide si el ganador es un equipo o una cuenta»,
+    pasaba también con la deducción anterior: con los datos que manda la API las dos dan lo mismo.
+    El cambio quita la suposición, no un síntoma visible.
 
 ---
 

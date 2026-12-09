@@ -4391,6 +4391,10 @@
                   "type": "string",
                   "enum": ["SCHEDULED", "READY", "IN_PROGRESS", "COMPLETED", "FORFEITED"]
                 },
+                "mode": {
+                  "type": "string",
+                  "enum": ["1v1", "2v2"]
+                },
                 "homeNickname": {
                   "type": ["string", "null"]
                 },
@@ -4508,6 +4512,7 @@
                 "slot",
                 "bracket",
                 "status",
+                "mode",
                 "homeNickname",
                 "awayNickname",
                 "homeUserId",
@@ -4609,6 +4614,10 @@
                   "status": {
                     "type": "string",
                     "enum": ["SCHEDULED", "READY", "IN_PROGRESS", "COMPLETED", "FORFEITED"]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": ["1v1", "2v2"]
                   },
                   "homeNickname": {
                     "type": ["string", "null"]
@@ -4727,6 +4736,7 @@
                   "slot",
                   "bracket",
                   "status",
+                  "mode",
                   "homeNickname",
                   "awayNickname",
                   "homeUserId",
@@ -4796,6 +4806,10 @@
           "status": {
             "type": "string",
             "enum": ["SCHEDULED", "READY", "IN_PROGRESS", "COMPLETED", "FORFEITED"]
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["1v1", "2v2"]
           },
           "homeNickname": {
             "type": ["string", "null"]
@@ -4914,6 +4928,7 @@
           "slot",
           "bracket",
           "status",
+          "mode",
           "homeNickname",
           "awayNickname",
           "homeUserId",

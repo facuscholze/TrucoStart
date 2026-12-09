@@ -68,10 +68,10 @@ export function groupBracket(
 }
 
 export function winnerSide(match: TournamentMatchView): 'home' | 'away' | null {
-  const isTeamMatch = match.homeTeamId !== null || match.awayTeamId !== null;
-  const winner = isTeamMatch ? match.winnerTeamId : match.winnerUserId;
-  const home = isTeamMatch ? match.homeTeamId : match.homeUserId;
-  const away = isTeamMatch ? match.awayTeamId : match.awayUserId;
+  const [winner, home, away] =
+    match.mode === '2v2'
+      ? [match.winnerTeamId, match.homeTeamId, match.awayTeamId]
+      : [match.winnerUserId, match.homeUserId, match.awayUserId];
   if (winner === null) return null;
   if (winner === home) return 'home';
   if (winner === away) return 'away';

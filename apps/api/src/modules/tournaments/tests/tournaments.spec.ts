@@ -683,6 +683,8 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
     expect(next.match?.roomId).toBe(ready[0]!.roomId);
     expect(next.tournament?.id).toBe(tournament.id);
     expect(next.match?.deadlineAt).not.toBeNull();
+    // Cada cruce dice su modo: la web no lo deduce de los ids nulos.
+    expect(next.match?.mode).toBe('1v1');
   }, 120_000);
 
   it('con pases libres la llave sigue avanzando: la final se abre sola', async () => {
@@ -855,6 +857,9 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
     expect(next.match!.roomId).toBeTruthy();
     const detail2v2 = await service.detail(players[0]!.id, tournament.id);
     expect(detail2v2.myNextMatch).not.toBeNull();
+    expect(detail2v2.matches.map((match) => match.mode)).toEqual(
+      detail2v2.matches.map(() => '2v2'),
+    );
 
     // Cada cruce listo tiene su mesa con 4 asientos intercalados por equipo.
     const ready = firstRound.filter((match) => match.roomId !== null);

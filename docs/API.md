@@ -619,7 +619,9 @@ Todas requieren `truco_access`.
 ### Torneos por equipos (2v2)
 
 En un torneo `mode: "2v2"` el inscripto es el **equipo**: el cupo cuenta equipos y cada lado del
-cuadro es un equipo (`homeTeamId` / `awayTeamId`; los `*UserId` del cruce quedan `null`).
+cuadro es un equipo (`homeTeamId` / `awayTeamId`; los `*UserId` del cruce quedan `null`). Cada
+cruce trae `mode` (`"1v1"` o `"2v2"`, el del torneo): dice qué ids comparar para saber el ganador,
+sin deducirlo de cuáles llegan nulos.
 
 `POST /v1/tournaments/:id/teams` con `{ "name": "Los Pibes", "teammateUserIds": ["<uuid>"] }`
 inscribe a las dos personas juntas y responde `201 { "teamId": "...", "participants": 2 }`.

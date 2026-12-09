@@ -421,7 +421,9 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
     const myTeamIds = new Set(
       teamMembers.filter((member) => member.userId === viewerUserId).map((member) => member.teamId),
     );
-    const matchViews = matches.map((match) => this.toMatchView(match, nicknames, teamNames));
+    const matchViews = matches.map((match) =>
+      this.toMatchView(match, row.mode, nicknames, teamNames),
+    );
     const now = this.now();
     const summary = await this.toSummary(row, viewerUserId, { participants, prizes });
 
@@ -472,6 +474,7 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
 
   private toMatchView(
     match: TournamentMatchRow,
+    mode: TournamentMode,
     nicknames: ReadonlyMap<string, string>,
     teamNames?: ReadonlyMap<string, string>,
   ): TournamentMatchView {
@@ -487,6 +490,7 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
       slot: match.slot,
       bracket: match.bracket,
       status: match.status,
+      mode,
       homeNickname: sideName(match.homeUserId, match.homeTeamId),
       awayNickname: sideName(match.awayUserId, match.awayTeamId),
       homeUserId: match.homeUserId,
@@ -526,6 +530,7 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
       return {
         match: this.toMatchView(
           pending,
+          tournament.mode,
           nicknames,
           new Map(teams.map((team) => [team.id, team.name])),
         ),

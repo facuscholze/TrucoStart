@@ -7,6 +7,7 @@ import {
   TOURNAMENT_STATUS_LABELS_ES_AR,
   describeMatch,
   groupBracket,
+  winnerSide,
 } from '../src/features/tournaments/tournament-bracket.js';
 
 const api = vi.hoisted(() => ({
@@ -35,6 +36,7 @@ function match(overrides: Partial<TournamentDetailResponse['matches'][number]> =
     slot: 1,
     bracket: 'WINNERS' as const,
     status: 'READY' as const,
+    mode: '1v1' as const,
     homeNickname: 'TanaDelSur',
     awayNickname: 'Envidioso',
     homeUserId: USER_ID,
@@ -135,6 +137,29 @@ describe('agrupado del cuadro', () => {
     expect(describeMatch(match({ awayNickname: null }))).toBe('Esperando rival');
   });
 
+  it('el modo del cruce decide si el ganador es un equipo o una cuenta', () => {
+    const away = '019a7e40-0000-7000-8000-0000000000b2';
+    expect(winnerSide(match({ status: 'COMPLETED', winnerUserId: away }))).toBe('away');
+    const teamMatch = (overrides: Parameters<typeof match>[0]) =>
+      match({
+        mode: '2v2',
+        status: 'COMPLETED',
+        homeUserId: null,
+        awayUserId: null,
+        homeTeamId: 'team-home',
+        awayTeamId: 'team-away',
+        ...overrides,
+      });
+    expect(winnerSide(teamMatch({ winnerTeamId: 'team-away' }))).toBe('away');
+    expect(winnerSide(teamMatch({ winnerTeamId: 'team-home' }))).toBe('home');
+    // Un 2v2 sin ganador no cae en las cuentas aunque llegue alguna.
+    expect(winnerSide(teamMatch({ winnerTeamId: null, winnerUserId: USER_ID }))).toBeNull();
+    // Pase libre: el lado vacío no tiene equipo y el cruce sigue siendo 2v2.
+    expect(
+      winnerSide(teamMatch({ homeTeamId: null, homeNickname: null, winnerTeamId: 'team-away' })),
+    ).toBe('away');
+  });
+
   it('tiene etiqueta en rioplatense para cada estado del ciclo', () => {
     for (const status of [
       'DRAFT',
@@ -172,6 +197,7 @@ describe('cuadro en pantalla', () => {
       <TournamentBracket
         matches={[
           match({
+            mode: '2v2',
             status: 'COMPLETED',
             homeNickname: 'Los Pibes',
             awayNickname: 'La Banda',

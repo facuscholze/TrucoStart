@@ -239,6 +239,8 @@ export const TournamentMatchViewSchema = z
     slot: z.number().int(),
     bracket: z.enum(['WINNERS', 'LOSERS', 'GRAND_FINAL']),
     status: TournamentMatchStatusSchema,
+    /** Modo del torneo. Dice qué ids comparar: los de equipo en `2v2`, los de cuenta en `1v1`. */
+    mode: TournamentModeSchema,
     homeNickname: z.string().nullable(),
     awayNickname: z.string().nullable(),
     homeUserId: z.string().uuid().nullable(),

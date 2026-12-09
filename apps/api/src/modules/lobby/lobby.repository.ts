@@ -47,6 +47,8 @@ export type LeaveTableOutcome =
       readonly kind: 'LEFT';
       readonly aggregate: TableAggregate;
       readonly newOwnerNickname: string;
+      /** `joined_at` de la fila borrada: el game-server libera sólo ese asiento (ISSUE-058). */
+      readonly leftJoinedAtMs: number;
     }
   | { readonly kind: 'CLOSED'; readonly tableId: string; readonly visibility: TableVisibility };
 
@@ -230,13 +232,18 @@ export class LobbyRepository {
     userId: string,
   ): Promise<{
     readonly admission: RoomAdmission;
-    readonly seat: { readonly seat: number; readonly isActive: boolean } | null;
+    readonly seat: {
+      readonly seat: number;
+      readonly isActive: boolean;
+      readonly joinedAt: Date;
+    } | null;
   } | null> {
     const [row] = await this.db
       .select({
         admission: tablesTable.admission,
         seat: tableSeatsTable.seat,
         isActive: tableSeatsTable.isActive,
+        joinedAt: tableSeatsTable.joinedAt,
       })
       .from(tablesTable)
       .leftJoin(
@@ -249,9 +256,9 @@ export class LobbyRepository {
     return {
       admission: row.admission,
       seat:
-        row.seat === null || row.isActive === null
+        row.seat === null || row.isActive === null || row.joinedAt === null
           ? null
-          : { seat: row.seat, isActive: row.isActive },
+          : { seat: row.seat, isActive: row.isActive, joinedAt: row.joinedAt },
     };
   }
 
@@ -1117,6 +1124,7 @@ export class LobbyRepository {
           activeSeats: remaining.slice().sort((a, b) => a.seat - b.seat),
         },
         newOwnerNickname: nextOwner.nickname,
+        leftJoinedAtMs: leavingSeat.joinedAt.getTime(),
       };
     });
   }

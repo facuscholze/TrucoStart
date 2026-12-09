@@ -308,6 +308,16 @@ export const RoomProvisionSpecSchema = z
 export type RoomProvisionSpec = z.infer<typeof RoomProvisionSpecSchema>;
 
 /**
+ * Cuerpo de `DELETE /internal/rooms/:roomId/seats/:userId` (ISSUE-046, ISSUE-058): `joined_at` de la
+ * fila de `table_seats` que la API borró. El `game-server` no libera un asiento que respaldó una
+ * fila posterior, la de quien volvió a entrar antes de que llegara esta RPC.
+ */
+export const SeatReleaseRequestSchema = z
+  .object({ joinedAtMs: z.number().int().nonnegative() })
+  .strict();
+export type SeatReleaseRequest = z.infer<typeof SeatReleaseRequestSchema>;
+
+/**
  * Eventos asíncronos de ciclo de vida y cierre de partida `apps/game-server -> BullMQ -> apps/api` (ADR-017).
  */
 export const MatchStartedLifecycleEventSchema = z.object({

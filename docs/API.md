@@ -208,7 +208,7 @@
 
 ## 4. Lobby y Mesas (`/v1/tables`) — Módulo M4
 
-`apps/api` es la única fuente de verdad de las mesas en PostgreSQL (`tables` + `table_seats`) y aprovisiona de forma síncrona cada sala en `apps/game-server` vía RPC interno firmado con HMAC-SHA256 (`POST /internal/rooms` y `DELETE /internal/rooms/:id`, documentado en `ADR-017`; `DELETE /internal/rooms/:roomId/seats/:userId` libera el asiento de quien sale con `POST /v1/tables/:id/leave`, ISSUE-046).
+`apps/api` es la única fuente de verdad de las mesas en PostgreSQL (`tables` + `table_seats`) y aprovisiona de forma síncrona cada sala en `apps/game-server` vía RPC interno firmado con HMAC-SHA256 (`POST /internal/rooms` y `DELETE /internal/rooms/:id`, documentado en `ADR-017`; `DELETE /internal/rooms/:roomId/seats/:userId` libera el asiento de quien sale con `POST /v1/tables/:id/leave`, ISSUE-046). Esa RPC lleva en el cuerpo firmado `{ "joinedAtMs": <número> }`, el `joined_at` de la fila de `table_seats` que la API borró; el game-server no libera el asiento si lo respalda una fila posterior, la de quien volvió a entrar antes de que llegara la RPC (ISSUE-058).
 
 El detalle de una mesa dice cómo se llega a sus asientos en `entry`:
 
@@ -298,11 +298,11 @@ cobra **antes** de leer la mesa: un 404 también lo consume, y un pedido que lo 
 
 `access` dice qué confirmó la API (ISSUE-041):
 
-| `access`        | Cuándo                                                                                                           | Ticket                                                                                                                                                   |
-| --------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SEAT_GRANT`    | La cuenta ocupa un asiento activo de la mesa en `table_seats`.                                                   | Con `playerRoomGrant = { roomId: :id, seat }`. El game-server sienta a la cuenta exactamente en `seat` (ISSUE-040).                                      |
-| `OPEN_TABLE`    | La mesa es `OPEN` (`tables.admission`) y la cuenta no tiene asiento activo.                                      | Sin permiso: la sala no lo pide.                                                                                                                         |
-| `PREVIOUS_SEAT` | La cuenta estuvo sentada y la API desactivó el asiento al terminar la partida; la sala sigue viva para revancha. | Sin permiso: el game-server la reconecta a su asiento por `existingSeat`. Si la sala ya no la tiene sentada, responde `NOT_FOUND` como a cualquier otro. |
+| `access`        | Cuándo                                                                                                           | Ticket                                                                                                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SEAT_GRANT`    | La cuenta ocupa un asiento activo de la mesa en `table_seats`.                                                   | Con `playerRoomGrant = { roomId: :id, seat, joinedAtMs }`. El game-server sienta a la cuenta exactamente en `seat` (ISSUE-040) y guarda `joinedAtMs` (ISSUE-058). |
+| `OPEN_TABLE`    | La mesa es `OPEN` (`tables.admission`) y la cuenta no tiene asiento activo.                                      | Sin permiso: la sala no lo pide.                                                                                                                                  |
+| `PREVIOUS_SEAT` | La cuenta estuvo sentada y la API desactivó el asiento al terminar la partida; la sala sigue viva para revancha. | Sin permiso: el game-server la reconecta a su asiento por `existingSeat`. Si la sala ya no la tiene sentada, responde `NOT_FOUND` como a cualquier otro.          |
 
 Para cualquier otra cuenta responde **404** `TABLE_NOT_FOUND`, con el mismo cuerpo que una mesa
 inexistente (ISSUE-037). La web lo pide en cada conexión y reconexión a `/mesa/:id` y conecta con el

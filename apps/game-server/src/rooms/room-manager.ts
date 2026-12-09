@@ -334,10 +334,14 @@ export class RoomManager {
     }
   }
 
-  async releaseSeatFreedByApi(roomId: string, userId: string): Promise<boolean> {
+  async releaseSeatFreedByApi(
+    roomId: string,
+    userId: string,
+    joinedAtMs: number,
+  ): Promise<boolean> {
     const actor = await this.getOrRecoverRoom(roomId);
     if (!actor || actor === 'OWNED_ELSEWHERE') return false;
-    return actor.releaseSeatFreedByApi(userId);
+    return actor.releaseSeatFreedByApi(userId, joinedAtMs);
   }
 
   /**

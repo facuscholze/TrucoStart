@@ -802,6 +802,14 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
     abandona la partida en curso y avisa al socket con el motivo de una sanción); que la web mande
     `table.leave` antes de `POST /leave` (rechazado: deja la consistencia en manos del cliente, y
     una pestaña cerrada a mitad repite el problema).
+  - **La liberación nombra la fila que se borró (ISSUE-058):** `playerRoomGrant` lleva el
+    `joined_at` de la fila de `table_seats` (`joinedAtMs`), el game-server lo guarda en el asiento y
+    `DELETE /internal/rooms/:roomId/seats/:userId` lleva en el cuerpo el `joinedAtMs` de la fila
+    borrada. Si el asiento lo respalda una fila posterior, la RPC no lo vacía (`released: false`).
+    Un asiento sin `joinedAtMs` (entrada sin permiso, bots o snapshots anteriores) se libera como
+    antes. Alternativas: mandar sólo el asiento (rechazado: en 1v1 quien vuelve recibe el mismo
+    asiento); que el game-server compare la hora de su último `table.join` (rechazado: relojes de
+    dos procesos, y una pestaña vieja que se reconecta también entra después).
   - **Las mesas que sienta el sistema no tienen código ni enlace (ISSUE-049):** matchmaking,
     torneos y ligas crean la mesa con `join_code` nulo (`entry: 'SYSTEM_ASSIGNED'` desde ISSUE-057;
     antes `withJoinCode: false`). Sin código no se

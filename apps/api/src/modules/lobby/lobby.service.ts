@@ -59,7 +59,11 @@ import {
 import { GAME_ROOM_PROVISIONER, type GameRoomProvisioner } from './ports/game-room-provisioner.js';
 
 export type SeatTicketDecision =
-  | { readonly access: Extract<SeatTicketAccess, 'SEAT_GRANT'>; readonly seat: number }
+  | {
+      readonly access: Extract<SeatTicketAccess, 'SEAT_GRANT'>;
+      readonly seat: number;
+      readonly joinedAtMs: number;
+    }
   | { readonly access: Exclude<SeatTicketAccess, 'SEAT_GRANT'> };
 
 @Injectable()
@@ -533,7 +537,11 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
   ): Promise<SeatTicketDecision> {
     const facts = await this.lobbyRepository.findSeatTicketFacts(tableId, principal.userId);
     if (facts?.seat && facts.seat.isActive) {
-      return { access: 'SEAT_GRANT', seat: facts.seat.seat };
+      return {
+        access: 'SEAT_GRANT',
+        seat: facts.seat.seat,
+        joinedAtMs: facts.seat.joinedAt.getTime(),
+      };
     }
     if (facts?.admission === 'OPEN') return { access: 'OPEN_TABLE' };
     if (facts?.seat) return { access: 'PREVIOUS_SEAT' };
@@ -766,7 +774,9 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       });
     }
 
-    await this.provisioner.releaseSeat(tableId, principal.userId).catch(() => undefined);
+    await this.provisioner
+      .releaseSeat(tableId, principal.userId, outcome.leftJoinedAtMs)
+      .catch(() => undefined);
     this.realtimeGateway.broadcastTableUpsert(
       outcome.aggregate.row.visibility as TableVisibility,
       toPublicTableSummary(outcome.aggregate),

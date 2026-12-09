@@ -1138,14 +1138,37 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
 ### ISSUE-058: volver a entrar antes de que llegue la liberación deja al jugador afuera del game-server
 
 - **Severidad:** Baja (sólo con varias pestañas; recargar lo arregla).
-- **Estado:** Abierto (2026-12-09). Medido en la revisión independiente de `fix/pre-m11a` con un
-  probe del game-server en memoria (`reentry-race.probe.ts`).
+- **Estado:** **Resuelto** (2026-12-09) en `fix/pre-m11a-2`. Medido en la revisión independiente de
+  `fix/pre-m11a` con un probe del game-server en memoria (`reentry-race.probe.ts`).
 - **Detalle:** B sale con «Salir» y vuelve a hacer `table.join` desde otra pestaña antes de que
   llegue `DELETE /internal/rooms/:roomId/seats/:userId`. La RPC libera el asiento nuevo
   (`released: true`), la pestaña nueva no recibe nada y su `table.ready` responde `FORBIDDEN`. La
   API conserva la fila nueva de `table_seats`.
 - **A revisar:** que la RPC lleve el asiento o el `joinedAt` borrado y el game-server libere sólo si
   coincide.
+- **Reproducción:** `apps/api/src/modules/lobby/tests/leave-reentry-race.spec.ts`, «la liberación
+  vieja no saca a quien ya volvió a sentarse», con la API y el game-server reales. Un
+  `GameRoomProvisioner` de test retiene la RPC de «Salir» hasta que la segunda pestaña volvió a
+  entrar con el código y se sentó. Antes del arreglo la API lo tenía sentado (`mySeat` 1) y el
+  `table.ready` de la segunda pestaña respondía
+  `{"code":"FORBIDDEN","message":"No pertenecés a esta sala"}` («expected 'error' to be
+  'table.state'»).
+- **Resolución (adenda de ADR-042 en `DECISIONS.md`):**
+  - `playerRoomGrant` lleva `joinedAtMs`, el `joined_at` de la fila de `table_seats` que respalda el
+    permiso. `seat-ticket` lo firma y el game-server lo guarda en el asiento (`apiJoinedAtMs`) al
+    sentar a la cuenta o al recibir una pestaña nueva con permiso para el mismo asiento.
+  - `DELETE /internal/rooms/:roomId/seats/:userId` lleva en el cuerpo firmado el `joinedAtMs` de la
+    fila borrada (`SeatReleaseRequestSchema`; sin él responde 400). `releaseSeatFreedByApi` no vacía
+    el asiento si lo respalda una fila posterior y responde `released: false`. Un asiento sin
+    `joinedAtMs` (entrada sin permiso, bots o snapshots anteriores) se libera como antes.
+  - Despliegue: API y game-server tienen que salir juntos. Un ticket con permiso firmado por la API
+    anterior no trae `joinedAtMs` y el game-server lo rechaza hasta que vence (60 s); la RPC de la
+    API anterior recibe 400 y se descarta como cualquier fallo de `releaseSeat` (ISSUE-059).
+- **Verificación:** el mismo test pasa. `apps/game-server/tests/release-seat.spec.ts` suma tres
+  casos sobre la RPC (fila posterior: no libera y la pestaña nueva marca listo; fila anterior: libera;
+  sin `joinedAtMs`: 400 sin tocar el asiento) y pasa con `room-admission.spec.ts` (19 tests). Las
+  suites de `lobby`, `social`, `spectators`, `matchmaking`, `openapi` y la paridad de
+  `openapi.v1.json` pasan (95 tests).
 
 ---
 

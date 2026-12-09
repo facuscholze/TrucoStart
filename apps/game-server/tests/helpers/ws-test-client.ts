@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Card, CardId, PlayerView } from '@truco/engine';
 import {
   type ClientEventType,
+  type PlayerRoomGrant,
   signWsAuthTicket,
   type WsEnvelope,
   WsEnvelopeSchema,
@@ -19,6 +20,7 @@ export interface CreateTestClientParams {
   readonly sessionId: string;
   readonly seat: number;
   readonly team: number;
+  readonly playerRoomGrant?: PlayerRoomGrant;
 }
 
 export class TestWsClient {
@@ -28,6 +30,7 @@ export class TestWsClient {
   readonly seat: number;
   readonly team: number;
   private readonly secret: string;
+  private readonly playerRoomGrant: PlayerRoomGrant | undefined;
   socket!: ClientSocket;
 
   readonly transcript: WsEnvelope[] = [];
@@ -43,6 +46,7 @@ export class TestWsClient {
     this.seat = params.seat;
     this.team = params.team;
     this.secret = params.secret;
+    this.playerRoomGrant = params.playerRoomGrant;
   }
 
   async connectToPort(port: number): Promise<void> {
@@ -53,6 +57,7 @@ export class TestWsClient {
         sessionId: this.sessionId,
         nickname: this.nickname,
         exp: Date.now() + 120_000,
+        ...(this.playerRoomGrant ? { playerRoomGrant: this.playerRoomGrant } : {}),
       },
       this.secret,
     );

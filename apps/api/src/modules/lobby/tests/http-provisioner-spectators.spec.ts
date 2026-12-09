@@ -81,7 +81,9 @@ describe('ISSUE-055: las RPC de espectadores llegan al game-server real por HTTP
 
   it('las rutas de sala del aprovisionamiento siguen respondiendo', async () => {
     const roomId = await provisionPublicRoom();
-    await expect(provisioner.releaseSeat(roomId, randomUUID())).resolves.toBeUndefined();
+    await expect(
+      provisioner.releaseSeat(roomId, randomUUID(), Date.now()),
+    ).resolves.toBeUndefined();
     await expect(provisioner.deleteRoom(roomId)).resolves.toBeUndefined();
   });
 });

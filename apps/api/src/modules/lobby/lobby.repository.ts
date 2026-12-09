@@ -110,6 +110,11 @@ export class LobbyRepository {
     readonly now: Date;
     readonly expiresAt: Date;
     readonly participants: readonly InitialSeatParticipant[];
+    /**
+     * `false` en las mesas que sienta el sistema (matchmaking, torneo, liga): sin `joinCode` la
+     * mesa no admite a nadie por código ni por enlace (`joinTableAtomicallyTx`).
+     */
+    readonly withJoinCode: boolean;
     readonly isPractice?: boolean;
     readonly isCompetitive?: boolean;
   }): Promise<TableAggregate> {
@@ -134,13 +139,15 @@ export class LobbyRepository {
 
       let insertedRow: TableRow | null = null;
       for (let attempt = 0; attempt < 6; attempt++) {
-        const joinCode = generateJoinCode();
-        const existingCode = await tx
-          .select({ id: tablesTable.id })
-          .from(tablesTable)
-          .where(eq(tablesTable.joinCode, joinCode))
-          .limit(1);
-        if (existingCode[0]) continue;
+        const joinCode = input.withJoinCode ? generateJoinCode() : null;
+        if (joinCode) {
+          const existingCode = await tx
+            .select({ id: tablesTable.id })
+            .from(tablesTable)
+            .where(eq(tablesTable.joinCode, joinCode))
+            .limit(1);
+          if (existingCode[0]) continue;
+        }
 
         const inserted = await tx
           .insert(tablesTable)
@@ -882,7 +889,7 @@ export class LobbyRepository {
         .for('update');
 
       const tableRow = locked[0];
-      if (!tableRow) {
+      if (!tableRow || tableRow.joinCode === null) {
         throw new DomainApiException(404, 'NOT_FOUND', 'La mesa solicitada no existe.', {
           reason: 'TABLE_NOT_FOUND',
         });

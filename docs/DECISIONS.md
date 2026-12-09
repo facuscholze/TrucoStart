@@ -788,3 +788,24 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
     un `refine` en `RoomProvisionSpecSchema` en lugar del `CHECK` (no se hace: el aprovisionamiento
     ya sale de la fila que la base valida, y un nuevo emisor que escriba la mesa pasa por el
     `CHECK`).
+- **Adenda (2026-12-09, `fix/pre-m11a`): alcance, «Salir» y mesas que sienta el sistema.**
+  - **Alcance:** `fix/pre-m11a` incluye sólo ISSUE-046, ISSUE-049 e ISSUE-054. El resto de los
+    issues abiertos de la revisión del PR #21 (ISSUE-045, 047, 048, 050, 051 y 052) queda fuera. Es
+    la opción más conservadora: el pedido no detallaba el alcance, y esos tres son los que afectan
+    a un jugador con la web (mesa trabada, asiento ocupado por una cuenta ajena, apodos en la
+    tabla). Lo que apareció durante la rama queda registrado en ISSUE-055 a ISSUE-057.
+  - **«Salir» libera el asiento en el game-server (ISSUE-046):** `POST /v1/tables/:id/leave`, si la
+    mesa sigue, llama a `DELETE /internal/rooms/:roomId/seats/:userId` por el puerto
+    `GameRoomProvisioner`. El game-server vacía el asiento sin emitir `table.seatVacated`, porque la
+    API ya borró la fila, y no toca una partida en curso. Alternativas: reusar
+    `POST /internal/users/:userId/evict` (rechazado: actúa sobre todas las salas de la cuenta,
+    abandona la partida en curso y avisa al socket con el motivo de una sanción); que la web mande
+    `table.leave` antes de `POST /leave` (rechazado: deja la consistencia en manos del cliente, y
+    una pestaña cerrada a mitad repite el problema).
+  - **Las mesas que sienta el sistema no tienen código ni enlace (ISSUE-049):** matchmaking,
+    torneos y ligas crean la mesa con `join_code` nulo (`withJoinCode: false`). Sin código no se
+    emite enlace, y `joinTableAtomicallyTx` responde a una mesa sin código el mismo 404 que a una
+    inexistente. Alternativas: rechazar en el ingreso según `is_competitive` y los `room_id` de
+    torneos y ligas (rechazado: no distingue el matchmaking casual de una mesa por invitación, y la
+    web seguiría mostrando un código que no sirve); una columna nueva con el origen de la mesa
+    (no se hace: pide migración y `join_code` nulo ya expresa «no admite invitados»).

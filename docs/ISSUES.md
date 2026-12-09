@@ -871,20 +871,39 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 ### ISSUE-046: «Salir» de la sala de espera deja al jugador sentado en el game-server
 
 - **Severidad:** Media (traba la mesa y al jugador; venía de antes de ISSUE-040).
-- **Estado:** Abierto (2026-12-07). Visto en la revisión independiente del PR #21 con un probe
-  del game-server en memoria; el camino completo con la API no se reprodujo.
+- **Estado:** **Resuelto** (2026-12-09) en `fix/pre-m11a`. Visto en la revisión independiente del
+  PR #21 con un probe del game-server en memoria.
 - **Detalle:**
-  - `WaitingRoomScreen.handleLeave` llama sólo a `POST /v1/tables/:id/leave`. En el caso `LEFT`,
-    `leaveTable` (`lobby.service.ts`, `lobby.repository.ts`) borra la fila de `table_seats` y no
-    avisa al game-server.
+  - `WaitingRoomScreen.handleLeave` (y «Salir» de la mesa, `LiveMesaRoute`) llama sólo a
+    `POST /v1/tables/:id/leave`. En el caso `LEFT`, `leaveTable` borraba la fila de `table_seats`
+    y no avisaba al game-server.
   - Al desconectarse en `WAITING`, el game-server conserva el asiento y la sala activa de la
-    cuenta (`room-actor.ts`, medido con el probe).
-  - Efecto: el siguiente que entra por la API recibe ese número de asiento y `CONFLICT`, y quien
-    salió recibe `CONFLICT «Ya tenés partida activa»` en otra mesa hasta que la primera vence.
-    Antes de ISSUE-040 el síntoma en 1v1 era `ROOM_FULL`.
-- **A revisar:** que `leaveTable` en el caso `LEFT` libere el asiento en el game-server (una RPC
-  como `evictUser`) o que la web mande `table.leave` antes de `POST /leave`. Test: 2v2, B sale con
-  «Salir», C entra por la API y se sienta, B entra a otra mesa.
+    cuenta (`room-actor.ts`).
+- **Reproducción:** `apps/api/src/modules/lobby/tests/waiting-room-leave.spec.ts`, con la API y el
+  game-server reales. Mesa 2v2 por invitación: el dueño y B se sientan por WebSocket, B sale con
+  `POST /leave` y C entra por código. Antes del arreglo:
+  - C recibía de la API el asiento 1 que dejó B, y al sentarse `CONFLICT «Tu asiento en esta mesa
+está ocupado»`.
+  - B creaba otra mesa por la API y al sentarse recibía `CONFLICT «Ya tenés partida activa en
+<mesa anterior>»`.
+- **Resolución:**
+  - RPC firmada nueva `DELETE /internal/rooms/:roomId/seats/:userId`, en el mismo puerto
+    `GameRoomProvisioner` y el mismo manejador que el alta y la baja de salas. No se reusó
+    `POST /internal/users/:userId/evict`: actúa sobre todas las salas de la cuenta, abandona una
+    partida en curso y manda al socket el motivo de una sanción.
+  - `leaveTable` la llama en el caso `LEFT` (best-effort, como `deleteRoom` en el caso `CLOSED`).
+  - `RoomActor.releaseSeat` vacía el asiento y borra la sala activa de la cuenta, igual que
+    `table.leave` antes de empezar, pero no emite `table.seatVacated`: la API ya borró la fila, y
+    el evento borraría la nueva si la cuenta volviera a entrar antes de que se procese. Con la
+    partida en curso no hace nada.
+  - `table.leave` y las mesas de torneo y liga (ISSUE-042) no cambian.
+- **Verificación:**
+  - `waiting-room-leave.spec.ts`: C se sienta en el asiento que le dio la API y B se sienta en otra
+    mesa.
+  - `apps/game-server/tests/release-seat.spec.ts`: sin firma responde 401; antes de empezar libera
+    el asiento (el que queda ve la mesa sin B) y la cuenta entra a otra sala; con la partida en
+    curso responde `released: false` y la sala sigue `IN_GAME`.
+  - `seat-ticket-access.spec.ts` y `seat-binding-results.spec.ts` (ISSUE-042) pasan sin cambios.
 
 ---
 
@@ -919,14 +938,34 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 
 ### ISSUE-049: el ingreso por código o enlace no excluye mesas de matchmaking
 
-- **Severidad:** Media si se confirma (una partida con rating sin pasar por el matchmaking).
-- **Estado:** Abierto (2026-12-07). Inferido leyendo el código en la revisión del PR #21; no se
-  reprodujo.
-- **Detalle:** `joinTableByCodeOrInvite` (`lobby.service.ts`) no mira `isCompetitive` ni si la mesa
-  es de un cruce. Si un asiento de una mesa de matchmaking queda libre en `WAITING`, otra cuenta
-  con el código podría ocuparlo. En torneos y ligas, desde ISSUE-042 el asiento ya no se libera.
-- **A revisar:** test que lo reproduzca; si se confirma, rechazar el ingreso por código o enlace a
-  mesas de matchmaking, torneo y liga.
+- **Severidad:** Media (una partida con rating sin pasar por el matchmaking).
+- **Estado:** **Resuelto** (2026-12-09) en `fix/pre-m11a`. Inferido en la revisión del PR #21 y
+  reproducido.
+- **Detalle:** toda mesa nacía con `joinCode`, y quien estaba sentado recibía código y enlace en el
+  detalle. `joinTableAtomicallyTx` no miraba quién había armado la mesa: si un asiento de una mesa
+  de matchmaking, torneo o liga quedaba libre en `WAITING` (por ejemplo, con «Salir»), otra cuenta
+  con el código o el enlace lo ocupaba.
+- **Reproducción:** `apps/api/src/modules/lobby/tests/join-by-code-scope.spec.ts`, con la API y el
+  game-server reales, en matchmaking competitivo, matchmaking casual, cruce de torneo y partida de
+  liga. Uno de los dos sale con `POST /leave`. Antes del arreglo, en los cuatro casos:
+  - El detalle de quien sigue sentado traía `joinCode` e `inviteToken`, y `POST /invite`
+    respondía 201.
+  - Una cuenta ajena con un enlace de la mesa recibía 200, obtenía `SEAT_GRANT` y el game-server la
+    sentaba en el asiento libre (`table.state` con la cuenta ajena en el asiento 1).
+- **Resolución (adenda de ADR-042, 2026-12-09):**
+  - `createTableWithSeatsTx` recibe `withJoinCode`. Sólo `createTable` (`POST /v1/tables`) genera
+    código; matchmaking, torneos y ligas crean la mesa con `join_code` nulo. No hace falta
+    migración: la columna ya era nullable.
+  - Una mesa sin código no emite enlace: el detalle devuelve `joinCode` e `inviteToken` en `null` y
+    `POST /v1/tables/:id/invite` responde `409 INVALID_STATE` (`TABLE_NOT_INVITABLE`).
+  - `joinTableAtomicallyTx` responde a una mesa sin código el mismo `404 TABLE_NOT_FOUND` que a una
+    inexistente. Cubre los enlaces firmados antes de este cambio, que siguen vigentes hasta su
+    vencimiento.
+  - Las mesas de matchmaking, torneo y liga que ya existían conservan su código hasta cerrarse.
+- **Verificación:** `join-by-code-scope.spec.ts` pasa en los cuatro casos: sin código ni enlace,
+  `POST /invite` 409, el enlace recibe el mismo 404 que una mesa inexistente y la cuenta ajena no
+  obtiene ticket de asiento.
+- **Queda abierto:** las invitaciones a amigos (ISSUE-057).
 
 ---
 
@@ -985,9 +1024,63 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 ### ISSUE-054: la tabla de la liga muestra el id de la cuenta en lugar del apodo
 
 - **Severidad:** Baja (visual; el orden y los puntos son correctos).
-- **Estado:** Abierto (2026-12-07). Visto en la captura del E2E de liga.
-- **Detalle:** `LeaguesService.standingsFor` (`leagues.service.ts`) arma `nickname:
-participant.userId`. Probablemente el snapshot de cierre (`league_closures.standings`) guarde lo
-  mismo. El E2E de liga busca la fila propia por la marca, no por el apodo.
-- **A revisar:** cargar el apodo de `users` al armar la tabla, y decidir si el snapshot de cierre
-  guarda el apodo del momento.
+- **Estado:** **Resuelto** (2026-12-09) en `fix/pre-m11a`. Visto en la captura del E2E de liga.
+- **Detalle:** `LeaguesService.standingsFor` (`leagues.service.ts`) armaba `nickname:
+participant.userId`. El cierre de temporada guarda esa misma tabla en `league_closures.standings`.
+- **Reproducción:** `apps/api/src/modules/leagues/tests/leagues.spec.ts`, «la tabla y la tabla
+  congelada del cierre muestran el apodo, no el id (ISSUE-054)». Antes del arreglo, la tabla del
+  detalle y la del cierre traían en `nickname` el id de cada cuenta en los cuatro jugadores.
+- **Resolución:** `standingsFor` recibe los apodos de `users`. El detalle reusa los que ya cargaba;
+  el cierre los lee dentro de su transacción, así que la tabla congelada guarda el apodo del
+  momento del cierre. Una cuenta sin fila en `users` aparece como `Jugador`, como en las partidas.
+- **Verificación:** el mismo test pasa; `leagues.spec.ts`, `league-real-score.spec.ts`,
+  `league-schedule.spec.ts` y `leagues-boot.spec.ts` pasan (54 tests).
+- **Datos de desarrollo:** no se migran. La base `truco_dev` local, con una consulta de sólo
+  lectura el 2026-12-09, tiene 0 filas en `league_closures` (2 ligas, las dos en `REGISTRATION`).
+  Una base que tenga cierres anteriores conserva los ids en esa tabla congelada.
+
+---
+
+### ISSUE-055: las rutas internas de espectadores no llegan a su manejador
+
+- **Severidad:** Media si se confirma en la web (abrir o consultar la ventana de espectadores
+  contra un game-server real falla).
+- **Estado:** Abierto (2026-12-09). Visto durante ISSUE-046, leyendo `server.ts`, y reproducido con
+  un probe.
+- **Detalle:** `server.ts` prueba `tryHandleInternalProvisioningRoute` antes que
+  `tryHandleInternalSpectatorRoute`. El primero atiende todo lo que empieza con `/internal/rooms`
+  y responde 404 «Ruta interna inexistente» a lo que no reconoce, así que
+  `POST /internal/rooms/:roomId/spectators` y su `GET` nunca llegan al segundo.
+- **Probe (2026-12-09):** game-server real con una sala aprovisionada y
+  `HttpGameRoomProvisioner` de la API. `setSpectatorAccess` lanza «Fallo actualizando espectadores
+  en game-server (404): Ruta interna inexistente» y `describeSpectators` devuelve `null`. Los tests
+  de espectadores del game-server llaman al `RoomManager` directo y no pasan por HTTP.
+- **A revisar:** el orden de los manejadores (o que el de aprovisionamiento devuelva `false` a lo
+  que no es suyo), con un test por HTTP; y qué ven `spectator.controller.ts` y la web cuando la RPC
+  falla.
+
+---
+
+### ISSUE-056: «Salir» en un cruce de torneo o de liga borra el asiento
+
+- **Severidad:** Baja (la cuenta pierde su cruce, que queda para la definición por ausencia).
+- **Estado:** Abierto (2026-12-09). Visto durante ISSUE-049.
+- **Detalle:** `leaveTableDeterministicallyTx` no distingue las mesas de un cruce: `POST /leave`
+  borra la fila de `table_seats` y después `seat-ticket` responde 404. Es el mismo efecto que
+  ISSUE-042 corrigió para `table.leave`, por el camino REST, que es el que usa «Salir» en la web.
+  `join-by-code-scope.spec.ts` lo ejercita: en el torneo y en la liga `POST /leave` responde 200
+  y, antes de ISSUE-049, una cuenta ajena ocupaba el asiento borrado.
+- **A revisar:** si `POST /leave` en un cruce se rechaza o conserva el asiento como
+  `handleSeatVacated`, y qué muestra la web.
+
+---
+
+### ISSUE-057: las invitaciones a amigos no excluyen mesas de matchmaking, torneo y liga
+
+- **Severidad:** Media si se confirma (mismo efecto que ISSUE-049).
+- **Estado:** Abierto (2026-12-09). Inferido leyendo el código durante ISSUE-049; no se reprodujo.
+- **Detalle:** `SocialService.createTableInvitation` y `acceptSocialTableInvitationTx` sólo
+  excluyen la práctica. Quien está sentado en una mesa de matchmaking, torneo o liga con un asiento
+  libre en `WAITING` puede invitar a un amigo, que se sienta.
+- **A revisar:** test que lo reproduzca; si se confirma, que la invitación a amigos también exija
+  una mesa con código (ISSUE-049).

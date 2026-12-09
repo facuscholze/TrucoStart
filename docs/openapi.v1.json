@@ -10869,6 +10869,7 @@
       "post": {
         "tags": ["Lobby"],
         "summary": "Abandonar mesa en espera (transfiere propiedad determinísticamente o cierra si vacía)",
+        "description": "Si la mesa sigue abierta, la API también libera el asiento en el game-server (DELETE /internal/rooms/:roomId/seats/:userId, ISSUE-046).",
         "security": [
           {
             "accessCookie": []

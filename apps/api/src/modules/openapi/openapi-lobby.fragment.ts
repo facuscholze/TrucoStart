@@ -393,6 +393,9 @@ export const OPENAPI_LOBBY_PATHS: Record<string, unknown> = {
       tags: ['Lobby'],
       summary:
         'Abandonar mesa en espera (transfiere propiedad determinísticamente o cierra si vacía)',
+      description:
+        'Si la mesa sigue abierta, la API también libera el asiento en el game-server ' +
+        '(DELETE /internal/rooms/:roomId/seats/:userId, ISSUE-046).',
       security: [{ accessCookie: [] }],
       parameters: [
         { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },

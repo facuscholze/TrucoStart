@@ -334,6 +334,13 @@ export class RoomManager {
     }
   }
 
+  /** Libera el asiento de una cuenta que salió de la mesa por la API. */
+  async releaseSeat(roomId: string, userId: string): Promise<boolean> {
+    const actor = await this.getOrRecoverRoom(roomId);
+    if (!actor || actor === 'OWNED_ELSEWHERE') return false;
+    return actor.releaseSeat(userId);
+  }
+
   /**
    * Expulsa a un jugador de todas las salas de este game-server.
    * Devuelve cuántas salas y sockets se vieron afectados (para auditar/loguear).

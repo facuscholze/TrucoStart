@@ -753,6 +753,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       });
     }
 
+    await this.provisioner.releaseSeat(tableId, principal.userId).catch(() => undefined);
     this.realtimeGateway.broadcastTableUpsert(
       outcome.aggregate.row.visibility as TableVisibility,
       toPublicTableSummary(outcome.aggregate),

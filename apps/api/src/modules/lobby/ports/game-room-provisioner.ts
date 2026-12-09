@@ -17,6 +17,8 @@ export interface SpectatorAccessSpec {
 export interface GameRoomProvisioner {
   provisionRoom(spec: RoomProvisionSpec): Promise<void>;
   deleteRoom(roomId: string): Promise<void>;
+  /** Libera en la sala el asiento de una cuenta que ya salió de `table_seats`. */
+  releaseSeat(roomId: string, userId: string): Promise<void>;
   /** Abre o cierra la ventana de espectadores de una sala. No falla si la sala no existe. */
   setSpectatorAccess(roomId: string, spec: SpectatorAccessSpec): Promise<void>;
   /** Presencia de espectadores. `null` si la sala no existe del otro lado. */
@@ -47,6 +49,8 @@ export class InMemoryGameRoomProvisioner implements GameRoomProvisioner {
     this.rooms.delete(roomId);
     this.spectatorAccess.delete(roomId);
   }
+
+  async releaseSeat(): Promise<void> {}
 
   async setSpectatorAccess(roomId: string, spec: SpectatorAccessSpec): Promise<void> {
     this.spectatorAccess.set(roomId, { ...spec });
@@ -176,6 +180,25 @@ export class HttpGameRoomProvisioner implements GameRoomProvisioner {
         policy: SpectatorAccessReason;
       }>;
     };
+  }
+
+  async releaseSeat(roomId: string, userId: string): Promise<void> {
+    const path = `/internal/rooms/${encodeURIComponent(roomId)}/seats/${encodeURIComponent(userId)}`;
+    const rpcHeaders = buildSignedInternalRpcHeaders(
+      {
+        method: 'DELETE',
+        path,
+        timestampMs: this.nowFn(),
+        nonce: randomBytes(16).toString('base64url'),
+        rawBody: '',
+      },
+      this.internalSecret,
+    );
+    const res = await fetch(`${this.baseUrl}${path}`, { method: 'DELETE', headers: rpcHeaders });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Fallo liberando el asiento en game-server (${res.status}): ${text}`);
+    }
   }
 
   async deleteRoom(roomId: string): Promise<void> {

@@ -662,15 +662,13 @@ export class RoomActor {
 
   private async onTableLeave(seatIdx: number): Promise<void> {
     const seatObj = this.seats[seatIdx]!;
-    this.socketsBySeat.delete(seatIdx);
-    if (seatObj.userId) await this.deps.store.clearUserActiveRoom(seatObj.userId, this.roomId);
     if (this.status === 'IN_GAME') {
+      this.socketsBySeat.delete(seatIdx);
+      if (seatObj.userId) await this.deps.store.clearUserActiveRoom(seatObj.userId, this.roomId);
       await this.applyEngineActionInternal({ type: 'SYSTEM_ABANDON', seat: seatIdx });
       return;
     }
-    const now = this.deps.nowFn();
-    this.seats[seatIdx] = createEmptySeatBinding(seatIdx, teamForSeat(this.mode, seatIdx));
-    await this.persistAndEmit(now, [this.buildTableStateEvent(now)]);
+    const now = await this.vacateSeat(seatIdx);
     if (seatObj.userId) {
       await emitSeatVacatedLifecycle({
         publisher: this.deps.lifecyclePublisher,
@@ -680,6 +678,30 @@ export class RoomActor {
         vacatedAtMs: now,
       });
     }
+  }
+
+  private async vacateSeat(seatIdx: number): Promise<number> {
+    const userId = this.seats[seatIdx]!.userId;
+    this.socketsBySeat.delete(seatIdx);
+    if (userId) await this.deps.store.clearUserActiveRoom(userId, this.roomId);
+    const now = this.deps.nowFn();
+    this.seats[seatIdx] = createEmptySeatBinding(seatIdx, teamForSeat(this.mode, seatIdx));
+    await this.persistAndEmit(now, [this.buildTableStateEvent(now)]);
+    return now;
+  }
+
+  /**
+   * La API ya borró el asiento de `table_seats` (`POST /v1/tables/:id/leave`): se libera acá sin
+   * emitir `table.seatVacated`, que borraría la fila nueva si la cuenta volvió a entrar a la mesa.
+   * Una partida en curso no se toca.
+   */
+  releaseSeat(userId: string): Promise<boolean> {
+    return this.enqueue(async () => {
+      const seatIdx = this.seats.findIndex((s) => s.userId === userId);
+      if (seatIdx === -1 || this.status === 'IN_GAME') return false;
+      await this.vacateSeat(seatIdx);
+      return true;
+    });
   }
 
   /**

@@ -341,7 +341,7 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
       ...participants.map((participant) => participant.userId),
       ...matches.flatMap((match) => [match.homeUserId, match.awayUserId]),
     ]);
-    const standings = this.standingsFor(row, participants, matches);
+    const standings = this.standingsFor(participants, matches, nicknames);
     const rounds = await this.repository.listRounds(row.id);
     const now = this.now();
 
@@ -821,7 +821,11 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
       // 2. Tabla congelada desde las partidas definitivas.
       const participants = await this.repository.listParticipants(leagueId, tx);
       const matches = await this.repository.listMatches(leagueId, tx);
-      const standings = this.standingsFor(locked, participants, matches);
+      const nicknames = await this.repository.nicknamesFor(
+        participants.map((participant) => participant.userId),
+        tx,
+      );
+      const standings = this.standingsFor(participants, matches, nicknames);
       // Campeón: el primero de la tabla **que jugó de verdad**. Con `played` bastaba una
       // definición por ausencia, así que una liga en la que todos faltaron a todo proclamaba
       // campeón a alguien que no ganó una sola partida.
@@ -1301,17 +1305,16 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
   }
 
   private standingsFor(
-    league: LeagueRow,
     participants: readonly LeagueParticipantRow[],
     matches: readonly LeagueMatchRow[],
+    nicknames: ReadonlyMap<string, string>,
   ): LeagueStandingRow[] {
-    void league;
     return buildLeagueStandings({
       participants: participants
         .filter((participant) => participant.status !== 'WITHDRAWN')
         .map((participant) => ({
           userId: participant.userId,
-          nickname: participant.userId,
+          nickname: nicknames.get(participant.userId) ?? 'Jugador',
           status: participant.status,
           seed: participant.seed,
         })),

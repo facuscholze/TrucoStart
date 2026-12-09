@@ -142,6 +142,17 @@ export const PublicTableListResponseSchema = z.object({
 });
 export type PublicTableListResponse = z.infer<typeof PublicTableListResponseSchema>;
 
+/**
+ * Cómo se llega a un asiento de la mesa (ISSUE-049, ISSUE-057).
+ *
+ * - `BY_CODE`: mesas del lobby y desafíos entre amigos. Quien está sentado comparte el código, el
+ *   enlace o una invitación a un amigo.
+ * - `SYSTEM_ASSIGNED`: matchmaking, torneos y ligas. El sistema sienta a cada cuenta y nadie elige
+ *   rival: no hay código, enlace ni invitación a amigos.
+ */
+export const TableEntrySchema = z.enum(['BY_CODE', 'SYSTEM_ASSIGNED']);
+export type TableEntry = z.infer<typeof TableEntrySchema>;
+
 export const TableParticipantSeatSchema = z.object({
   seat: z.number().int().nonnegative(),
   team: z.number().int().nonnegative(),
@@ -168,6 +179,7 @@ export const TableDetailResponseSchema = z.object({
   occupiedSeats: z.number().int().nonnegative(),
   maxSeats: z.number().int().positive(),
   seats: z.array(TableParticipantSeatSchema),
+  entry: TableEntrySchema,
   joinCode: z.string().nullable(),
   inviteToken: z.string().nullable(),
   inviteExpiresAt: z.string().nullable(),
@@ -294,6 +306,16 @@ export const RoomProvisionSpecSchema = z
   })
   .strict();
 export type RoomProvisionSpec = z.infer<typeof RoomProvisionSpecSchema>;
+
+/**
+ * Cuerpo de `DELETE /internal/rooms/:roomId/seats/:userId` (ISSUE-046, ISSUE-058): `joined_at` de la
+ * fila de `table_seats` que la API borró. El `game-server` no libera un asiento que respaldó una
+ * fila posterior, la de quien volvió a entrar antes de que llegara esta RPC.
+ */
+export const SeatReleaseRequestSchema = z
+  .object({ joinedAtMs: z.number().int().nonnegative() })
+  .strict();
+export type SeatReleaseRequest = z.infer<typeof SeatReleaseRequestSchema>;
 
 /**
  * Eventos asíncronos de ciclo de vida y cierre de partida `apps/game-server -> BullMQ -> apps/api` (ADR-017).

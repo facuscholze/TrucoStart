@@ -1,6 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { AR_STANDARD_V1 } from '@truco/engine';
-import { buildSignedInternalRpcHeaders, type WsEnvelope } from '@truco/shared';
+import {
+  buildSignedInternalRpcHeaders,
+  type PlayerRoomGrant,
+  type WsEnvelope,
+} from '@truco/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createGameServer, type GameServerInstance } from '../src/server.js';
 import { TestWsClient } from './helpers/ws-test-client.js';
@@ -51,16 +55,25 @@ describe('ISSUE-046: DELETE /internal/rooms/:roomId/seats/:userId', () => {
     return roomId;
   }
 
-  async function sit(roomId: string, seat: number): Promise<TestWsClient> {
-    const userId = randomUUID();
+  async function sit(
+    roomId: string,
+    seat: number,
+    options: { readonly userId?: string; readonly grantJoinedAtMs?: number } = {},
+  ): Promise<TestWsClient> {
+    const userId = options.userId ?? randomUUID();
+    const grant: PlayerRoomGrant | undefined =
+      options.grantJoinedAtMs === undefined
+        ? undefined
+        : { roomId, seat, joinedAtMs: options.grantJoinedAtMs };
     const client = new TestWsClient({
       port,
       secret: SECRET,
       userId,
       nickname: `N${userId.slice(-6)}`,
-      sessionId: `sess-${userId}`,
+      sessionId: `sess-${randomUUID()}`,
       seat,
       team: seat % 2,
+      ...(grant ? { playerRoomGrant: grant } : {}),
     });
     await client.connectToPort(port);
     clients.push(client);
@@ -72,21 +85,27 @@ describe('ISSUE-046: DELETE /internal/rooms/:roomId/seats/:userId', () => {
     return client;
   }
 
-  async function releaseSeat(roomId: string, userId: string, signed = true): Promise<Response> {
+  async function releaseSeat(
+    roomId: string,
+    userId: string,
+    options: { readonly signed?: boolean; readonly rawBody?: string } = {},
+  ): Promise<Response> {
     const path = `/internal/rooms/${roomId}/seats/${userId}`;
-    const headers = signed
-      ? buildSignedInternalRpcHeaders(
-          {
-            method: 'DELETE',
-            path,
-            timestampMs: Date.now(),
-            nonce: randomBytes(16).toString('base64url'),
-            rawBody: '',
-          },
-          SECRET,
-        )
-      : {};
-    return fetch(`http://127.0.0.1:${port}${path}`, { method: 'DELETE', headers });
+    const rawBody = options.rawBody ?? JSON.stringify({ joinedAtMs: Date.now() });
+    const headers =
+      options.signed === false
+        ? {}
+        : buildSignedInternalRpcHeaders(
+            {
+              method: 'DELETE',
+              path,
+              timestampMs: Date.now(),
+              nonce: randomBytes(16).toString('base64url'),
+              rawBody,
+            },
+            SECRET,
+          );
+    return fetch(`http://127.0.0.1:${port}${path}`, { method: 'DELETE', headers, body: rawBody });
   }
 
   it('antes de empezar libera el asiento y la sala activa de la cuenta', async () => {
@@ -94,7 +113,7 @@ describe('ISSUE-046: DELETE /internal/rooms/:roomId/seats/:userId', () => {
     const stays = await sit(roomId, 0);
     const leaves = await sit(roomId, 1);
 
-    const unsigned = await releaseSeat(roomId, leaves.userId, false);
+    const unsigned = await releaseSeat(roomId, leaves.userId, { signed: false });
     expect(unsigned.status).toBe(401);
 
     const res = await releaseSeat(roomId, leaves.userId);
@@ -125,4 +144,54 @@ describe('ISSUE-046: DELETE /internal/rooms/:roomId/seats/:userId', () => {
     const actor = await server.roomManager.getOrRecoverRoom(roomId);
     expect(actor && actor !== 'OWNED_ELSEWHERE' ? actor.getTableStatus() : null).toBe('IN_GAME');
   });
+
+  it('no libera un asiento que respaldó una fila posterior a la borrada (ISSUE-058)', async () => {
+    const roomId = await provision();
+    await sit(roomId, 0);
+    const firstTab = await sit(roomId, 1, { grantJoinedAtMs: 1_000 });
+    // Otra pestaña entra con el permiso de la fila nueva antes de que llegue la RPC de la vieja.
+    const secondTab = await sit(roomId, 1, { userId: firstTab.userId, grantJoinedAtMs: 2_000 });
+
+    const stale = await releaseSeat(roomId, firstTab.userId, {
+      rawBody: JSON.stringify({ joinedAtMs: 1_000 }),
+    });
+    expect(await stale.json()).toEqual({ released: false, roomId });
+    secondTab.send('table.ready', { roomId, ready: true });
+    const answer = await secondTab.waitFor(
+      (env) => env.type === 'error' || (env.type === 'table.state' && isReady(env, 1)),
+      'table.ready de la pestaña nueva',
+    );
+    expect(answer.type, JSON.stringify(answer.payload)).toBe('table.state');
+
+    const current = await releaseSeat(roomId, firstTab.userId, {
+      rawBody: JSON.stringify({ joinedAtMs: 2_000 }),
+    });
+    expect(await current.json()).toEqual({ released: true, roomId });
+  });
+
+  it('libera el asiento aunque lo respalde una fila anterior a la borrada', async () => {
+    const roomId = await provision();
+    await sit(roomId, 0);
+    const leaves = await sit(roomId, 1, { grantJoinedAtMs: 1_000 });
+
+    const res = await releaseSeat(roomId, leaves.userId, {
+      rawBody: JSON.stringify({ joinedAtMs: 2_000 }),
+    });
+    expect(await res.json()).toEqual({ released: true, roomId });
+  });
+
+  it('sin joinedAtMs responde 400 y no toca el asiento', async () => {
+    const roomId = await provision();
+    const seated = await sit(roomId, 0);
+
+    const res = await releaseSeat(roomId, seated.userId, { rawBody: '{}' });
+    expect(res.status).toBe(400);
+    const valid = await releaseSeat(roomId, seated.userId);
+    expect(await valid.json(), 'seguía sentado').toEqual({ released: true, roomId });
+  });
 });
+
+function isReady(env: WsEnvelope, seat: number): boolean {
+  const seats = (env.payload['seats'] ?? []) as Array<{ seat: number; ready: boolean }>;
+  return seats.find((s) => s.seat === seat)?.ready === true;
+}

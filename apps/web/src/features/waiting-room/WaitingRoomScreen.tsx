@@ -123,6 +123,7 @@ function WaitingRoomConnected({
   const canInviteFriends = Boolean(
     currentUser &&
     detail.mySeat !== null &&
+    detail.entry === 'BY_CODE' &&
     !detail.isPractice &&
     detail.status === 'WAITING' &&
     detail.occupiedSeats < detail.maxSeats,

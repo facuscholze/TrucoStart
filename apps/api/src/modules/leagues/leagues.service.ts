@@ -1088,7 +1088,7 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
           seat: 1,
         },
       ],
-      withJoinCode: false,
+      entry: 'SYSTEM_ASSIGNED',
       isCompetitive: false,
     });
 

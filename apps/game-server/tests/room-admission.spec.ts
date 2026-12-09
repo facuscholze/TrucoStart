@@ -199,7 +199,9 @@ describe('ISSUE-037: admisión de asientos por sala (ADR-042)', () => {
   it('GRANT_REQUIRED: el permiso de otra sala no sirve', async () => {
     const roomId = await provision('GRANT_REQUIRED');
     const otherRoomId = await provision('GRANT_REQUIRED');
-    const outsider = await connect({ playerRoomGrant: { roomId: otherRoomId, seat: 0 } });
+    const outsider = await connect({
+      playerRoomGrant: { roomId: otherRoomId, seat: 0, joinedAtMs: 0 },
+    });
     const answer = await outsider.join(roomId);
     expect(answer.type).toBe('error');
     expect(answer.payload['code']).toBe('NOT_FOUND');
@@ -208,7 +210,7 @@ describe('ISSUE-037: admisión de asientos por sala (ADR-042)', () => {
   it('GRANT_REQUIRED: con el permiso de la sala se sienta y reconecta sin volver a pedirlo', async () => {
     const roomId = await provision('GRANT_REQUIRED');
     const userId = randomUUID();
-    const first = await connect({ playerRoomGrant: { roomId, seat: 0 } }, userId);
+    const first = await connect({ playerRoomGrant: { roomId, seat: 0, joinedAtMs: 0 } }, userId);
     const seated = await first.join(roomId);
     expect(seated.type).toBe('table.state');
     expect(seatedUserIds(seated)).toEqual([userId]);
@@ -223,7 +225,7 @@ describe('ISSUE-037: admisión de asientos por sala (ADR-042)', () => {
   it('GRANT_REQUIRED: con la partida en curso, a quien no tiene permiso no se le dice que empezó', async () => {
     const roomId = await provision('GRANT_REQUIRED');
     for (const [seat, userId] of [randomUUID(), randomUUID()].entries()) {
-      const player = await connect({ playerRoomGrant: { roomId, seat } }, userId);
+      const player = await connect({ playerRoomGrant: { roomId, seat, joinedAtMs: 0 } }, userId);
       expect((await player.join(roomId)).type).toBe('table.state');
       player.send('table.ready', { roomId, ready: true });
     }
@@ -256,7 +258,7 @@ describe('ISSUE-037: admisión de asientos por sala (ADR-042)', () => {
     const answer = await spectator.join(roomId);
     expect(answer.type).toBe('error');
 
-    const player = await connect({ playerRoomGrant: { roomId, seat: 0 } });
+    const player = await connect({ playerRoomGrant: { roomId, seat: 0, joinedAtMs: 0 } });
     const state = await player.join(roomId);
     expect(seatedUserIds(state)).not.toContain(spectatorId);
   });
@@ -315,7 +317,7 @@ describe('ISSUE-040: el permiso de asiento sienta en el asiento de table_seats',
   it('el que llega primero se sienta en su asiento, no en el primero libre', async () => {
     const roomId = await provision('GRANT_REQUIRED', '2v2');
     const userId = randomUUID();
-    const player = await connect({ playerRoomGrant: { roomId, seat: 3 } }, userId);
+    const player = await connect({ playerRoomGrant: { roomId, seat: 3, joinedAtMs: 0 } }, userId);
     const state = await player.join(roomId);
     expect(state.type).toBe('table.state');
     expect(seatOf(state, userId)).toEqual(expect.objectContaining({ seat: 3, team: 1 }));
@@ -324,7 +326,7 @@ describe('ISSUE-040: el permiso de asiento sienta en el asiento de table_seats',
   it('con permiso no se elige otro asiento', async () => {
     const roomId = await provision('GRANT_REQUIRED', '2v2');
     const userId = randomUUID();
-    const player = await connect({ playerRoomGrant: { roomId, seat: 2 } }, userId);
+    const player = await connect({ playerRoomGrant: { roomId, seat: 2, joinedAtMs: 0 } }, userId);
     const answer = await player.join(roomId, 1);
     expect(answer.type).toBe('error');
     expect(answer.payload['code']).toBe('FORBIDDEN');
@@ -336,7 +338,7 @@ describe('ISSUE-040: el permiso de asiento sienta en el asiento de table_seats',
     const squatter = randomUUID();
     expect((await (await connect({}, squatter)).join(roomId)).type).toBe('table.state');
 
-    const participant = await connect({ playerRoomGrant: { roomId, seat: 0 } });
+    const participant = await connect({ playerRoomGrant: { roomId, seat: 0, joinedAtMs: 0 } });
     const answer = await participant.join(roomId);
     expect(answer.type).toBe('error');
     expect(answer.payload['code']).toBe('CONFLICT');
@@ -344,7 +346,7 @@ describe('ISSUE-040: el permiso de asiento sienta en el asiento de table_seats',
 
   it('un asiento fuera de la mesa no sienta', async () => {
     const roomId = await provision('GRANT_REQUIRED');
-    const player = await connect({ playerRoomGrant: { roomId, seat: 4 } });
+    const player = await connect({ playerRoomGrant: { roomId, seat: 4, joinedAtMs: 0 } });
     const answer = await player.join(roomId);
     expect(answer.type).toBe('error');
     expect(answer.payload['code']).toBe('CONFLICT');
@@ -353,7 +355,10 @@ describe('ISSUE-040: el permiso de asiento sienta en el asiento de table_seats',
   it('en una sala OPEN el permiso también manda; sin permiso, el primero libre', async () => {
     const roomId = await provision('OPEN');
     const granted = randomUUID();
-    const withGrant = await connect({ playerRoomGrant: { roomId, seat: 1 } }, granted);
+    const withGrant = await connect(
+      { playerRoomGrant: { roomId, seat: 1, joinedAtMs: 0 } },
+      granted,
+    );
     expect(seatOf(await withGrant.join(roomId), granted)?.seat).toBe(1);
 
     const plain = randomUUID();
@@ -363,10 +368,10 @@ describe('ISSUE-040: el permiso de asiento sienta en el asiento de table_seats',
 
   it('mesa de seis: el asiento que se libera conserva su equipo', async () => {
     const roomId = await provision('OPEN', '3v3');
-    const observer = await connect({ playerRoomGrant: { roomId, seat: 0 } });
+    const observer = await connect({ playerRoomGrant: { roomId, seat: 0, joinedAtMs: 0 } });
     expect((await observer.join(roomId)).type).toBe('table.state');
     const userId = randomUUID();
-    const player = await connect({ playerRoomGrant: { roomId, seat: 2 } }, userId);
+    const player = await connect({ playerRoomGrant: { roomId, seat: 2, joinedAtMs: 0 } }, userId);
     expect(seatOf(await player.join(roomId), userId)).toEqual(
       expect.objectContaining({ seat: 2, team: 2 }),
     );

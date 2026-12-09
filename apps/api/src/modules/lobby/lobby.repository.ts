@@ -6,6 +6,7 @@ import {
   type ListTablesQuery,
   type RoomAdmission,
   type RulesetCode,
+  type TableEntry,
   type TableVisibility,
   generateUuidV7,
 } from '@truco/shared';
@@ -28,7 +29,12 @@ import {
   usersTable,
 } from '../../db/schema/index.js';
 import { generateJoinCode } from './join-code.js';
-import { maxSeatsForMode, type TableAggregate, type TableRow } from './lobby-row-mapper.js';
+import {
+  maxSeatsForMode,
+  tableEntryAccess,
+  type TableAggregate,
+  type TableRow,
+} from './lobby-row-mapper.js';
 
 export interface InitialSeatParticipant {
   readonly userId: string;
@@ -41,6 +47,8 @@ export type LeaveTableOutcome =
       readonly kind: 'LEFT';
       readonly aggregate: TableAggregate;
       readonly newOwnerNickname: string;
+      /** `joined_at` de la fila borrada: el game-server libera sólo ese asiento (ISSUE-058). */
+      readonly leftJoinedAtMs: number;
     }
   | { readonly kind: 'CLOSED'; readonly tableId: string; readonly visibility: TableVisibility };
 
@@ -110,7 +118,7 @@ export class LobbyRepository {
     readonly now: Date;
     readonly expiresAt: Date;
     readonly participants: readonly InitialSeatParticipant[];
-    readonly withJoinCode: boolean;
+    readonly entry: TableEntry;
     readonly isPractice?: boolean;
     readonly isCompetitive?: boolean;
   }): Promise<TableAggregate> {
@@ -135,7 +143,7 @@ export class LobbyRepository {
 
       let insertedRow: TableRow | null = null;
       for (let attempt = 0; attempt < 6; attempt++) {
-        const joinCode = input.withJoinCode ? generateJoinCode() : null;
+        const joinCode = input.entry === 'BY_CODE' ? generateJoinCode() : null;
         if (joinCode) {
           const existingCode = await tx
             .select({ id: tablesTable.id })
@@ -224,13 +232,18 @@ export class LobbyRepository {
     userId: string,
   ): Promise<{
     readonly admission: RoomAdmission;
-    readonly seat: { readonly seat: number; readonly isActive: boolean } | null;
+    readonly seat: {
+      readonly seat: number;
+      readonly isActive: boolean;
+      readonly joinedAt: Date;
+    } | null;
   } | null> {
     const [row] = await this.db
       .select({
         admission: tablesTable.admission,
         seat: tableSeatsTable.seat,
         isActive: tableSeatsTable.isActive,
+        joinedAt: tableSeatsTable.joinedAt,
       })
       .from(tablesTable)
       .leftJoin(
@@ -243,9 +256,9 @@ export class LobbyRepository {
     return {
       admission: row.admission,
       seat:
-        row.seat === null || row.isActive === null
+        row.seat === null || row.isActive === null || row.joinedAt === null
           ? null
-          : { seat: row.seat, isActive: row.isActive },
+          : { seat: row.seat, isActive: row.isActive, joinedAt: row.joinedAt },
     };
   }
 
@@ -561,6 +574,13 @@ export class LobbyRepository {
         .for('update');
       if (!tableRow || tableRow.isPractice) {
         throw new DomainApiException(404, 'NOT_FOUND', 'La mesa ya no está disponible.');
+      }
+      if (tableEntryAccess(tableRow).entry !== 'BY_CODE') {
+        await tx
+          .update(socialInvitationsTable)
+          .set({ status: 'CANCELLED', updatedAt: input.now })
+          .where(eq(socialInvitationsTable.id, invitation.id));
+        return { kind: 'CANCELLED' };
       }
       if (tableRow.status === 'WAITING' && tableRow.expiresAt.getTime() <= input.now.getTime()) {
         await tx
@@ -885,7 +905,7 @@ export class LobbyRepository {
         .for('update');
 
       const tableRow = locked[0];
-      if (!tableRow || tableRow.joinCode === null) {
+      if (!tableRow || tableEntryAccess(tableRow).entry !== 'BY_CODE') {
         throw new DomainApiException(404, 'NOT_FOUND', 'La mesa solicitada no existe.', {
           reason: 'TABLE_NOT_FOUND',
         });
@@ -1104,6 +1124,7 @@ export class LobbyRepository {
           activeSeats: remaining.slice().sort((a, b) => a.seat - b.seat),
         },
         newOwnerNickname: nextOwner.nickname,
+        leftJoinedAtMs: leavingSeat.joinedAt.getTime(),
       };
     });
   }

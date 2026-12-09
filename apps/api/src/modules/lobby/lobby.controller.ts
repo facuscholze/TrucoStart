@@ -112,7 +112,9 @@ export class LobbyController {
     await this.sessionService.enforceWsTicketLimit(principal, extractClientMeta(req));
     const decision = await this.lobbyService.seatTicketAccess(principal, params.id);
     const grant =
-      decision.access === 'SEAT_GRANT' ? { roomId: params.id, seat: decision.seat } : undefined;
+      decision.access === 'SEAT_GRANT'
+        ? { roomId: params.id, seat: decision.seat, joinedAtMs: decision.joinedAtMs }
+        : undefined;
     return { ...this.sessionService.signWsTicket(principal, grant), access: decision.access };
   }
 

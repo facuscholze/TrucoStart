@@ -690,10 +690,13 @@ export class RoomActor {
     return now;
   }
 
-  releaseSeatFreedByApi(userId: string): Promise<boolean> {
+  /** La API borró la fila de `table_seats` con ese `joined_at`; una entrada posterior queda. */
+  releaseSeatFreedByApi(userId: string, joinedAtMs: number): Promise<boolean> {
     return this.enqueue(async () => {
       const seatIdx = this.seats.findIndex((s) => s.userId === userId);
       if (seatIdx === -1 || this.status === 'IN_GAME') return false;
+      const heldSince = this.seats[seatIdx]!.apiJoinedAtMs;
+      if (heldSince !== undefined && heldSince > joinedAtMs) return false;
       await this.vacateSeat(seatIdx);
       return true;
     });

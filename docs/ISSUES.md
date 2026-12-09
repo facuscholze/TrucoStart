@@ -1104,10 +1104,10 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
 
 ### ISSUE-055: las rutas internas de espectadores no llegan a su manejador
 
-- **Severidad:** Media si se confirma en la web (abrir o consultar la ventana de espectadores
-  contra un game-server real falla).
-- **Estado:** Abierto (2026-12-09). Visto durante ISSUE-046, leyendo `server.ts`, y reproducido con
-  un probe.
+- **Severidad:** Media (abrir o consultar la ventana de espectadores contra un game-server real
+  fallaba).
+- **Estado:** **Resuelto** (2026-12-09) en `fix/pre-m11a-2`. Visto durante ISSUE-046, leyendo
+  `server.ts`, y reproducido con un probe.
 - **Detalle:** `server.ts` prueba `tryHandleInternalProvisioningRoute` antes que
   `tryHandleInternalSpectatorRoute`. El primero atiende todo lo que empieza con `/internal/rooms`
   y responde 404 «Ruta interna inexistente» a lo que no reconoce, así que
@@ -1119,6 +1119,23 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
 - **A revisar:** el orden de los manejadores (o que el de aprovisionamiento devuelva `false` a lo
   que no es suyo), con un test por HTTP; y qué ven `spectator.controller.ts` y la web cuando la RPC
   falla.
+- **Reproducción:** `apps/api/src/modules/lobby/tests/http-provisioner-spectators.spec.ts` levanta el
+  game-server real en un puerto efímero y usa `HttpGameRoomProvisioner` de la API. Antes del
+  arreglo, «abre la ventana de espectadores y la consulta» y «la cierra» fallaban con «Fallo
+  actualizando espectadores en game-server (404): {"error":{"code":"NOT_FOUND","message":"Ruta
+  interna inexistente"}}».
+- **Resolución:** `tryHandleInternalProvisioningRoute` (`internal-provisioning-handler.ts`) atiende
+  sólo sus tres rutas (`POST /internal/rooms`, `DELETE /internal/rooms/:roomId` y
+  `DELETE /internal/rooms/:roomId/seats/:userId`) y devuelve `false` a las demás, así que
+  `/internal/rooms/:roomId/spectators` llega a su manejador. El `DELETE` de la sala exige un solo
+  segmento: antes tomaba cualquier `DELETE` bajo `/internal/rooms/`.
+- **Qué veía la API (inferido leyendo el código):** `SpectatorPolicyService.applyToGameServer` no
+  atrapa el error, así que pedir acceso, el ticket o cambiar la ventana respondía 500, y la
+  presencia mostraba 0 espectadores. Si el game-server está caído sigue siendo un 500, como las
+  demás RPC que no son best-effort.
+- **Verificación:** el mismo test pasa (3 tests, con `releaseSeat` y `deleteRoom` como control de
+  que las rutas del aprovisionamiento siguen respondiendo); la suite del game-server pasa (76
+  tests).
 
 ---
 
@@ -1138,8 +1155,10 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
 
 ### ISSUE-057: las invitaciones a amigos no excluyen mesas de matchmaking, torneo y liga
 
-- **Severidad:** Media si se confirma (mismo efecto que ISSUE-049).
-- **Estado:** Abierto (2026-12-09). Inferido leyendo el código durante ISSUE-049; no se reprodujo.
+- **Severidad:** Media (mismo efecto que ISSUE-049: alguien elige a su rival en una partida con
+  rating).
+- **Estado:** **Resuelto** (2026-12-09) en `fix/pre-m11a-2`. Inferido leyendo el código durante
+  ISSUE-049 y reproducido.
 - **Detalle:** `SocialService.createTableInvitation` y `acceptSocialTableInvitationTx` sólo
   excluyen la práctica. Quien está sentado en una mesa de matchmaking, torneo o liga con un asiento
   libre en `WAITING` puede invitar a un amigo, que se sienta.
@@ -1149,20 +1168,68 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
   `lobby.repository.ts:566`; además `canInviteFriends` (`WaitingRoomScreen.tsx:123`) muestra el botón
   en una mesa de matchmaking competitiva. Recomienda cerrarlo antes de M11a: excluir mesas con
   `joinCode` nulo en los dos lugares y en la web.
+- **Reproducción:** `apps/api/src/modules/lobby/tests/join-by-code-scope.spec.ts` (`expectFriendStaysOut`,
+  en matchmaking competitivo, matchmaking casual, cruce de torneo y partida de liga), con la API y
+  el game-server reales. Quien sigue sentado se hace amigo de otra cuenta y la invita. Antes del
+  arreglo, en los cuatro casos:
+  - `POST /v1/social/table-invitations` respondía `201` («expected 201 to be 409»).
+  - Una invitación pendiente de antes respondía `200` al aceptarla («expected 200 to be 404») y el
+    game-server sentaba al amigo: `table.state` con el amigo en el asiento 1.
+  - En la web, `apps/web/tests/table-leave-and-reload.spec.tsx`, «no la ofrece en una mesa que sentó
+    el sistema, aunque tenga un asiento libre», mostraba «Invitar amigos a esta mesa»
+    («expected <h2 …(1)></h2> to be null»).
+- **Resolución:** el detalle de la mesa dice cómo se llega a sus asientos en `entry`
+  (`TableEntrySchema` en `@truco/shared`): `BY_CODE` para las mesas del lobby y los desafíos,
+  `SYSTEM_ASSIGNED` para matchmaking, torneos y ligas. `createTableWithSeatsTx` recibe `entry` en
+  lugar de `withJoinCode`, y `tableEntryAccess` (`lobby-row-mapper.ts`) lo lee de la fila, con el
+  código sólo en la variante `BY_CODE`. De `entry` salen el código, el enlace y ahora la invitación
+  a amigos:
+  - `SocialService.createTableInvitation` responde `409 INVALID_STATE` (`TABLE_NOT_INVITABLE`), como
+    `POST /v1/tables/:id/invite`.
+  - `acceptSocialTableInvitationTx` cancela la invitación pendiente y la aceptación responde `404`
+    («La invitación ya no está disponible»).
+  - `canInviteFriends` (`WaitingRoomScreen.tsx`) exige `entry === 'BY_CODE'`.
+- **Verificación:** `join-by-code-scope.spec.ts` pasa (5 tests, con una mesa del lobby de control
+  que sigue aceptando la invitación a un amigo); `table-leave-and-reload.spec.tsx` pasa (7 tests);
+  las suites de `lobby`, `social`, `openapi`, `matchmaking` y la paridad de `openapi.v1.json` pasan
+  (83 tests).
 
 ---
 
 ### ISSUE-058: volver a entrar antes de que llegue la liberación deja al jugador afuera del game-server
 
 - **Severidad:** Baja (sólo con varias pestañas; recargar lo arregla).
-- **Estado:** Abierto (2026-12-09). Medido en la revisión independiente de `fix/pre-m11a` con un
-  probe del game-server en memoria (`reentry-race.probe.ts`).
+- **Estado:** **Resuelto** (2026-12-09) en `fix/pre-m11a-2`. Medido en la revisión independiente de
+  `fix/pre-m11a` con un probe del game-server en memoria (`reentry-race.probe.ts`).
 - **Detalle:** B sale con «Salir» y vuelve a hacer `table.join` desde otra pestaña antes de que
   llegue `DELETE /internal/rooms/:roomId/seats/:userId`. La RPC libera el asiento nuevo
   (`released: true`), la pestaña nueva no recibe nada y su `table.ready` responde `FORBIDDEN`. La
   API conserva la fila nueva de `table_seats`.
 - **A revisar:** que la RPC lleve el asiento o el `joinedAt` borrado y el game-server libere sólo si
   coincide.
+- **Reproducción:** `apps/api/src/modules/lobby/tests/leave-reentry-race.spec.ts`, «la liberación
+  vieja no saca a quien ya volvió a sentarse», con la API y el game-server reales. Un
+  `GameRoomProvisioner` de test retiene la RPC de «Salir» hasta que la segunda pestaña volvió a
+  entrar con el código y se sentó. Antes del arreglo la API lo tenía sentado (`mySeat` 1) y el
+  `table.ready` de la segunda pestaña respondía
+  `{"code":"FORBIDDEN","message":"No pertenecés a esta sala"}` («expected 'error' to be
+  'table.state'»).
+- **Resolución (adenda de ADR-042 en `DECISIONS.md`):**
+  - `playerRoomGrant` lleva `joinedAtMs`, el `joined_at` de la fila de `table_seats` que respalda el
+    permiso. `seat-ticket` lo firma y el game-server lo guarda en el asiento (`apiJoinedAtMs`) al
+    sentar a la cuenta o al recibir una pestaña nueva con permiso para el mismo asiento.
+  - `DELETE /internal/rooms/:roomId/seats/:userId` lleva en el cuerpo firmado el `joinedAtMs` de la
+    fila borrada (`SeatReleaseRequestSchema`; sin él responde 400). `releaseSeatFreedByApi` no vacía
+    el asiento si lo respalda una fila posterior y responde `released: false`. Un asiento sin
+    `joinedAtMs` (entrada sin permiso, bots o snapshots anteriores) se libera como antes.
+  - Despliegue: API y game-server tienen que salir juntos. Un ticket con permiso firmado por la API
+    anterior no trae `joinedAtMs` y el game-server lo rechaza hasta que vence (60 s); la RPC de la
+    API anterior recibe 400 y se descarta como cualquier fallo de `releaseSeat` (ISSUE-059).
+- **Verificación:** el mismo test pasa. `apps/game-server/tests/release-seat.spec.ts` suma tres
+  casos sobre la RPC (fila posterior: no libera y la pestaña nueva marca listo; fila anterior: libera;
+  sin `joinedAtMs`: 400 sin tocar el asiento) y pasa con `room-admission.spec.ts` (19 tests). Las
+  suites de `lobby`, `social`, `spectators`, `matchmaking`, `openapi` y la paridad de
+  `openapi.v1.json` pasan (95 tests).
 
 ---
 
@@ -1218,3 +1285,16 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
     (`TournamentsView.tsx`), aunque la API también acepta `IN_PROGRESS`.
 - **A revisar:** una acción del panel para definir una partida de liga con motivo y auditoría, y
   mostrar el formulario de torneos también con el cruce `IN_PROGRESS`.
+
+---
+
+### ISSUE-070: el desafío entre amigos arma su mesa por fuera de `createTableWithSeatsTx`
+
+- **Severidad:** Baja (deuda; una colisión de código es muy improbable).
+- **Estado:** Abierto (2026-12-09). Visto durante ISSUE-057, leyendo el código; no se reprodujo.
+- **Detalle:** `acceptSocialChallengeAndCreateTableTx` (`lobby.repository.ts`) inserta la mesa con
+  `generateJoinCode()` sin el reintento por código repetido de `createTableWithSeatsTx`: una
+  colisión con `tables.join_code` (único) terminaría en 500. Tampoco pasa por `entry`: la mesa es
+  `BY_CODE` sólo porque tiene código.
+- **A revisar:** que el desafío cree la mesa con `createTableWithSeatsTx` y `entry: 'BY_CODE'`
+  dentro de su transacción.

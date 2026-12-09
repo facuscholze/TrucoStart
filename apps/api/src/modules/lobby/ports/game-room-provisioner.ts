@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import {
   buildSignedInternalRpcHeaders,
   type RoomProvisionSpec,
+  type SeatReleaseRequest,
   type SpectatorAccessReason,
 } from '@truco/shared';
 
@@ -17,7 +18,8 @@ export interface SpectatorAccessSpec {
 export interface GameRoomProvisioner {
   provisionRoom(spec: RoomProvisionSpec): Promise<void>;
   deleteRoom(roomId: string): Promise<void>;
-  releaseSeat(roomId: string, userId: string): Promise<void>;
+  /** Libera el asiento que respaldaba la fila de `table_seats` con ese `joined_at` (ISSUE-058). */
+  releaseSeat(roomId: string, userId: string, joinedAtMs: number): Promise<void>;
   /** Abre o cierra la ventana de espectadores de una sala. No falla si la sala no existe. */
   setSpectatorAccess(roomId: string, spec: SpectatorAccessSpec): Promise<void>;
   /** Presencia de espectadores. `null` si la sala no existe del otro lado. */
@@ -181,19 +183,25 @@ export class HttpGameRoomProvisioner implements GameRoomProvisioner {
     };
   }
 
-  async releaseSeat(roomId: string, userId: string): Promise<void> {
+  async releaseSeat(roomId: string, userId: string, joinedAtMs: number): Promise<void> {
     const path = `/internal/rooms/${encodeURIComponent(roomId)}/seats/${encodeURIComponent(userId)}`;
+    const body: SeatReleaseRequest = { joinedAtMs };
+    const rawBody = JSON.stringify(body);
     const rpcHeaders = buildSignedInternalRpcHeaders(
       {
         method: 'DELETE',
         path,
         timestampMs: this.nowFn(),
         nonce: randomBytes(16).toString('base64url'),
-        rawBody: '',
+        rawBody,
       },
       this.internalSecret,
     );
-    const res = await fetch(`${this.baseUrl}${path}`, { method: 'DELETE', headers: rpcHeaders });
+    const res = await fetch(`${this.baseUrl}${path}`, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json', ...rpcHeaders },
+      body: rawBody,
+    });
     if (!res.ok) {
       const text = await res.text();
       throw new Error(`Fallo liberando el asiento en game-server (${res.status}): ${text}`);

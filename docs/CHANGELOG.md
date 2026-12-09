@@ -31,6 +31,32 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
   El cuadro de la web lo usa para saber si el ganador es un equipo o una cuenta, en lugar de
   deducirlo de los ids nulos.
 
+## [Unreleased] — 2026-12-09 (antes de M11a: invitaciones a amigos y game-server)
+
+### Corregido
+
+- Quien sale con «Salir» y vuelve a entrar desde otra pestaña antes de que la liberación llegue al
+  game-server sigue sentado. Antes la liberación vieja lo sacaba y su `table.ready` respondía
+  `FORBIDDEN` hasta recargar (ISSUE-058).
+- Abrir, cerrar o consultar la ventana de espectadores funciona contra un game-server real. Las RPC
+  `/internal/rooms/:roomId/spectators` respondían 404 porque el manejador del aprovisionamiento se
+  quedaba con toda ruta bajo `/internal/rooms` (ISSUE-055).
+
+### Seguridad
+
+- Nadie invita a un amigo a una mesa de matchmaking, torneo o liga: la API rechaza la invitación,
+  una pendiente de antes se cancela al aceptarla y la sala de espera no ofrece «Invitar amigos a
+  esta mesa» (ISSUE-057).
+
+### API
+
+- El detalle de la mesa trae `entry` (`BY_CODE` | `SYSTEM_ASSIGNED`).
+  `POST /v1/social/table-invitations` responde `409 INVALID_STATE` (`TABLE_NOT_INVITABLE`) en una
+  mesa `SYSTEM_ASSIGNED`.
+- `playerRoomGrant` del ticket de asiento trae `joinedAtMs`, y la RPC interna
+  `DELETE /internal/rooms/:roomId/seats/:userId` exige `{ "joinedAtMs" }` en el cuerpo firmado
+  (ISSUE-058). API y game-server se despliegan juntos.
+
 ## [Unreleased] — 2026-12-09 (antes de M11a: «Salir», ingreso por código y apodos de la liga)
 
 ### Corregido

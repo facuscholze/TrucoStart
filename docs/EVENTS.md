@@ -18,7 +18,7 @@
     }
     ```
   - Si falta el token, la firma no coincide o `exp <= now`, el handshake se rechaza con `Error("UNAUTHORIZED")` antes de abrir la sesión WS.
-  - Campo opcional `playerRoomGrant` (ADR-042): id de la sala en la que la API comprobó que la cuenta tiene asiento. Lo firma sólo `POST /v1/tables/:id/seat-ticket`. El ticket común de `POST /v1/auth/ws-ticket` no lo trae.
+  - Campo opcional `playerRoomGrant` (ADR-042): `{ roomId, seat }`, la sala y el asiento que la cuenta ocupa en `table_seats`. Lo firma sólo `POST /v1/tables/:id/seat-ticket`, cuando responde `access: "SEAT_GRANT"`. El ticket común de `POST /v1/auth/ws-ticket` no lo trae, ni el de `seat-ticket` con `access: "OPEN_TABLE"` o `"PREVIOUS_SEAT"` (ISSUE-041).
 
 ---
 
@@ -65,7 +65,9 @@ Cuando se supera cualquier límite, el servidor responde `type: "error"` con `co
 
 Une al usuario autenticado a una sala (o la inicializa si es el primer ocupante). Verifica que el usuario no tenga otra sala activa (`CONFLICT` en caso contrario).
 
-Admisión (ADR-042): la API aprovisiona cada sala con `admission`. En una sala `GRANT_REQUIRED` (toda mesa privada: invitación, torneo, liga, práctica, matchmaking y desafío) sólo se sienta alguien nuevo si su ticket trae `playerRoomGrant` igual al `roomId`. Sin él, responde `error` con `code: "NOT_FOUND"` y el mismo mensaje que un `roomId` inexistente, antes de cualquier otro chequeo, así no confirma que la mesa existe. Quien ya tiene asiento en la sala vuelve a entrar con cualquier ticket de jugador, así que la reconexión no cambia. Las mesas públicas son `OPEN` y sientan a cualquier ticket de jugador. Un ticket de espectador nunca se sienta.
+Admisión (ADR-042): la API aprovisiona cada sala con `admission`, el valor guardado en `tables.admission`; la base rechaza una mesa privada `OPEN` (ISSUE-041). En una sala `GRANT_REQUIRED` (toda mesa privada: invitación, torneo, liga, práctica, matchmaking y desafío) sólo se sienta alguien nuevo si su ticket trae `playerRoomGrant.roomId` igual al `roomId`. Sin él, responde `error` con `code: "NOT_FOUND"` y el mismo mensaje que un `roomId` inexistente, antes de cualquier otro chequeo, así no confirma que la mesa existe. Quien ya tiene asiento en la sala vuelve a entrar con cualquier ticket de jugador, así que la reconexión no cambia. Las mesas públicas son `OPEN` y sientan a cualquier ticket de jugador. Un ticket de espectador nunca se sienta.
+
+Asiento (ISSUE-040): con `playerRoomGrant` de la sala, el jugador entra exactamente en `playerRoomGrant.seat`, en cualquier modo de admisión, y el equipo sale de ese asiento. Un `preferredSeat` distinto responde `FORBIDDEN`. Si el asiento está ocupado por otra cuenta o no existe en la mesa, responde `CONFLICT`. Sin permiso (sólo en salas `OPEN`), toma `preferredSeat` si está libre o el primer asiento libre.
 
 ```json
 {
@@ -79,7 +81,7 @@ Admisión (ADR-042): la API aprovisiona cada sala con `admission`. En una sala `
 
 ### `table.leave`
 
-Retira al jugador de la sala. Si la sala está `WAITING`, libera el asiento; si está `IN_GAME`, aplica abandono inmediato (`SYSTEM_ABANDON`) otorgando la partida al equipo rival.
+Retira al jugador de la sala. Si la sala está `WAITING`, libera el asiento; si está `IN_GAME`, aplica abandono inmediato (`SYSTEM_ABANDON`) otorgando la partida al equipo rival. En la sala de un cruce de torneo o de una partida de liga, la API conserva el asiento asignado en `table_seats`: la cuenta vuelve a pedir `seat-ticket` y se sienta en el mismo asiento (ISSUE-042).
 
 ```json
 { "roomId": "mesa-2v2-amigos" }
@@ -249,7 +251,7 @@ Las notificaciones se guardan por usuario y se leen con `/v1/social/notification
 `apps/game-server` **nunca escribe en PostgreSQL** (`ADR-017`). Publica eventos validados con `MatchLifecycleEventSchema` en la cola BullMQ `truco-match-lifecycle` consumidos por `MatchPersistenceService` en `apps/api`:
 
 1. `match.started` (mesas normales): marca `tables.status = 'IN_GAME'` y actualiza `/lobby` si la mesa es pública. La práctica no emite este evento y conserva la mesa privada fuera del lobby.
-2. `table.seatVacated`: libera asiento inactivo en `WAITING` (transfiriendo propiedad o cerrando mesa huérfana).
+2. `table.seatVacated`: libera asiento inactivo en `WAITING` (transfiriendo propiedad o cerrando mesa huérfana). En la mesa de un cruce de torneo o de una partida de liga no cambia nada: el asiento lo asignó la competencia y la mesa sigue abierta (ISSUE-042).
 3. `match.completed`: ejecuta una **única transacción PostgreSQL** idempotente por `matchId` que inserta `matches`, `match_players` y `match_events` y desactiva `table_seats.is_active`. En mesas normales también marca `tables.status = 'FINISHED'`; en práctica conserva el estado privado/efímero para permitir revancha, pero libera el candado de mesa activa.
 4. `room.expired`: el `game-server` destruyó la sala por inactividad (`IDLE_ROOM_TTL_MS`, `10 min` por defecto, barrido cada `IDLE_ROOM_SWEEP_MS`). `apps/api` deja la fila consistente: `WAITING`/`IN_GAME` -> `CLOSED` y `FINISHED` se conserva, ambos con `closedReason = 'IDLE_TIMEOUT'`, desactivando además todos los asientos y removiendo la mesa del `/lobby`. Una sala con al menos un socket conectado nunca se barre.
 

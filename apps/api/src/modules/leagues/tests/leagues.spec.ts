@@ -813,7 +813,11 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
     const first = await service.completeByRoom({
       roomId: match.roomId!,
       matchId: realMatchId,
-      winnerTeam: 0,
+      winnerUserIds: [match.homeUserId],
+      teamScoreByUserId: new Map([
+        [match.homeUserId, 30],
+        [match.awayUserId, 21],
+      ]),
       endedAt: new Date(clockMs),
     });
     expect(first).toBe(true);
@@ -821,7 +825,11 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
     const second = await service.completeByRoom({
       roomId: match.roomId!,
       matchId: realMatchId,
-      winnerTeam: 1,
+      winnerUserIds: [match.awayUserId],
+      teamScoreByUserId: new Map([
+        [match.homeUserId, 21],
+        [match.awayUserId, 30],
+      ]),
       endedAt: new Date(clockMs),
     });
     expect(second).toBe(false);

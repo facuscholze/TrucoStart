@@ -5,8 +5,8 @@ export interface CompletedMatchInfo {
   /** Sala (= tabla) donde se jugó; es la misma que el torneo guardó en su cruce. */
   readonly roomId: string;
   readonly matchId: string;
-  /** 0 = local, 1 = visitante, igual que el resultado persistido de la partida. */
-  readonly winnerTeam: number;
+  readonly winnerUserIds: readonly string[];
+  readonly teamScoreByUserId: ReadonlyMap<string, number>;
   readonly endedAt: Date;
 }
 

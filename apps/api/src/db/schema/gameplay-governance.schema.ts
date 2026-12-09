@@ -1,7 +1,8 @@
-import type { GameMode, MatchOutcome, RulesetCode } from '@truco/shared';
+import type { GameMode, MatchOutcome, RoomAdmission, RulesetCode } from '@truco/shared';
 import { desc, sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   doublePrecision,
   index,
   integer,
@@ -47,6 +48,7 @@ export const tablesTable = pgTable(
       .$type<'PUBLIC' | 'PRIVATE'>()
       .notNull()
       .default('PUBLIC'),
+    admission: varchar('admission', { length: 16 }).$type<RoomAdmission>().notNull(),
     joinCode: varchar('join_code', { length: 12 }).unique(),
     status: varchar('status', { length: 16 }).notNull().default('WAITING'),
     closedReason: varchar('closed_reason', { length: 32 }),
@@ -67,6 +69,11 @@ export const tablesTable = pgTable(
     index('tables_status_expires_idx').on(t.status, t.expiresAt),
     index('tables_status_updated_idx').on(t.status, t.updatedAt),
     index('tables_lobby_listing_idx').on(t.visibility, t.status, t.mode, desc(t.createdAt)),
+    check('tables_admission_chk', sql`${t.admission} IN ('OPEN','GRANT_REQUIRED')`),
+    check(
+      'tables_private_admission_chk',
+      sql`${t.visibility} <> 'PRIVATE' OR ${t.admission} = 'GRANT_REQUIRED'`,
+    ),
   ],
 );
 

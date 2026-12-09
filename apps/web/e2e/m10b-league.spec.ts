@@ -190,6 +190,29 @@ async function stepTurn(page: Page): Promise<boolean> {
   return false;
 }
 
+async function foldTurn(page: Page): Promise<boolean> {
+  const fold = page.getByRole('button', { name: messagesEsAr.mesa.foldHandCta, exact: true });
+  if (
+    (await fold
+      .first()
+      .isVisible()
+      .catch(() => false)) &&
+    (await fold
+      .first()
+      .isEnabled()
+      .catch(() => false))
+  ) {
+    await fold
+      .first()
+      .click({ timeout: 3_000 })
+      .catch(() => undefined);
+    return true;
+  }
+  return stepTurn(page);
+}
+
+type CrossingPlan = 'home-first' | 'away-first-away-wins';
+
 /**
  * Deja que dos clientes jueguen hasta que uno gane, turno a turno y en paralelo.
  *
@@ -197,7 +220,8 @@ async function stepTurn(page: Page): Promise<boolean> {
  * partida puede llegar por WebSocket un instante después del último clic y sin esa espera la
  * prueba fallaba por carrera, no por producto.
  */
-async function playMatch(home: Player, away: Player): Promise<'home' | 'away'> {
+async function playMatch(home: Player, away: Player, plan: CrossingPlan): Promise<'home' | 'away'> {
+  const homeTurn = plan === 'away-first-away-wins' ? foldTurn : stepTurn;
   const resultHeading = (page: Page) =>
     page.getByRole('heading', { name: /Ganamos la partida|Se nos escapó esta vuelta/i }).first();
 
@@ -210,7 +234,7 @@ async function playMatch(home: Player, away: Player): Promise<'home' | 'away'> {
       ),
     );
     if (done[0] || done[1]) break;
-    await Promise.all([stepTurn(home.page), stepTurn(away.page)]);
+    await Promise.all([homeTurn(home.page), stepTurn(away.page)]);
     await home.page.waitForTimeout(120);
   }
 
@@ -404,11 +428,13 @@ test.describe('M10b — liga real de 4 jugadores', () => {
         return found;
       };
 
-      // Cada cruce se juega en la mesa, entrando desde «mi próxima partida de liga».
-      for (const match of matches) {
+      const plans: readonly CrossingPlan[] = ['away-first-away-wins', 'home-first'];
+      const results: Array<{ winner: Player; loser: Player }> = [];
+      for (const [index, match] of matches.entries()) {
+        const plan = plans[index]!;
         const home = playerById(match.homeUserId);
         const away = playerById(match.awayUserId);
-        for (const player of [home, away]) {
+        for (const player of plan === 'home-first' ? [home, away] : [away, home]) {
           await player.page.goto(`${WEB}/ligas/${leagueId}`);
           const enter = player.page.getByRole('button', { name: /Entrar a la mesa/i }).first();
           await enter.waitFor({ timeout: 60_000 });
@@ -423,7 +449,33 @@ test.describe('M10b — liga real de 4 jugadores', () => {
         for (const player of [home, away]) {
           await waitForHand(player.page, `${WEB}/mesa/${match.roomId}`);
         }
-        await playMatch(home, away);
+        const wonAtTable = await playMatch(home, away, plan);
+        if (plan === 'away-first-away-wins') {
+          expect(wonAtTable, 'el visitante ganó en la mesa').toBe('away');
+        }
+        results.push(
+          wonAtTable === 'home' ? { winner: home, loser: away } : { winner: away, loser: home },
+        );
+      }
+
+      for (const { winner, loser } of results) {
+        for (const [player, wins] of [
+          [winner, '1'],
+          [loser, '0'],
+        ] as const) {
+          await player.page.goto(`${WEB}/ligas/${leagueId}`);
+          const myRow = player.page
+            .getByRole('table', { name: /Tabla de posiciones de la liga/ })
+            .locator('tr[aria-current="true"]');
+          await expect(
+            myRow.getByRole('cell').nth(3),
+            `partidas ganadas de ${player.nickname} en su fila de la tabla`,
+          ).toHaveText(wins, { timeout: 60_000 });
+          await expect(
+            player.page.getByText(`Ganó ${winner.nickname} `),
+            `«Mis partidas» de ${player.nickname} acredita la partida a ${winner.nickname}`,
+          ).toBeVisible();
+        }
       }
 
       // La tabla se movió: dos ganadores con 3 puntos y dos con 0.

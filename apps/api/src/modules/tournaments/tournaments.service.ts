@@ -1340,7 +1340,7 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
     // Los asientos de la mesa salen del lado del cruce: en 1v1 es una persona por lado;
     // en 2v2 son los integrantes de cada equipo, intercalados (`seat % 2 === team`) como
     // espera el motor con N asientos.
-    const seats: Array<{ userId: string; nickname: string; seat: number; team: number }> = [];
+    const seats: Array<{ userId: string; nickname: string; seat: number }> = [];
     if (input.tournament.mode === '2v2') {
       const teamIds = [input.match.homeTeamId, input.match.awayTeamId].filter(
         (id): id is string => id !== null,
@@ -1356,7 +1356,6 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
             userId: member.userId,
             nickname: nicknames.get(member.userId) ?? member.nickname,
             seat: seatForTeamMember(team, index),
-            team,
           });
         });
       }
@@ -1368,7 +1367,6 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
           userId,
           nickname: nicknames.get(userId) ?? 'Jugador',
           seat: index,
-          team: index,
         });
       });
     }
@@ -1376,11 +1374,12 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
     const ownerId = seats[0]!.userId;
     const roomId = generateUuidV7(input.now.getTime());
 
-    await this.lobbyRepository.createTableWithSeatsTx({
+    const aggregate = await this.lobbyRepository.createTableWithSeatsTx({
       tableId: roomId,
       ownerId,
       mode: input.tournament.mode,
       visibility: 'PRIVATE',
+      admission: 'GRANT_REQUIRED',
       rulesetId: rulesetRow.id,
       rulesetCode: input.tournament.rulesetCode,
       targetScore: input.tournament.targetScore === 15 ? 15 : 30,
@@ -1396,8 +1395,8 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
       await this.provisioner.provisionRoom({
         roomId,
         mode: input.tournament.mode,
-        visibility: 'PRIVATE',
-        admission: 'GRANT_REQUIRED',
+        visibility: aggregate.row.visibility,
+        admission: aggregate.row.admission,
         rulesetCode: input.tournament.rulesetCode,
         ruleset: ruleset as unknown as Record<string, unknown>,
         targetScore: input.tournament.targetScore === 15 ? 15 : 30,
@@ -1741,18 +1740,10 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
     return true;
   }
 
-  /**
-   * Cierra el cruce de torneo que corresponde a una sala, a partir del resultado real de la
-   * partida. Es el puente entre `match.completed` y la llave.
-   *
-   * Devuelve `false` sin tocar nada si la sala no es de un torneo, si el cruce ya estaba
-   * cerrado o si el ganador no es uno de los dos jugadores del cruce. El avance queda
-   * idempotente por `matchId` a través de `completeMatchByGame`.
-   */
   async completeByRoom(input: {
     readonly roomId: string;
     readonly matchId: string;
-    readonly winnerTeam: number;
+    readonly winnerUserIds: readonly string[];
     readonly endedAt: Date;
   }): Promise<boolean> {
     const match = await this.repository.findMatchByRoomId(input.roomId);
@@ -1762,11 +1753,17 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
     const tournament = await this.repository.findById(match.tournamentId);
     if (!tournament) return false;
 
+    const won = (userIds: readonly string[]) =>
+      userIds.some((userId) => input.winnerUserIds.includes(userId));
+
     if (tournament.mode === '2v2') {
-      // En 2v2 el resultado de la mesa es del equipo (0 = local, 1 = visitante), el
-      // mismo reparto de asientos que armó el aprovisionamiento. Los dos integrantes
-      // del equipo ganador avanzan y cobran; el equipo perdedor queda eliminado.
-      const winnerTeamId = input.winnerTeam === 0 ? match.homeTeamId : match.awayTeamId;
+      const members = await this.repository.listTeamMembers(tournament.id);
+      const membersOf = (teamId: string | null) =>
+        members.filter((member) => member.teamId === teamId).map((member) => member.userId);
+      const homeWon = won(membersOf(match.homeTeamId));
+      const awayWon = won(membersOf(match.awayTeamId));
+      if (homeWon === awayWon) return false;
+      const winnerTeamId = homeWon ? match.homeTeamId : match.awayTeamId;
       if (!winnerTeamId) return false;
       return this.completeTeamMatch({
         tournamentMatchId: match.id,
@@ -1776,9 +1773,10 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
       });
     }
 
-    // El equipo 0 es el local del cruce y el 1 el visitante: es cómo se armaron los
-    // asientos al aprovisionar la sala.
-    const winnerUserId = input.winnerTeam === 0 ? match.homeUserId : match.awayUserId;
+    const homeWon = match.homeUserId !== null && won([match.homeUserId]);
+    const awayWon = match.awayUserId !== null && won([match.awayUserId]);
+    if (homeWon === awayWon) return false;
+    const winnerUserId = homeWon ? match.homeUserId : match.awayUserId;
     if (!winnerUserId) return false;
     return this.completeMatchByGame({
       tournamentMatchId: match.id,

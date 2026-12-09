@@ -13,14 +13,16 @@ import type {
   TableVisibility,
 } from '@truco/shared';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { type AppDatabase, DRIZZLE_DB } from '../../db/database.provider.js';
+import { type AppDatabase, type AppTransaction, DRIZZLE_DB } from '../../db/database.provider.js';
 import {
+  leagueMatchesTable,
   matchEventsTable,
   matchesTable,
   matchPlayersTable,
   ratingSeasonsTable,
   tableSeatsTable,
   tablesTable,
+  tournamentMatchesTable,
   usersTable,
 } from '../../db/schema/index.js';
 import { resolveRuleSetByCode } from './lobby.config.js';
@@ -187,6 +189,7 @@ export class MatchPersistenceService implements OnApplicationBootstrap, OnApplic
         .for('update');
       const tableRow = locked[0];
       if (!tableRow || tableRow.status !== 'WAITING') return null;
+      if (await seatAssignedByCompetition(tx, tableRow.id)) return null;
 
       await tx
         .delete(tableSeatsTable)
@@ -469,7 +472,10 @@ export class MatchPersistenceService implements OnApplicationBootstrap, OnApplic
         .complete({
           roomId: committed.tableId,
           matchId: event.matchId,
-          winnerTeam: event.winnerTeam,
+          winnerUserIds: event.players
+            .filter((player) => player.team === event.winnerTeam)
+            .map((player) => player.userId),
+          teamScoreByUserId: new Map(event.players.map((player) => [player.userId, player.score])),
           endedAt: new Date(event.endedAtMs),
         })
         .catch((error: unknown) => {
@@ -496,4 +502,19 @@ export class MatchPersistenceService implements OnApplicationBootstrap, OnApplic
     // processMatch uses the rating_jobs primary key as its transactional idempotency guard.
     if (committed?.isCompetitive) await this.ratingsService.processMatch(committed.matchId);
   }
+}
+
+async function seatAssignedByCompetition(tx: AppTransaction, tableId: string): Promise<boolean> {
+  const [tournamentMatch] = await tx
+    .select({ id: tournamentMatchesTable.id })
+    .from(tournamentMatchesTable)
+    .where(eq(tournamentMatchesTable.roomId, tableId))
+    .limit(1);
+  if (tournamentMatch) return true;
+  const [leagueMatch] = await tx
+    .select({ id: leagueMatchesTable.id })
+    .from(leagueMatchesTable)
+    .where(eq(leagueMatchesTable.roomId, tableId))
+    .limit(1);
+  return leagueMatch !== undefined;
 }

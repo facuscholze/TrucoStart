@@ -4,6 +4,69 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-07 (asiento y marcador de los cruces de torneo y liga)
+
+### Corregido
+
+- `table.leave` antes de empezar ya no borra el asiento de un cruce de torneo o de una partida de
+  liga, ni cierra la mesa si salen todos. La cuenta vuelve con `seat-ticket` a su asiento mientras
+  el cruce siga pendiente. Las mesas del lobby siguen liberando el asiento (ISSUE-042).
+- La partida de liga guarda el marcador real de la mesa en vez de 30 a 0. La tabla vuelve a
+  desempatar por diferencia de tantos y por tantos a favor; antes decidía el número de inscripción
+  (ISSUE-043).
+- El cuadro de un torneo 2v2 marca como ganador al equipo que ganó el cruce. Antes comparaba
+  cuentas que en 2v2 llegan nulas: decía «Ganó» el equipo local y marcaba a los dos equipos como
+  ganadores.
+
+### Pruebas
+
+- Los E2E de torneo 1v1, torneo 2v2 y liga juegan un cruce con el visitante entrando primero a la
+  mesa y el local yéndose al mazo en cada mano, así gana el visitante (ISSUE-040). Cada cruce se
+  comprueba en la pantalla: el cuadro dice «Ganó» quien ganó en la mesa, la tabla del torneo pone
+  primero al campeón y la tabla de la liga suma la partida al ganador.
+
+## [Unreleased] — 2026-12-07 (endurecimientos del ticket de asiento)
+
+### Seguridad
+
+- `POST /v1/tables/:id/seat-ticket` cobra el cupo de tickets de WebSocket antes de leer la mesa: un
+  404 también lo consume y el pedido que lo excede responde 429 sin consultar la base (ISSUE-041).
+- La base rechaza una mesa privada con admisión `OPEN` (`tables_private_admission_chk`), y el
+  aprovisionamiento lee la admisión guardada en la mesa (ISSUE-041).
+
+### Corregido
+
+- La web ya no cae al ticket común cuando falla el ticket de asiento. Reintenta sólo las fallas
+  transitorias (red, plazo de 5 s o 5xx), hasta 4 intentos con esperas de 250, 500 y 1000 ms. Un
+  rechazo de la API corta enseguida y deja la mesa desconectada con aviso (ISSUE-041).
+
+### Agregado
+
+- `access` en la respuesta de `seat-ticket`: `SEAT_GRANT`, `OPEN_TABLE` o `PREVIOUS_SEAT`. La API
+  confirma cuándo la mesa no pide permiso: mesa `OPEN` sin asiento, o quien estuvo sentado después
+  de la partida, que reconecta a su asiento para la revancha.
+- Migración `0016_issue041_table_admission`: `tables.admission` (`OPEN` | `GRANT_REQUIRED`), sin
+  valor por omisión, completada según la visibilidad de cada mesa.
+
+## [Unreleased] — 2026-12-07 (asiento asignado y resultados por cuenta)
+
+### Corregido
+
+- Torneos y ligas acreditan el resultado a la cuenta que ganó en la mesa. Antes, si el visitante se
+  sentaba primero, el cuadro, la tabla, los premios y los ascensos iban al perdedor, y en 2v2 los
+  equipos de la mesa quedaban mixtos (ISSUE-040, adenda de ADR-042).
+- El matchmaking competitivo 2v2 sienta a cada jugador en un asiento de su equipo: el reparto
+  parejo que elegía se perdía al sentar por orden de cola.
+- En la mesa de seis, el asiento que se libera antes de empezar conserva su equipo y la mesa puede
+  arrancar. El alta por invitación a una mesa existente guarda el equipo del asiento.
+
+### Cambiado
+
+- `playerRoomGrant` es `{ roomId, seat }`: el permiso de asiento lleva el asiento de `table_seats` y
+  el game-server sienta exactamente ahí. Un `preferredSeat` distinto responde `FORBIDDEN`; un asiento
+  ocupado o fuera de la mesa, `CONFLICT`.
+- `MatchCompletionBridge` pasa `winnerUserIds` en vez de `winnerTeam`.
+
 ## [Unreleased] — 2026-12-06 (admisión a mesas privadas)
 
 ### Seguridad

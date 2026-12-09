@@ -2497,6 +2497,26 @@
           }
         }
       },
+      "SeatTicketResponse": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "minLength": 20
+          },
+          "expiresAt": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "access": {
+            "type": "string",
+            "enum": ["SEAT_GRANT", "OPEN_TABLE", "PREVIOUS_SEAT"]
+          }
+        },
+        "required": ["ticket", "expiresAt", "access"],
+        "additionalProperties": false
+      },
       "RankingPeriod": {
         "type": "string",
         "enum": ["GLOBAL", "WEEKLY", "MONTHLY"]
@@ -10782,8 +10802,8 @@
     "/tables/{id}/seat-ticket": {
       "post": {
         "tags": ["Lobby"],
-        "summary": "Emitir el ticket de WebSocket con permiso de asiento en esta mesa (ADR-042)",
-        "description": "Mismo ticket que /auth/ws-ticket más `playerRoomGrant` con el id de la mesa. Sólo se emite a quien ocupa un asiento activo. Las mesas privadas no sientan sin este permiso.",
+        "summary": "Emitir el ticket de WebSocket para sentarse en esta mesa (ADR-042, ISSUE-041)",
+        "description": "Mismo ticket que /auth/ws-ticket y mismo cupo, cobrado antes de leer la mesa. `access` dice qué confirmó la API: `SEAT_GRANT` (asiento activo en table_seats; el ticket lleva `playerRoomGrant` con la mesa y el asiento, y el game-server sienta exactamente ahí), `OPEN_TABLE` (mesa OPEN sin asiento; el ticket no lleva permiso porque la sala no lo pide) o `PREVIOUS_SEAT` (el asiento se desactivó al terminar la partida; el ticket no lleva permiso y el game-server reconecta a la cuenta en su asiento si la sala sigue viva). Cualquier otra cuenta recibe el mismo 404 que una mesa inexistente.",
         "security": [
           {
             "accessCookie": []
@@ -10806,13 +10826,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WsTicketResponse"
+                  "$ref": "#/components/schemas/SeatTicketResponse"
                 }
               }
             }
           },
           "404": {
-            "description": "La mesa no existe o la cuenta no tiene asiento en ella",
+            "description": "La mesa no existe o la cuenta no tiene ni tuvo asiento en ella",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Se agotó el cupo de tickets de WebSocket de la cuenta o de la IP",
             "content": {
               "application/json": {
                 "schema": {

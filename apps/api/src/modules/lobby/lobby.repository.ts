@@ -4,6 +4,7 @@ import {
   teamForSeat,
   type GameMode,
   type ListTablesQuery,
+  type RoomAdmission,
   type RulesetCode,
   type TableVisibility,
   generateUuidV7,
@@ -33,7 +34,6 @@ export interface InitialSeatParticipant {
   readonly userId: string;
   readonly nickname: string;
   readonly seat: number;
-  readonly team: number;
 }
 
 export type LeaveTableOutcome =
@@ -101,6 +101,7 @@ export class LobbyRepository {
     readonly ownerId: string;
     readonly mode: GameMode;
     readonly visibility: TableVisibility;
+    readonly admission: RoomAdmission;
     readonly rulesetId: string;
     readonly rulesetCode: RulesetCode;
     readonly targetScore: 15 | 30;
@@ -153,6 +154,7 @@ export class LobbyRepository {
             florEnabled: input.florEnabled,
             turnTimeoutMs: input.turnTimeoutMs,
             visibility: input.visibility,
+            admission: input.admission,
             joinCode,
             status: 'WAITING',
             isPractice: input.isPractice ?? false,
@@ -174,7 +176,7 @@ export class LobbyRepository {
         const seatValues = input.participants.map((p) => ({
           tableId: input.tableId,
           seat: p.seat,
-          team: p.team,
+          team: teamForSeat(input.mode, p.seat),
           userId: p.userId,
           nickname: p.nickname,
           isActive: true,
@@ -212,6 +214,36 @@ export class LobbyRepository {
       .update(tablesTable)
       .set({ expiresAt, updatedAt: new Date() })
       .where(eq(tablesTable.id, tableId));
+  }
+
+  async findSeatTicketFacts(
+    tableId: string,
+    userId: string,
+  ): Promise<{
+    readonly admission: RoomAdmission;
+    readonly seat: { readonly seat: number; readonly isActive: boolean } | null;
+  } | null> {
+    const [row] = await this.db
+      .select({
+        admission: tablesTable.admission,
+        seat: tableSeatsTable.seat,
+        isActive: tableSeatsTable.isActive,
+      })
+      .from(tablesTable)
+      .leftJoin(
+        tableSeatsTable,
+        and(eq(tableSeatsTable.tableId, tablesTable.id), eq(tableSeatsTable.userId, userId)),
+      )
+      .where(eq(tablesTable.id, tableId))
+      .limit(1);
+    if (!row) return null;
+    return {
+      admission: row.admission,
+      seat:
+        row.seat === null || row.isActive === null
+          ? null
+          : { seat: row.seat, isActive: row.isActive },
+    };
   }
 
   async getTableWithSeats(tableId: string): Promise<TableAggregate | null> {
@@ -577,7 +609,7 @@ export class LobbyRepository {
         .values({
           tableId: tableRow.id,
           seat,
-          team: seat % 2,
+          team: teamForSeat(tableRow.mode, seat),
           userId: input.recipientId,
           nickname: input.nickname,
           isActive: true,
@@ -767,6 +799,7 @@ export class LobbyRepository {
           florEnabled: input.florEnabled,
           turnTimeoutMs: input.turnTimeoutMs,
           visibility: 'PRIVATE',
+          admission: 'GRANT_REQUIRED',
           joinCode: generateJoinCode(),
           status: 'WAITING',
           isPractice: false,

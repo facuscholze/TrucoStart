@@ -14,7 +14,7 @@ import {
 import type { PersistedRoomSnapshot, PersistedSeatBinding } from '../store/game-store.interface.js';
 import { buildBotSeats } from './bot-seats.js';
 
-export function createEmptySeatBinding(seat: number, team = seat % 2): PersistedSeatBinding {
+export function createEmptySeatBinding(seat: number, team: number): PersistedSeatBinding {
   return {
     seat,
     team,
@@ -108,14 +108,19 @@ export function canClaimSeat(input: {
   return (
     seats.some((s) => s.userId === claims.userId && !s.isBot) ||
     input.admission === 'OPEN' ||
-    claims.playerRoomGrant === input.roomId
+    grantedSeat(claims, input.roomId) !== null
   );
+}
+
+function grantedSeat(claims: WsAuthTicketClaims, roomId: string): number | null {
+  return claims.playerRoomGrant?.roomId === roomId ? claims.playerRoomGrant.seat : null;
 }
 
 export function evaluateSeatJoin(
   seats: PersistedSeatBinding[],
   status: TableStatus,
   claims: WsAuthTicketClaims,
+  roomId: string,
   preferredSeat?: number,
 ): JoinSeatOutcome {
   const existingSeat = seats.findIndex((s) => s.userId === claims.userId && !s.isBot);
@@ -128,12 +133,27 @@ export function evaluateSeatJoin(
     return { ok: false, code: 'ROOM_FULL', message: 'La partida ya está en curso' };
   }
 
+  const granted = grantedSeat(claims, roomId);
+  if (granted !== null) {
+    if (preferredSeat !== undefined && preferredSeat !== granted) {
+      return {
+        ok: false,
+        code: 'FORBIDDEN',
+        message: `Tu asiento en esta mesa es el ${granted + 1}`,
+      };
+    }
+    if (seats[granted]?.userId !== null) {
+      return { ok: false, code: 'CONFLICT', message: 'Tu asiento en esta mesa está ocupado' };
+    }
+  }
+
   const targetSeat =
-    preferredSeat !== undefined &&
+    granted ??
+    (preferredSeat !== undefined &&
     preferredSeat < seats.length &&
     seats[preferredSeat]?.userId === null
       ? preferredSeat
-      : seats.findIndex((s) => s.userId === null);
+      : seats.findIndex((s) => s.userId === null));
 
   if (targetSeat === -1) {
     return { ok: false, code: 'ROOM_FULL', message: 'La sala está llena' };

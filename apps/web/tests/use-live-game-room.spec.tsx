@@ -1,7 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WsEnvelope } from '@truco/shared';
 import type * as ApiClientModule from '../src/lib/api-client.js';
+import {
+  SEAT_TICKET_MAX_ATTEMPTS,
+  SEAT_TICKET_RETRY_BASE_DELAY_MS,
+  SEAT_TICKET_RETRY_MAX_DELAY_MS,
+} from '../src/lib/api-client.js';
 
 type AuthFn = (cb: (data: { token?: string }) => void) => void | Promise<void>;
 
@@ -66,8 +71,45 @@ vi.mock('socket.io-client', () => ({
   },
 }));
 
-const mintMock = vi.fn();
+type SeatTicketStep =
+  | { readonly status: number; readonly body: unknown }
+  | { readonly networkError: true }
+  | { readonly bodyLost: true }
+  | { readonly hang: true };
+
+const seatTicketSteps: SeatTicketStep[] = [];
+const seatTicketUrls: string[] = [];
 const plainMintMock = vi.fn();
+
+const fetchMock = vi.fn((input: unknown, init?: RequestInit): Promise<unknown> => {
+  const url = String(input);
+  if (!url.includes('/seat-ticket')) {
+    return Promise.reject(new Error(`fetch inesperado: ${url}`));
+  }
+  seatTicketUrls.push(url);
+  const step = seatTicketSteps.shift();
+  if (!step) return Promise.reject(new Error('El test no preparó otra respuesta'));
+  if ('networkError' in step) return Promise.reject(new TypeError('Failed to fetch'));
+  if ('bodyLost' in step) {
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.reject(new DOMException('The operation was aborted.', 'AbortError')),
+    });
+  }
+  if ('hang' in step) {
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        reject(new DOMException('The operation was aborted.', 'AbortError'));
+      });
+    });
+  }
+  return Promise.resolve({
+    ok: step.status >= 200 && step.status < 300,
+    status: step.status,
+    json: () => Promise.resolve(step.body),
+  });
+});
 
 vi.mock('../src/lib/api-client.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ApiClientModule>();
@@ -78,7 +120,6 @@ vi.mock('../src/lib/api-client.js', async (importOriginal) => {
       nickname: 'FacuCordoba',
       isGuest: true,
     }),
-    mintSeatWsTicket: (...args: unknown[]) => mintMock(...args),
     mintSingleUseWsTicket: (...args: unknown[]) => plainMintMock(...args),
   };
 });
@@ -98,13 +139,33 @@ function makeFakeTicket(sessionId: string, jti: string): string {
   return `${base64url}.fakesignature`;
 }
 
+function ticketStep(ticket: string, access: string): SeatTicketStep {
+  return { status: 200, body: { ticket, expiresAt: 1_700_000_030_000, access } };
+}
+
+const NOT_FOUND_BODY = {
+  error: {
+    code: 'NOT_FOUND',
+    message: 'La mesa solicitada no existe.',
+    details: { reason: 'TABLE_NOT_FOUND' },
+  },
+};
+
 import { useLiveGameRoom } from '../src/features/mesa/useLiveGameRoom.js';
 
 describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.ready rematch', () => {
   beforeEach(() => {
     fakeSockets.length = 0;
-    mintMock.mockReset();
+    seatTicketSteps.length = 0;
+    seatTicketUrls.length = 0;
     plainMintMock.mockReset();
+    fetchMock.mockClear();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it('mints a fresh ws-ticket on initial connect AND on reconnect, sending game.rejoin with lastSeq', async () => {
@@ -112,9 +173,7 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
     const ticket1 = makeFakeTicket(sessionId, 'jti-1');
     const ticket2 = makeFakeTicket(sessionId, 'jti-2');
 
-    mintMock
-      .mockResolvedValueOnce({ ticket: ticket1, expiresAt: '2026-11-13T12:00:30.000Z' })
-      .mockResolvedValueOnce({ ticket: ticket2, expiresAt: '2026-11-13T12:01:00.000Z' });
+    seatTicketSteps.push(ticketStep(ticket1, 'SEAT_GRANT'), ticketStep(ticket2, 'SEAT_GRANT'));
 
     const roomId = '01950000-0000-7000-8000-000000000555';
     const { result, unmount } = renderHook(() =>
@@ -133,9 +192,10 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
         firstAuthPayload = payload;
       });
     });
-    expect(mintMock).toHaveBeenCalledTimes(1);
-    expect(mintMock).toHaveBeenCalledWith(roomId);
-    expect(firstAuthPayload).toEqual({ token: ticket1 });
+    await waitFor(() => {
+      expect(firstAuthPayload).toEqual({ token: ticket1 });
+    });
+    expect(seatTicketUrls).toEqual([`/v1/tables/${roomId}/seat-ticket`]);
 
     // Trigger 'connect' -> sends initial 'table.join'
     act(() => {
@@ -184,8 +244,10 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
     });
 
     // Must mint a brand-new single-use ticket (never reuse ticket1)
-    expect(mintMock).toHaveBeenCalledTimes(2);
-    expect(secondAuthPayload).toEqual({ token: ticket2 });
+    await waitFor(() => {
+      expect(secondAuthPayload).toEqual({ token: ticket2 });
+    });
+    expect(seatTicketUrls).toHaveLength(2);
     expect(secondAuthPayload?.token).not.toBe(ticket1);
 
     // Reconnected -> emits authoritative game.rejoin with decoded sessionId + lastSeq=4
@@ -217,30 +279,177 @@ describe('useLiveGameRoom — single-use ws-ticket minting, game.rejoin & table.
     expect(sock.disconnected).toBe(true);
   });
 
-  it('si la API ya no firma el permiso de asiento, conecta con el ticket común', async () => {
-    const ticket = makeFakeTicket('01950000-0000-7000-8000-000000000098', 'jti-plain');
-    mintMock.mockRejectedValueOnce(new Error('404 TABLE_NOT_FOUND'));
-    plainMintMock.mockResolvedValueOnce({ ticket, expiresAt: '2026-11-13T12:00:30.000Z' });
-
-    const roomId = '01950000-0000-7000-8000-000000000556';
-    const { unmount } = renderHook(() =>
+  async function bootRoom(roomId: string) {
+    const rendered = renderHook(() =>
       useLiveGameRoom({ roomId, joinCode: null, wsBaseUrl: 'http://127.0.0.1:3002' }),
     );
     await waitFor(() => {
       expect(fakeSockets).toHaveLength(1);
     });
+    return { ...rendered, sock: fakeSockets[0]! };
+  }
 
-    let authPayload: { token?: string } | undefined;
+  async function authorize(sock: FakeSocketInstance): Promise<{ token?: string } | undefined> {
+    let payload: { token?: string } | undefined;
+    vi.useFakeTimers();
     await act(async () => {
-      await fakeSockets[0]!.auth((payload) => {
-        authPayload = payload;
+      await sock.auth((data) => {
+        payload = data;
       });
+      await vi.runAllTimersAsync();
     });
-    await waitFor(() => {
-      expect(authPayload).toEqual({ token: ticket });
+    vi.useRealTimers();
+    return payload;
+  }
+
+  it('ante una falla transitoria reintenta el ticket de asiento y conecta con él', async () => {
+    const ticket = makeFakeTicket('01950000-0000-7000-8000-000000000097', 'jti-retry');
+    seatTicketSteps.push(
+      { networkError: true },
+      { status: 503, body: { error: { code: 'INTERNAL', message: 'caído' } } },
+      { hang: true },
+      ticketStep(ticket, 'SEAT_GRANT'),
+    );
+    const roomId = '01950000-0000-7000-8000-000000000557';
+    const { sock, result, unmount } = await bootRoom(roomId);
+
+    expect(SEAT_TICKET_MAX_ATTEMPTS).toBe(4);
+    expect(await authorize(sock)).toEqual({ token: ticket });
+    expect(seatTicketUrls).toEqual(
+      Array(SEAT_TICKET_MAX_ATTEMPTS).fill(`/v1/tables/${roomId}/seat-ticket`),
+    );
+    expect(plainMintMock).not.toHaveBeenCalled();
+    expect(sock.disconnected).toBe(false);
+    expect(result.current.toastMessage).toBeNull();
+    unmount();
+  });
+
+  it('un 200 cuyo cuerpo no se pudo leer cuenta como falla transitoria y se reintenta', async () => {
+    const ticket = makeFakeTicket('01950000-0000-7000-8000-000000000098', 'jti-body');
+    seatTicketSteps.push({ bodyLost: true }, ticketStep(ticket, 'SEAT_GRANT'));
+    const roomId = '01950000-0000-7000-8000-000000000558';
+    const { sock, unmount } = await bootRoom(roomId);
+
+    expect(await authorize(sock)).toEqual({ token: ticket });
+    expect(seatTicketUrls).toHaveLength(2);
+    unmount();
+  });
+
+  it('si la falla transitoria no pasa, corta en el tope de intentos sin usar el ticket común', async () => {
+    for (let attempt = 0; attempt <= SEAT_TICKET_MAX_ATTEMPTS; attempt++) {
+      seatTicketSteps.push({ status: 502, body: null });
+    }
+    const roomId = '01950000-0000-7000-8000-000000000558';
+    const { sock, result, unmount } = await bootRoom(roomId);
+
+    expect(await authorize(sock)).toBeUndefined();
+    expect(seatTicketUrls).toHaveLength(SEAT_TICKET_MAX_ATTEMPTS);
+    expect(plainMintMock).not.toHaveBeenCalled();
+    expect(sock.disconnected).toBe(true);
+    expect(result.current.connectionStatus).toBe('disconnected');
+    expect(result.current.toastMessage).toBeTruthy();
+    unmount();
+  });
+
+  it('espera cada vez más entre intentos, hasta el tope de espera', async () => {
+    for (let attempt = 0; attempt < SEAT_TICKET_MAX_ATTEMPTS; attempt++) {
+      seatTicketSteps.push({ status: 503, body: null });
+    }
+    const { sock, unmount } = await bootRoom('01950000-0000-7000-8000-000000000562');
+
+    vi.useFakeTimers();
+    await act(async () => {
+      await sock.auth(() => undefined);
+      await vi.advanceTimersByTimeAsync(0);
     });
-    expect(mintMock).toHaveBeenCalledWith(roomId);
-    expect(plainMintMock).toHaveBeenCalledTimes(1);
+    expect(seatTicketUrls).toHaveLength(1);
+    for (let failed = 1; failed < SEAT_TICKET_MAX_ATTEMPTS; failed++) {
+      const waitMs = Math.min(
+        SEAT_TICKET_RETRY_BASE_DELAY_MS * 2 ** (failed - 1),
+        SEAT_TICKET_RETRY_MAX_DELAY_MS,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(waitMs - 1);
+      });
+      expect(seatTicketUrls, `antes de la espera ${failed}`).toHaveLength(failed);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(seatTicketUrls, `después de la espera ${failed}`).toHaveLength(failed + 1);
+    }
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(seatTicketUrls).toHaveLength(SEAT_TICKET_MAX_ATTEMPTS);
+    vi.useRealTimers();
+    unmount();
+  });
+
+  it('un rechazo real de la API no se reintenta ni cae al ticket común', async () => {
+    seatTicketSteps.push({ status: 404, body: NOT_FOUND_BODY });
+    const roomId = '01950000-0000-7000-8000-000000000559';
+    const { sock, result, unmount } = await bootRoom(roomId);
+
+    expect(await authorize(sock)).toBeUndefined();
+    expect(seatTicketUrls).toHaveLength(1);
+    expect(plainMintMock).not.toHaveBeenCalled();
+    expect(sock.disconnected).toBe(true);
+    expect(result.current.connectionStatus).toBe('disconnected');
+    expect(result.current.toastMessage).toBe('La mesa solicitada no existe.');
+    unmount();
+  });
+
+  it('si la API confirma que la mesa no pide permiso, conecta con el ticket sin permiso que devuelve', async () => {
+    const ticket = makeFakeTicket('01950000-0000-7000-8000-000000000096', 'jti-open');
+    seatTicketSteps.push(ticketStep(ticket, 'OPEN_TABLE'));
+    const roomId = '01950000-0000-7000-8000-000000000560';
+    const { sock, unmount } = await bootRoom(roomId);
+
+    expect(await authorize(sock)).toEqual({ token: ticket });
+    expect(seatTicketUrls).toHaveLength(1);
+    expect(plainMintMock).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('después de la partida reconecta con el ticket que la API confirma para el asiento anterior', async () => {
+    const sessionId = '01950000-0000-7000-8000-000000000095';
+    const roomId = '01950000-0000-7000-8000-000000000561';
+    const during = makeFakeTicket(sessionId, 'jti-during');
+    const after = makeFakeTicket(sessionId, 'jti-after');
+    seatTicketSteps.push(ticketStep(during, 'SEAT_GRANT'), ticketStep(after, 'PREVIOUS_SEAT'));
+    const { sock, result, unmount } = await bootRoom(roomId);
+
+    expect(await authorize(sock)).toEqual({ token: during });
+    act(() => {
+      sock.connected = true;
+      for (const fn of sock.listeners.get('connect') ?? []) fn();
+      for (const fn of sock.listeners.get('envelope') ?? []) {
+        fn({
+          eventId: '01950000-0000-7000-8000-000000000112',
+          type: 'game.ended',
+          seq: 9,
+          ts: 1_700_000_009_000,
+          payload: { roomId, matchId: 'm', winnerTeam: 0, scoresByTeam: { '0': 30, '1': 12 } },
+        });
+      }
+    });
+    expect(result.current.tableStatus).toBe('FINISHED');
+
+    act(() => {
+      sock.connected = false;
+      for (const fn of sock.listeners.get('disconnect') ?? []) fn('transport close');
+    });
+    expect(await authorize(sock)).toEqual({ token: after });
+    expect(plainMintMock).not.toHaveBeenCalled();
+
+    act(() => {
+      sock.connected = true;
+      for (const fn of sock.listeners.get('connect') ?? []) fn();
+    });
+    expect(sock.emittedEnvelopes.at(-1)).toMatchObject({
+      type: 'game.rejoin',
+      payload: { roomId, sessionId, lastSeq: 9 },
+    });
     unmount();
   });
 });

@@ -167,3 +167,23 @@ export const WsTicketResponseSchema = z.object({
   expiresAt: z.number().int().positive(),
 });
 export type WsTicketResponse = z.infer<typeof WsTicketResponseSchema>;
+
+/**
+ * Qué confirma `POST /v1/tables/:id/seat-ticket` sobre la cuenta y la mesa (ADR-042, ISSUE-041).
+ *
+ * - `SEAT_GRANT`: ocupa un asiento activo; el ticket lleva `playerRoomGrant`.
+ * - `OPEN_TABLE`: la mesa es `OPEN` y la cuenta no tiene asiento; el ticket no lleva permiso
+ *   porque la sala no lo pide.
+ * - `PREVIOUS_SEAT`: la cuenta estuvo sentada y la API desactivó el asiento al terminar la
+ *   partida; el ticket no lleva permiso y el game-server la reconecta a su asiento si la sala
+ *   sigue viva para la revancha.
+ *
+ * Cualquier otra cuenta recibe 404, igual que por una mesa inexistente (ISSUE-037).
+ */
+export const SeatTicketAccessSchema = z.enum(['SEAT_GRANT', 'OPEN_TABLE', 'PREVIOUS_SEAT']);
+export type SeatTicketAccess = z.infer<typeof SeatTicketAccessSchema>;
+
+export const SeatTicketResponseSchema = WsTicketResponseSchema.extend({
+  access: SeatTicketAccessSchema,
+});
+export type SeatTicketResponse = z.infer<typeof SeatTicketResponseSchema>;

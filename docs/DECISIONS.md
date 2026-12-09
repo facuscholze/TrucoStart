@@ -734,3 +734,57 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
   de quien ya está sentado. Los tests del game-server que no prueban admisión aprovisionan `OPEN`.
   Las salas permanentes de M11a se aprovisionan `GRANT_REQUIRED` y emiten su propio permiso después
   de comprobar la membresía, sin tocar el game-server.
+- **Adenda (2026-12-07, ISSUE-040): el permiso lleva el asiento.**
+  - **Contexto:** el game-server sentaba por orden de llegada y el equipo sale del asiento. Si el
+    visitante entraba primero quedaba en el equipo 0, y torneos y ligas acreditaban el equipo 0 al
+    local. En 2v2 los equipos quedaban mixtos. Se reprodujo en los tres casos.
+  - **Decisión:**
+    1. `playerRoomGrant` es `{ roomId, seat }` (`PlayerRoomGrantSchema`). `seat-ticket` firma el
+       asiento activo de la cuenta en `table_seats`. Un emisor nuevo del permiso (por ejemplo, las
+       salas de M11a-6) tiene que firmar también el asiento de `table_seats`.
+    2. Con permiso, el game-server sienta a la cuenta en ese asiento y en ningún otro: un
+       `preferredSeat` distinto es `FORBIDDEN`; un asiento ocupado o fuera de la mesa es
+       `CONFLICT`. El chequeo de admisión, la reconexión y las salas `OPEN` sin permiso no cambian.
+    3. `table_seats.team` sale siempre de `teamForSeat(modo, asiento)`. Nadie elige el equipo
+       aparte del asiento: el matchmaking que elige equipos traduce cada equipo a sus asientos.
+    4. El resultado de una mesa se acredita por cuenta: el puente de resultados pasa las cuentas del
+       equipo ganador y el torneo y la liga las buscan entre los lados del cruce. Si no señalan a un
+       solo lado, no se acredita nada.
+  - **Alternativas consideradas:** sólo acreditar por cuenta (rechazado: en 2v2 los equipos de la
+    mesa seguían mixtos y la partida no era la que armó el torneo); sólo imponer el asiento
+    (rechazado: el resultado quedaba atado a una convención de numeración que cualquier llamador
+    nuevo puede romper); mandar los asientos en el aprovisionamiento (rechazado por lo mismo que la
+    lista de participantes de esta decisión: en las mesas del lobby el asiento aparece después de
+    aprovisionar); `playerRoomSeat` como campo suelto junto a `playerRoomGrant` (rechazado: permite
+    un asiento sin sala).
+- **Adenda (2026-12-07, ISSUE-041): la API confirma cuándo no hace falta permiso.**
+  - **Contexto:** la web pedía `seat-ticket` y, ante cualquier error, caía al ticket común. Un
+    participante con una falla transitoria (red o 5xx) terminaba con `NOT_FOUND` sin reintento. El
+    ticket común hacía falta en dos casos: una mesa `OPEN` sin asiento en `table_seats`, y quien
+    estuvo sentado después de la partida, porque la API desactiva los asientos al terminar y la
+    sala sigue viva para la revancha. Además, `admission` no se guardaba en la mesa y el cupo de
+    tickets se cobraba después de leer la base.
+  - **Decisión:**
+    1. `seat-ticket` responde `access`. `SEAT_GRANT`: asiento activo, ticket con
+       `playerRoomGrant`. `OPEN_TABLE`: la mesa es `OPEN` y la cuenta no tiene asiento activo.
+       `PREVIOUS_SEAT`: la cuenta tiene una fila inactiva en `table_seats` de esa mesa. En los dos
+       últimos el ticket va sin permiso: el game-server la sienta porque la sala es `OPEN` o la
+       reconecta por `existingSeat`. Cualquier otra cuenta recibe el mismo 404 que una mesa
+       inexistente.
+    2. La web usa el ticket que devuelve `seat-ticket` y nunca pide el ticket común por su cuenta.
+       Reintenta sólo las fallas transitorias (red, plazo de 5 s o 5xx), hasta 4 intentos con
+       esperas de 250, 500 y 1000 ms. Un 4xx, o la última falla transitoria, deja la mesa
+       desconectada con un aviso y el botón «Reintentar ahora».
+    3. `tables.admission` guarda la admisión con dos `CHECK`: el valor es `OPEN` o
+       `GRANT_REQUIRED`, y una mesa privada es siempre `GRANT_REQUIRED`. No tiene valor por
+       omisión. El aprovisionamiento lee `visibility` y `admission` de la fila guardada.
+    4. `seat-ticket` cobra el cupo de `auth:ws-ticket` antes de leer la mesa y una sola vez.
+  - **Alternativas consideradas:** confirmar "no requiere permiso" con un error (por ejemplo 409)
+    y que la web pida después el ticket común (rechazado: dos pedidos y dos cobros del cupo en
+    cada conexión a una mesa pública o después de la partida, y otra falla posible entre los dos);
+    firmar el permiso con el asiento anterior después de la partida (rechazado: abriría la sala
+    privada a quien ya no está sentado en el game-server; sin permiso, sólo entra quien sigue
+    sentado); reintentar indefinidamente (rechazado: la web quedaría colgada sin decir nada);
+    un `refine` en `RoomProvisionSpecSchema` en lugar del `CHECK` (no se hace: el aprovisionamiento
+    ya sale de la fila que la base valida, y un nuevo emisor que escriba la mesa pasa por el
+    `CHECK`).

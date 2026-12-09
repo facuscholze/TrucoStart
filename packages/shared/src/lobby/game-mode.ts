@@ -41,6 +41,12 @@ export function teamForSeat(mode: GameMode, seat: number): number {
   return seat % teamCountForMode(mode);
 }
 
+export function seatsForTeam(mode: GameMode, team: number): number[] {
+  return Array.from({ length: seatsForMode(mode) }, (_, seat) => seat).filter(
+    (seat) => teamForSeat(mode, seat) === team,
+  );
+}
+
 /**
  * Modos que suman al ranking competitivo. El truco de 6 (`3v3`) nace **fuera** del ranking: son
  * partidas sociales, sin rating, sin torneos y sin ligas (ver ADR-033). Los contadores de

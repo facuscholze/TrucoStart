@@ -23,6 +23,7 @@ import type {
   RegisterRequest,
   ResendVerificationRequest,
   ResetPasswordRequest,
+  SeatTicketResponse,
   SessionListResponse,
   TableDetailResponse,
   TableInviteResponse,
@@ -69,6 +70,7 @@ import type {
   RescheduleLeagueMatchResponse,
   SpectatorAccessResponse,
 } from '@truco/shared';
+import { SeatTicketResponseSchema } from '@truco/shared';
 
 export class WebApiError extends Error {
   constructor(
@@ -808,8 +810,47 @@ export async function mintSingleUseWsTicket(): Promise<WsTicketResponse> {
   });
 }
 
-export async function mintSeatWsTicket(tableId: string): Promise<WsTicketResponse> {
-  return requestJson<WsTicketResponse>(`/v1/tables/${encodeURIComponent(tableId)}/seat-ticket`, {
-    method: 'POST',
-  });
+export const SEAT_TICKET_MAX_ATTEMPTS = 4;
+export const SEAT_TICKET_RETRY_BASE_DELAY_MS = 250;
+export const SEAT_TICKET_RETRY_MAX_DELAY_MS = 2_000;
+export const SEAT_TICKET_ATTEMPT_TIMEOUT_MS = 5_000;
+
+export function isTransientApiFailure(err: unknown): boolean {
+  return !(err instanceof WebApiError) || err.status >= 500;
+}
+
+function seatTicketRetryDelayMs(failedAttempt: number): number {
+  return Math.min(
+    SEAT_TICKET_RETRY_BASE_DELAY_MS * 2 ** (failedAttempt - 1),
+    SEAT_TICKET_RETRY_MAX_DELAY_MS,
+  );
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function requestSeatTicketOnce(tableId: string): Promise<SeatTicketResponse> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SEAT_TICKET_ATTEMPT_TIMEOUT_MS);
+  try {
+    const body = await requestJson<unknown>(
+      `/v1/tables/${encodeURIComponent(tableId)}/seat-ticket`,
+      { method: 'POST', signal: controller.signal },
+    );
+    return SeatTicketResponseSchema.parse(body);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function mintSeatWsTicket(tableId: string): Promise<SeatTicketResponse> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await requestSeatTicketOnce(tableId);
+    } catch (err) {
+      if (attempt >= SEAT_TICKET_MAX_ATTEMPTS || !isTransientApiFailure(err)) throw err;
+      await waitMs(seatTicketRetryDelayMs(attempt));
+    }
+  }
 }

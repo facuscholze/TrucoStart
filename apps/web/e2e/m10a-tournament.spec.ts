@@ -107,8 +107,20 @@ async function stepTurn(page: Page): Promise<boolean> {
   return false;
 }
 
+async function foldTurn(page: Page): Promise<boolean> {
+  const fold = page.getByRole('button', { name: /^Irse al mazo$/i }).first();
+  if ((await fold.isVisible().catch(() => false)) && (await fold.isEnabled().catch(() => false))) {
+    await fold.click({ timeout: 3_000 }).catch(() => undefined);
+    return true;
+  }
+  return stepTurn(page);
+}
+
+type CrossingPlan = 'home-first' | 'away-first-away-wins';
+
 /** Deja que dos clientes jueguen hasta que uno gane, turno a turno y en paralelo. */
-async function playMatch(home: Player, away: Player): Promise<'home' | 'away'> {
+async function playMatch(home: Player, away: Player, plan: CrossingPlan): Promise<'home' | 'away'> {
+  const homeTurn = plan === 'away-first-away-wins' ? foldTurn : stepTurn;
   for (let i = 0; i < 260; i++) {
     const homeDone = await home.page
       .getByRole('heading', { name: /Ganamos la partida|Se nos escapó esta vuelta/i })
@@ -121,7 +133,7 @@ async function playMatch(home: Player, away: Player): Promise<'home' | 'away'> {
       .isVisible()
       .catch(() => false);
     if (homeDone || awayDone) break;
-    await Promise.all([stepTurn(home.page), stepTurn(away.page)]);
+    await Promise.all([homeTurn(home.page), stepTurn(away.page)]);
     await home.page.waitForTimeout(150);
   }
 
@@ -231,8 +243,11 @@ test.describe('M10a — torneo real de 4 jugadores', () => {
       const firstRound = matches.filter((match) => match.round === 1);
       expect(firstRound).toHaveLength(2);
 
-      /** Juega un cruce en la mesa y devuelve quién ganó. */
-      const playBracketMatch = async (round: number, slot: number): Promise<Player> => {
+      const playBracketMatch = async (
+        round: number,
+        slot: number,
+        plan: CrossingPlan,
+      ): Promise<Player> => {
         // Se relee el cruce: los lados y la sala cambian cuando avanza la ronda.
         const detail = (await apiCall(p1.cookie, 'GET', `/v1/tournaments/${tournamentId}`)).json;
         const match = (detail.matches as typeof matches).find(
@@ -242,8 +257,8 @@ test.describe('M10a — torneo real de 4 jugadores', () => {
         expect(match.roomId, `sala del cruce ${round}-${slot}`).toBeTruthy();
         const home = await playerById(match.homeUserId!);
         const away = await playerById(match.awayUserId!);
-        // Los dos entran a la misma mesa desde su propia pantalla de torneo.
-        for (const player of [home, away]) {
+        const entryOrder = plan === 'home-first' ? [home, away] : [away, home];
+        for (const player of entryOrder) {
           await player.page.goto(`${WEB}/torneos/${tournamentId}`);
           const enter = player.page.getByRole('button', { name: /Entrar a la mesa/i }).first();
           await enter.waitFor({ timeout: 30_000 });
@@ -264,12 +279,25 @@ test.describe('M10a — torneo real de 4 jugadores', () => {
         }
         await home.page.locator('svg[data-card-id]').first().waitFor({ timeout: 45_000 });
 
-        const winner = await playMatch(home, away);
-        return winner === 'home' ? home : away;
+        const wonAtTable = await playMatch(home, away, plan);
+        const winner = wonAtTable === 'home' ? home : away;
+
+        await winner.page.goto(`${WEB}/torneos/${tournamentId}`);
+        await expect(
+          winner.page.getByRole('article', {
+            name: `Ronda ${round}, cruce ${slot}: Ganó ${winner.nickname}`,
+            exact: true,
+          }),
+          `el cuadro acredita el cruce ${round}-${slot} a quien ganó en la mesa`,
+        ).toBeVisible({ timeout: 60_000 });
+        if (plan === 'away-first-away-wins') {
+          expect(wonAtTable, `el visitante ganó en la mesa el cruce ${round}-${slot}`).toBe('away');
+        }
+        return winner;
       };
 
-      const semiOneWinner = await playBracketMatch(1, 1);
-      const semiTwoWinner = await playBracketMatch(1, 2);
+      const semiOneWinner = await playBracketMatch(1, 1, 'away-first-away-wins');
+      const semiTwoWinner = await playBracketMatch(1, 2, 'home-first');
 
       // El resultado de la mesa cierra el cruce y arma la final sin intervención.
       await expect
@@ -284,7 +312,7 @@ test.describe('M10a — torneo real de 4 jugadores', () => {
         )
         .toBe('READY');
 
-      const champion = await playBracketMatch(2, 1);
+      const champion = await playBracketMatch(2, 1, 'away-first-away-wins');
       expect([semiOneWinner, semiTwoWinner]).toContain(champion);
 
       // El torneo queda terminado y el campeón se ve en la pantalla de cada jugador.
@@ -301,6 +329,12 @@ test.describe('M10a — torneo real de 4 jugadores', () => {
 
       await champion.page.goto(`${WEB}/torneos/${tournamentId}`);
       await expect(champion.page.getByText(/^Campeón$/).first()).toBeVisible({ timeout: 30_000 });
+      const firstPlace = champion.page
+        .getByRole('region', { name: 'Posiciones' })
+        .getByRole('listitem')
+        .first();
+      await expect(firstPlace).toContainText(champion.nickname);
+      await expect(firstPlace).toContainText('Campeón');
       await expect(champion.page.getByText(/Terminado/).first()).toBeVisible();
 
       // Los premios son simbólicos y se anuncian como tales, nunca como dinero.

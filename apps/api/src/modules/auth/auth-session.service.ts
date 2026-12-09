@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   type AuthSessionResponse,
   type LogoutRequest,
+  type PlayerRoomGrant,
   type SessionDeviceItem,
   signWsAuthTicket,
   type WsTicketResponse,
@@ -255,13 +256,26 @@ export class AuthSessionService {
   async issueWsTicket(
     principal: AuthenticatedPrincipal,
     meta: RequestClientMeta,
-    playerRoomGrant?: string,
   ): Promise<WsTicketResponse> {
+    await this.enforceWsTicketLimit(principal, meta);
+    return this.signWsTicket(principal);
+  }
+
+  async enforceWsTicketLimit(
+    principal: AuthenticatedPrincipal,
+    meta: RequestClientMeta,
+  ): Promise<void> {
     await this.rateLimiter.enforce({
       endpointGroup: 'auth:ws-ticket',
       ip: meta.ip,
       accountKey: principal.userId,
     });
+  }
+
+  signWsTicket(
+    principal: AuthenticatedPrincipal,
+    playerRoomGrant?: PlayerRoomGrant,
+  ): WsTicketResponse {
     const nowMs = this.config.nowFn();
     const expiresAt = nowMs + this.config.wsTicketTtlMs;
     const ticket = signWsAuthTicket(

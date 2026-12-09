@@ -646,38 +646,348 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
   de M11a (M11a-0, parte A) lo corrige y agrega un test que exige `when` crecientes, sin excepciones.
 - **Reparación:** cómo detectar y reparar una base de desarrollo que salteó `0015`, en
   `docs/RUNBOOKS.md` §9 (probado el 2026-12-07 en un PostgreSQL 16 descartable).
+- **Con `0016` (ISSUE-041, 2026-12-07):** `0016_issue041_table_admission` tiene un `when`
+  (1796672001816) mayor que el de `0014`, así que el journal no empeora. Pero una base que salteó
+  `0015` y aplica `0016` queda con el `created_at` de `0016` como último. Corregir el `when` de
+  `0015` a 1795814827297 (plan de M11a, parte A) ya no la repara en el próximo `pnpm db:migrate`:
+  esa base se repara con `docs/RUNBOOKS.md` §9.
 
 ---
 
 ### ISSUE-040: en torneos y ligas el ganador se acredita por equipo de mesa y no por cuenta
 
-- **Severidad:** Alta si se confirma (integridad de resultados). Por confirmar.
-- **Estado:** Abierto (2026-12-07). Visto en la revisión de seguridad de ISSUE-037, leyendo el
-  código. No se reprodujo.
-- **Detalle:**
-  - `tournaments.service.ts` (alrededor de la línea 1779) toma el equipo 0 como el local del cruce
-    ("como se armaron los asientos al aprovisionar") y acredita `homeUserId` u `homeTeamId`.
-  - El aprovisionamiento no lleva asientos y el game-server sienta por orden de llegada
-    (`evaluateSeatJoin`). La web manda `table.join` sin `preferredSeat`.
-  - Si el visitante entra primero y gana, `winnerTeam = 0` se le acreditaría al local. Hay que revisar
-    también las ligas (`match-persistence.service.ts` pasa `winnerTeam` sin remapear por cuenta).
-- **A revisar:** reproducirlo con un test de integración (el visitante se sienta primero y gana).
-  Arreglo posible: que el permiso de asiento lleve el asiento de `table_seats` y que el game-server
-  lo imponga, o acreditar por cuenta y no por número de equipo.
+- **Severidad:** Alta (integridad de resultados: cuadro, tabla, premios y ascensos).
+- **Estado:** **Resuelto** (2026-12-07) en `fix/seat-binding`. Visto en la revisión de seguridad de
+  ISSUE-037, leyendo el código.
+- **Reproducción:** `apps/api/src/modules/lobby/tests/seat-binding-results.spec.ts`, con la API y el
+  game-server reales. El visitante (o el equipo visitante) pide su permiso de asiento, se sienta
+  primero sin `preferredSeat`, como la web, y la partida se juega entera con el bot del motor. Se
+  compara contra quien ganó de verdad (`match_players.outcome`). Falló en los tres casos antes del
+  arreglo:
+  - **Torneo 1v1:** el cuadro guardó como ganador al perdedor real. El perdedor real quedó `WINNER`
+    y cobró el premio del primer puesto (100); el ganador real quedó `ELIMINATED` y cobró el del
+    segundo (40).
+  - **Torneo 2v2:** el game-server armó equipos mixtos (un local y un visitante en cada equipo).
+    Avanzó el equipo local entero: uno de los ganadores reales quedó eliminado con el premio del
+    segundo puesto y uno de los perdedores reales quedó campeón con el del primero.
+  - **Liga:** la partida, la tabla, el campeón, el ascenso y el premio (100) fueron para el
+    perdedor real; el ganador real descendió.
+  - En los tres casos los asientos del game-server no coincidían con `table_seats`.
+  - **Rating:** no aplica. Las mesas de torneo y de liga no son competitivas (ADR-030, ADR-035): la
+    partida queda con `isCompetitive = false` y sin `rating_jobs`, antes y después del arreglo.
+  - **Monedas por partida:** no dependen del resultado. Todos los jugadores cobran lo mismo y una
+    partida abandonada no paga (`ProgressionService.processCompletedMatch`).
+- **Causa:**
+  - El game-server sentaba por orden de llegada (`evaluateSeatJoin`) y el equipo sale del asiento
+    (`teamForSeat`). El asiento que la API guarda en `table_seats` no llegaba al game-server.
+  - `TournamentsService.completeByRoom` y `LeaguesService.completeByRoom` tomaban el equipo 0 de la
+    mesa como el local del cruce.
+- **Resolución (adenda de ADR-042):**
+  - `playerRoomGrant` pasa a ser `{ roomId, seat }`. `POST /v1/tables/:id/seat-ticket` firma el
+    asiento activo de la cuenta en `table_seats`.
+  - Con permiso, el game-server sienta a la cuenta exactamente en ese asiento. Un `preferredSeat`
+    distinto responde `FORBIDDEN`; un asiento ocupado por otra cuenta o fuera de la mesa responde
+    `CONFLICT`. La reconexión por `existingSeat`, la respuesta `NOT_FOUND` para quien no tiene
+    permiso, los espectadores, la práctica y las salas `OPEN` sin permiso no cambian.
+  - El puente de resultados (`MatchCompletionBridge`) pasa las cuentas del equipo ganador
+    (`winnerUserIds`), no el número de equipo. El torneo 1v1, el 2v2 y la liga acreditan por cuenta.
+    Si las cuentas ganadoras no señalan a un solo lado del cruce, no se acredita nada.
+  - Coherencia asiento-equipo revisada en la API y el game-server:
+    - `table_seats.team` sale siempre de `teamForSeat(modo, asiento)`. `createTableWithSeatsTx` ya
+      no recibe el equipo, y el alta por invitación a una mesa existente usaba `seat % 2` (en la mesa
+      de seis, el asiento 2 quedaba en el equipo 0).
+    - El matchmaking competitivo 2v2 elige el reparto de equipos más parejo, pero la mesa sentaba por
+      orden de cola y deshacía el reparto. `assignMatchmadeSeats` sienta a cada jugador en un asiento
+      de su equipo.
+    - En el game-server, el asiento que se libera en una mesa de seis volvía con `seat % 2`. La mesa
+      quedaba con equipos inválidos y no arrancaba nunca. `createEmptySeatBinding` exige el equipo.
+- **Verificación:**
+  - `seat-binding-results.spec.ts` pasa en los tres casos.
+  - `apps/game-server/tests/room-admission.spec.ts`: asiento del permiso aunque haya otro libre,
+    `preferredSeat` distinto, asiento ocupado, asiento fuera de la mesa, sala `OPEN` con y sin
+    permiso, y asiento liberado en la mesa de seis (falla con `seat % 2`).
+  - `apps/api/src/modules/lobby/tests/matchmade-seats.spec.ts`: reparto 2v2 del matchmaking.
+- **Queda abierto:** en una mesa pública (`OPEN`) una cuenta todavía puede sentarse por WebSocket sin
+  pasar por la API (ISSUE-037, `docs/THREAT_MODEL.md`). Si ocupa el asiento que la API le dio a otra
+  cuenta, esa cuenta recibe `CONFLICT` en vez de sentarse en otro asiento.
 
 ---
 
 ### ISSUE-041: endurecimientos pendientes del ticket de asiento (ADR-042)
 
 - **Severidad:** Baja.
-- **Estado:** Abierto (2026-12-07). Visto en la revisión de seguridad de ISSUE-037.
+- **Estado:** **Resuelto** (2026-12-07) en `fix/seat-binding`. Visto en la revisión de seguridad de
+  ISSUE-037.
 - **Detalle:**
-  - `POST /v1/tables/:id/seat-ticket` cobra el límite de pedidos después de `assertSeatedAt`: los 404
-    no consumen cupo y cada uno cuesta una consulta a la base.
-  - `useLiveGameRoom` cae al ticket común ante cualquier error del ticket de asiento. Un participante
-    que todavía no se sentó y tiene una falla transitoria (5xx o red) recibe `NOT_FOUND` y no se
-    reintenta.
-  - `RoomProvisionSpecSchema` acepta `visibility: 'PRIVATE'` con `admission: 'OPEN'`. Ningún llamador
-    de producción lo usa, pero nada impide que uno nuevo reabra ISSUE-037.
-  - `admission` es obligatorio y el esquema es `.strict()`: la API y el game-server se tienen que
-    desplegar juntos, y una PWA con el bundle viejo no entra a mesas privadas hasta actualizarse.
+  - `POST /v1/tables/:id/seat-ticket` cobraba el límite de pedidos después de `LobbyService.seatOf`
+    (antes `assertSeatedAt`): los 404 no consumían cupo y cada uno costaba una consulta a la base.
+  - `useLiveGameRoom` caía al ticket común ante cualquier error del ticket de asiento. Un
+    participante que todavía no se sentó y tenía una falla transitoria (5xx o red) recibía
+    `NOT_FOUND` y no se reintentaba.
+  - `RoomProvisionSpecSchema` acepta `visibility: 'PRIVATE'` con `admission: 'OPEN'`, y `admission`
+    no se guardaba en la mesa: cada llamador la calculaba al aprovisionar.
+- **Reproducción:**
+  - `apps/api/src/modules/lobby/tests/seat-ticket-rate-limit.spec.ts`: con un cupo de 3 por cuenta,
+    el cuarto pedido sobre una mesa inexistente respondía 404 en vez de 429.
+  - `apps/web/tests/use-live-game-room.spec.tsx`, con `fetch` simulado contra el cliente HTTP real:
+    ante red caída, 503 o 404 la web conectaba con el ticket común y no reintentaba.
+  - `apps/api/src/modules/lobby/tests/seat-ticket-access.spec.ts`, con la API y el game-server
+    reales: una cuenta sin asiento en una mesa `OPEN` y quien estuvo sentado después de la partida
+    recibían 404.
+- **Resolución (segunda adenda de ADR-042):**
+  - `seat-ticket` cobra el cupo de `auth:ws-ticket` antes de leer la mesa, una sola vez
+    (`AuthSessionService.enforceWsTicketLimit` y `signWsTicket`).
+  - `seat-ticket` responde `access`: `SEAT_GRANT` (asiento activo, ticket con permiso),
+    `OPEN_TABLE` (mesa `OPEN` sin asiento) o `PREVIOUS_SEAT` (asiento desactivado al terminar la
+    partida). En los dos últimos el ticket va sin permiso. Cualquier otra cuenta recibe el mismo 404
+    que una mesa inexistente.
+  - La web usa el ticket de `seat-ticket` y nunca cae al ticket común. Reintenta sólo red, plazo de
+    5 s y 5xx, hasta 4 intentos con esperas de 250, 500 y 1000 ms (`SEAT_TICKET_*` en
+    `apps/web/src/lib/api-client.ts`). Un 4xx o la última falla transitoria dejan la mesa
+    desconectada, con aviso y «Reintentar ahora». La respuesta se valida con
+    `SeatTicketResponseSchema`: un 200 con el cuerpo cortado por el plazo cuenta como transitorio.
+  - Migración `0016_issue041_table_admission`: `tables.admission` con `tables_admission_chk` y
+    `tables_private_admission_chk`, sin valor por omisión. Las filas existentes se completan con
+    `GRANT_REQUIRED` si son privadas y `OPEN` si no. El aprovisionamiento lee `visibility` y
+    `admission` de la fila guardada.
+- **Verificación:**
+  - `seat-ticket-rate-limit.spec.ts`: el pedido que excede el cupo responde 429 sin llamar a ningún
+    método de `LobbyRepository`, y un ticket con permiso cuesta un solo pedido del cupo.
+  - `use-live-game-room.spec.tsx`: falla transitoria y después éxito, falla transitoria hasta el
+    tope, esperas crecientes, 404 sin reintento ni ticket común, 200 con el cuerpo cortado que se
+    reintenta, `OPEN_TABLE` y `PREVIOUS_SEAT` después de la partida.
+  - `seat-ticket-access.spec.ts`: `SEAT_GRANT` con el asiento, el mismo 404 por una mesa privada
+    ajena que por una inexistente, `OPEN_TABLE` que se sienta, y `PREVIOUS_SEAT` después de una
+    partida jugada entera que reconecta en el mismo asiento.
+  - `apps/api/src/db/tests/table-admission.spec.ts`: la base rechaza una mesa privada `OPEN` al
+    insertar y al actualizar, y la migración completa una base con mesas: privada
+    `GRANT_REQUIRED`, pública `OPEN`. Sin `tables_private_admission_chk` en la migración fallan
+    dos de sus cinco casos.
+  - Base de desarrollo local antes de migrar, con consultas de sólo lectura: 15 mesas `PRIVATE`,
+    1 `PUBLIC`, ninguna con `visibility` nula y 0 filas que el relleno dejaría privadas y `OPEN`.
+    Después de `pnpm db:migrate`: 15 `PRIVATE`/`GRANT_REQUIRED`, 1 `PUBLIC`/`OPEN`, 17 migraciones
+    aplicadas.
+- **Queda abierto:** el despliegue conjunto de la API, el game-server y la migración, en ISSUE-044.
+
+---
+
+### ISSUE-042: `table.leave` antes de empezar borra el asiento de un cruce de torneo o de liga
+
+- **Severidad:** Baja (sólo lo dispara un cliente WebSocket propio; la web no manda `table.leave`).
+- **Estado:** **Resuelto** (2026-12-07) en `fix/seat-binding`. Visto leyendo el código durante
+  ISSUE-040.
+- **Detalle:**
+  - `RoomActor.onTableLeave` emite `table.seatVacated` con la sala en `WAITING`.
+  - `MatchPersistenceService.handleSeatVacated` borraba la fila de `table_seats` de esa cuenta sin
+    mirar si la mesa era de un torneo o de una liga, y cerraba la mesa (`ABANDONED`) si no quedaba
+    nadie.
+  - Después la cuenta ya no obtenía `POST /v1/tables/:id/seat-ticket` (404) y no podía volver a su
+    cruce, que quedaba para la definición por ausencia.
+- **Reproducción:** `apps/api/src/modules/lobby/tests/seat-binding-results.spec.ts`, con la API y el
+  game-server reales. La cuenta se sienta con su permiso, manda `table.leave`, el test espera a que
+  la API procese `table.seatVacated` y la partida se juega entera. Antes del arreglo:
+  - **Torneo 1v1** (sale el visitante): la fila de `table_seats` desaparece y el `seat-ticket`
+    siguiente responde 404 `TABLE_NOT_FOUND`.
+  - **Liga** (salen los dos): además la mesa queda `CLOSED` y la sala se borra del game-server.
+- **Resolución:** `handleSeatVacated` no cambia nada cuando la mesa es de un cruce de torneo o de una
+  partida de liga (`tournament_matches.room_id` o `league_matches.room_id`): el asiento sigue en
+  `table_seats`, la mesa sigue `WAITING` y la cuenta vuelve con `SEAT_GRANT` a su asiento. Las mesas
+  del lobby no cambian.
+- **Verificación:**
+  - `seat-binding-results.spec.ts`: en el torneo y en la liga quien salió vuelve a su asiento
+    (asientos del game-server = `table_seats`), la partida se juega y el cruce queda `COMPLETED`.
+  - `apps/api/src/modules/lobby/tests/seat-ticket-access.spec.ts`: en una mesa por invitación el
+    asiento se sigue liberando (el `seat-ticket` responde el mismo 404 que una mesa inexistente) y
+    una mesa pública que queda vacía se sigue cerrando como `ABANDONED`. Pasan antes y después.
+
+---
+
+### ISSUE-043: la partida de liga guarda 30 a 0 sin importar el puntaje real
+
+- **Severidad:** Baja (desempate de la tabla).
+- **Estado:** **Resuelto** (2026-12-07) en `fix/seat-binding`. Visto leyendo el código durante
+  ISSUE-040.
+- **Detalle:**
+  - `LeaguesService.completeByRoom` escribía `homeScore`/`awayScore` 30 y 0 según quién ganó, aunque
+    la liga jugara a 15 y aunque la partida terminara 30 a 28.
+  - `buildLeagueStandings` desempata por diferencia de puntos (`SCORE_DIFFERENCE`,
+    `packages/shared/src/competition/standings.ts:214`) y después por tantos a favor
+    (`SCORE_FOR`, línea 215). Con 30 a 0 fijo los dos criterios repetían la cuenta de partidos
+    ganados y no desempataban: decidía el número de inscripción (`SEED`). Es un error de
+    posiciones, y también de ascensos y descensos, que usan la misma tabla.
+- **Reproducción:** `apps/api/src/modules/leagues/tests/league-real-score.spec.ts`. Liga de cuatro a
+  15 puntos; el game-server publica `match.completed` con 15 a 14 y 15 a 3. Los dos ganadores
+  empatan en puntos, victorias y resultado directo. Antes del arreglo las dos partidas quedaban 30
+  a 0, la diferencia era 30 para los dos y la tabla ponía primero al ganador por 15 a 14
+  (`decidedBy: 'SEED'`).
+- **Resolución:** `MatchCompletionBridge` pasa `teamScoreByUserId`, los puntos con los que terminó el
+  equipo de cada cuenta (`players[].score` de `match.completed`). La liga los guarda como
+  `homeScore` y `awayScore` y no acredita nada si falta alguno. Si la partida termina por abandono,
+  el motor completa el puntaje del ganador hasta el objetivo (`docs/RULES.md`).
+- **Verificación:**
+  - `league-real-score.spec.ts`: marcadores 15-14 y 15-3 guardados; tabla con el ganador por 15 a 3
+    primero (`SCORE_DIFFERENCE`).
+  - `apps/api/src/modules/lobby/tests/seat-binding-results.spec.ts`: la partida de liga jugada entera
+    con el game-server real guarda el mismo marcador que `match_players.score`.
+- **Datos de desarrollo:** no se migran. La base `truco_dev` local, con una consulta de sólo
+  lectura el 2026-12-07, tiene 2 ligas (las dos en `REGISTRATION`), 0 partidas de liga y por lo
+  tanto 0 partidas guardadas 30 a 0. Una base que sí las tenga conserva el 30 a 0 en esas partidas:
+  sólo cambian los resultados nuevos.
+
+---
+
+### ISSUE-044: la API, el game-server y la migración `0016` se tienen que desplegar juntos
+
+- **Severidad:** Baja (sólo afecta un despliegue escalonado; hoy staging es una sola instancia).
+- **Estado:** Abierto (2026-12-07). Visto durante ISSUE-041, leyendo el código. No se reprodujo.
+- **Detalle:**
+  - `RoomProvisionSpecSchema.admission` es obligatorio y el esquema es `.strict()`: una API nueva
+    contra un game-server viejo, o al revés, no aprovisiona salas (venía en ISSUE-041).
+  - Desde `0016`, `tables.admission` es `NOT NULL` sin valor por omisión. Una instancia de la API
+    anterior a ISSUE-041 que siga atendiendo después de la migración no puede crear mesas: su
+    `INSERT` no trae `admission`.
+  - Una PWA con el bundle anterior a ISSUE-037 no entra a mesas privadas hasta actualizarse. Una
+    con el bundle anterior a ISSUE-041 sigue funcionando: ignora `access` y, ante un 404, cae al
+    ticket común como antes.
+- **A revisar:** si el despliegue corre la migración y cambia la API en el mismo paso
+  (`infra/docker-compose.staging.yml` lo hace con el job `migrate`), o si conviene un valor por
+  omisión transitorio.
+
+---
+
+### ISSUE-045: `tournament_matches.room_id` y `league_matches.room_id` no tienen índice
+
+- **Severidad:** Baja (rendimiento; sin medir).
+- **Estado:** Abierto (2026-12-07). Visto durante ISSUE-042, leyendo las migraciones `0011` y `0014`.
+- **Detalle:**
+  - Cada `match.completed` busca el cruce por sala en las dos tablas (`findMatchByRoomId` de
+    torneos y de ligas), y desde ISSUE-042 cada `table.seatVacated` también (`seatAssignedByCompetition`
+    en `match-persistence.service.ts`). Sin índice, cada búsqueda recorre la tabla entera.
+  - Hoy las tablas son chicas; el costo crece con la cantidad de cruces guardados.
+- **A revisar:** un índice parcial `WHERE room_id IS NOT NULL` en las dos tablas, con su migración.
+
+---
+
+### ISSUE-046: «Salir» de la sala de espera deja al jugador sentado en el game-server
+
+- **Severidad:** Media (traba la mesa y al jugador; venía de antes de ISSUE-040).
+- **Estado:** Abierto (2026-12-07). Visto en la revisión independiente del PR #21 con un probe
+  del game-server en memoria; el camino completo con la API no se reprodujo.
+- **Detalle:**
+  - `WaitingRoomScreen.handleLeave` llama sólo a `POST /v1/tables/:id/leave`. En el caso `LEFT`,
+    `leaveTable` (`lobby.service.ts`, `lobby.repository.ts`) borra la fila de `table_seats` y no
+    avisa al game-server.
+  - Al desconectarse en `WAITING`, el game-server conserva el asiento y la sala activa de la
+    cuenta (`room-actor.ts`, medido con el probe).
+  - Efecto: el siguiente que entra por la API recibe ese número de asiento y `CONFLICT`, y quien
+    salió recibe `CONFLICT «Ya tenés partida activa»` en otra mesa hasta que la primera vence.
+    Antes de ISSUE-040 el síntoma en 1v1 era `ROOM_FULL`.
+- **A revisar:** que `leaveTable` en el caso `LEFT` libere el asiento en el game-server (una RPC
+  como `evictUser`) o que la web mande `table.leave` antes de `POST /leave`. Test: 2v2, B sale con
+  «Salir», C entra por la API y se sienta, B entra a otra mesa.
+
+---
+
+### ISSUE-047: las mesas públicas del lobby siguen con admisión `OPEN`
+
+- **Severidad:** Baja (molestia; no afecta resultados).
+- **Estado:** Abierto (2026-12-07). Recomendación de la revisión independiente del PR #21.
+- **Detalle:**
+  - Las mesas de matchmaking (1v1 y 2v2, casual y competitivo), torneos y ligas ya son `PRIVATE`
+    con `GRANT_REQUIRED` (`lobby.service.ts`). Una cuenta que entra sólo por WebSocket recibe
+    `NOT_FOUND`; no puede ocupar ni trabar esas mesas. No hace falta cambio ahí.
+  - Sólo las mesas públicas del lobby (`createTable`) son `OPEN`. En ellas una cuenta que se
+    sienta por WebSocket sin `POST /join` puede ocupar el asiento que la API le da al siguiente,
+    que recibe `CONFLICT` (antes de ISSUE-040 caía en otro asiento libre).
+- **Recomendación:** pasar las mesas públicas a `GRANT_REQUIRED` y quitar la rama `OPEN_TABLE`.
+  No es un cambio chico: toca unos cinco o seis archivos (`lobby.service.ts`, `auth.schema.ts`,
+  la web, `seat-ticket-access.spec.ts`, `use-live-game-room.spec.tsx`) y abrir `/mesa/:id` de una
+  mesa pública sin `POST /join` dejaría de sentar, así que la web tiene que unir antes.
+
+---
+
+### ISSUE-048: el permiso de asiento dura lo que dura el socket
+
+- **Severidad:** Baja (sólo lo dispara un cliente propio).
+- **Estado:** Abierto (2026-12-07). Medido en la revisión del PR #21 con el game-server en memoria.
+- **Detalle:** tras `table.leave` en `WAITING` en una mesa del lobby, la API borra la fila de
+  `table_seats`, pero el mismo socket conserva su permiso y puede volver a sentarse. Si otra cuenta
+  entra por código a ese asiento, recibe `CONFLICT`.
+- **A revisar:** invalidar el permiso del socket (o cerrarlo) cuando libera el asiento.
+
+---
+
+### ISSUE-049: el ingreso por código o enlace no excluye mesas de matchmaking
+
+- **Severidad:** Media si se confirma (una partida con rating sin pasar por el matchmaking).
+- **Estado:** Abierto (2026-12-07). Inferido leyendo el código en la revisión del PR #21; no se
+  reprodujo.
+- **Detalle:** `joinTableByCodeOrInvite` (`lobby.service.ts`) no mira `isCompetitive` ni si la mesa
+  es de un cruce. Si un asiento de una mesa de matchmaking queda libre en `WAITING`, otra cuenta
+  con el código podría ocuparlo. En torneos y ligas, desde ISSUE-042 el asiento ya no se libera.
+- **A revisar:** test que lo reproduzca; si se confirma, rechazar el ingreso por código o enlace a
+  mesas de matchmaking, torneo y liga.
+
+---
+
+### ISSUE-050: un resultado que no se puede acreditar no deja rastro
+
+- **Severidad:** Baja (observabilidad).
+- **Estado:** Abierto (2026-12-07). Visto en la revisión del PR #21.
+- **Detalle:** si las cuentas ganadoras no señalan a un solo lado del cruce, `completeByRoom` de
+  torneos y ligas devuelve `false` sin log ni auditoría, y el vencimiento cierra el cruce como
+  ausencia doble. En una reentrega del evento, `handleMatchCompleted` no vuelve a llamar al puente
+  porque `tableId` queda en `null` (`match-persistence.service.ts`).
+- **A revisar:** log y métrica cuando no se acredita, para detectar un desfasaje de asientos.
+
+---
+
+### ISSUE-051: restos de equipos calculados a mano
+
+- **Severidad:** Baja (deuda; hoy coinciden con `teamForSeat`/`seatsForTeam`).
+- **Estado:** Abierto (2026-12-07). Visto en la revisión del PR #21 y en `/no-comments`.
+- **Detalle:**
+  - El desafío entre amigos guarda `team: 0` y `team: 1` literales (`lobby.repository.ts`).
+  - `seatForTeamMember` (`tournament-teams.ts`) copia `seatsForTeam('2v2')`.
+  - La web calcula el equipo con `% 2` en `useLiveGameRoom.ts`, `GameTableView.tsx` y
+    `WaitingRoomScreen.tsx`; sólo se nota en la interfaz del 3v3.
+  - `room-lifecycle-notifier.ts` usa `finalState.winnerTeam ?? 0`.
+  - Refactors marcados por `/no-comments`: `createEmptySeatBinding` podría recibir el modo y
+    calcular el equipo; `evaluateSeatJoin` podría incluir el chequeo de admisión de
+    `canClaimSeat`; `signWsTicket` se puede llamar sin cobrar el cupo; `MatchmadePlayer.team` es
+    opcional por jugador cuando debería ser de todos o de ninguno.
+
+---
+
+### ISSUE-052: una liga 2v2 sienta a dos personas en una sala de cuatro
+
+- **Severidad:** Media si se confirma (la partida no arrancaría).
+- **Estado:** Abierto (2026-12-07). Inferido en la revisión del PR #21; no se reprodujo.
+- **Detalle:** `LeagueModeSchema` acepta `2v2`, pero la partida de liga sienta sólo a `home` y
+  `away`. La sala de cuatro asientos quedaría esperando a dos jugadores que nunca llegan.
+- **A revisar:** test de una liga 2v2; si se confirma, limitar las ligas a 1v1 o sentar equipos.
+
+---
+
+### ISSUE-053: el cuadro 2v2 siempre daba por ganador al equipo local
+
+- **Severidad:** Media (la interfaz mostraba un ganador falso; el resultado guardado era correcto).
+- **Estado:** Resuelto (2026-12-07). Visto al agregar el E2E del visitante que entra primero.
+- **Detalle:** en un cruce 2v2 llegan nulos `homeUserId`, `awayUserId` y `winnerUserId`.
+  `describeMatch` y `MatchCard` comparaban `null === null`, así que el cuadro decía «Ganó» el
+  equipo local y marcaba a los dos equipos como ganadores.
+- **Resolución:** `winnerSide()` en `apps/web/src/features/tournaments/tournament-bracket.ts` usa
+  `winnerTeamId` en 2v2. Test unitario en `apps/web/tests/m10a-tournaments.spec.tsx` (falló antes
+  del arreglo con «Ganó Los Pibes» y dos «Ganador») y el E2E 2v2 lo cubre en la interfaz.
+
+---
+
+### ISSUE-054: la tabla de la liga muestra el id de la cuenta en lugar del apodo
+
+- **Severidad:** Baja (visual; el orden y los puntos son correctos).
+- **Estado:** Abierto (2026-12-07). Visto en la captura del E2E de liga.
+- **Detalle:** `LeaguesService.standingsFor` (`leagues.service.ts`) arma `nickname:
+participant.userId`. Probablemente el snapshot de cierre (`league_closures.standings`) guarde lo
+  mismo. El E2E de liga busca la fila propia por la marca, no por el apodo.
+- **A revisar:** cargar el apodo de `users` al armar la tabla, y decidir si el snapshot de cierre
+  guarda el apodo del momento.

@@ -29,14 +29,17 @@ import { TournamentWsPlayer } from './support/tournament-ws-client.js';
  * La partida va a 15 puntos, sin flor y con `ar-corto-15-v1`: el RuleSet más corto.
  */
 
-/** Abre la mesa del cruce con un cliente WebSocket real por cada integrante. */
+type CrossingPlan = 'home-first' | 'away-first-away-wins';
+
 async function joinMatchRoom(
   home: readonly { cookie: string; nickname: string; userId: string }[],
   away: readonly { cookie: string; nickname: string; userId: string }[],
   roomId: string,
+  plan: CrossingPlan = 'home-first',
 ): Promise<TournamentWsPlayer[]> {
   const clients: TournamentWsPlayer[] = [];
-  for (const player of [...home, ...away]) {
+  const entryOrder = plan === 'home-first' ? [...home, ...away] : [...away, ...home];
+  for (const player of entryOrder) {
     const ticket = await apiCall(player.cookie, 'POST', `/v1/tables/${roomId}/seat-ticket`);
     expect(ticket.status, `ticket de ${player.nickname}`).toBe(200);
     const client = new TournamentWsPlayer({ userId: player.userId, nickname: player.nickname });
@@ -104,12 +107,11 @@ test.describe('M10a — torneo real 2v2 con equipos', () => {
       );
       expect(twice.status, 'un jugador no se inscribe dos veces').toBe(409);
 
-      /**
-       * Juega un cruce: abre la mesa de cada integrante con un cliente WebSocket real y
-       * deja que los cuatro asientos jueguen hasta el final. Devuelve el id del equipo
-       * que el torneo registró como ganador del cruce.
-       */
-      const playBracketMatch = async (round: number, slot: number): Promise<string> => {
+      const playBracketMatch = async (
+        round: number,
+        slot: number,
+        plan: CrossingPlan,
+      ): Promise<string> => {
         const match = await readBracketMatch(
           teamOne[0]!.cookie,
           tournamentId,
@@ -122,31 +124,68 @@ test.describe('M10a — torneo real 2v2 con equipos', () => {
         expect(match.home.members.length, 'equipo local completo').toBe(2);
         expect(match.away.members.length, 'equipo visitante completo').toBe(2);
 
-        const clients = await joinMatchRoom(match.home.members, match.away.members, match.roomId);
+        const clients = await joinMatchRoom(
+          match.home.members,
+          match.away.members,
+          match.roomId,
+          plan,
+        );
+        const homeIds = new Set(match.home.members.map((member) => member.userId));
+        let tableWinners: string[];
         try {
           // La sala reparte cuando los cuatro asientos están listos.
           for (const client of clients)
             client.send('table.ready', { roomId: match.roomId, ready: true });
           await waitUntilDealt(clients);
           await Promise.all(
-            clients.map((client) => client.playToEnd(match.roomId, 120_000).catch(() => undefined)),
+            clients.map((client) =>
+              client
+                .playToEnd(match.roomId, 120_000, {
+                  foldEveryHand: plan === 'away-first-away-wins' && homeIds.has(client.userId),
+                })
+                .catch(() => undefined),
+            ),
           );
           expect(
             clients.some((client) => client.ended()),
             'la partida 2v2 terminó',
           ).toBe(true);
+          tableWinners = clients
+            .filter((client) => client.wonAtTable() === true)
+            .map((client) => client.userId)
+            .sort();
         } finally {
           for (const client of clients) client.disconnect();
         }
 
-        // El ganador lo decide el torneo, no la pantalla.
+        const membersOf = (side: typeof match.home) =>
+          side.members.map((member) => member.userId).sort();
+        const expected =
+          plan === 'away-first-away-wins'
+            ? match.away
+            : [match.home, match.away].find((side) => tableWinners.includes(membersOf(side)[0]!));
+        expect(expected, 'en la mesa ganó uno de los dos equipos del cruce').toBeTruthy();
+
+        const viewer = expected!.members[0]!.page;
+        await viewer.goto(`${WEB}/torneos/${tournamentId}`);
+        await expect(
+          viewer.getByRole('article', {
+            name: `Ronda ${round}, cruce ${slot}: Ganó ${expected!.teamName}`,
+            exact: true,
+          }),
+          `el cuadro acredita el cruce ${round}-${slot} al equipo que ganó en la mesa`,
+        ).toBeVisible({ timeout: 90_000 });
+        expect(tableWinners, 'los dos ganadores de la mesa son el equipo acreditado').toEqual(
+          membersOf(expected!),
+        );
+
         const closed = await waitForMatchWinner(teamOne[0]!.cookie, tournamentId, round, slot);
-        expect([match.homeTeamId, match.awayTeamId]).toContain(closed.winnerTeamId);
+        expect(closed.winnerTeamId).toBe(expected!.teamId);
         return closed.winnerTeamId as string;
       };
 
-      const semiOne = await playBracketMatch(1, 1);
-      const semiTwo = await playBracketMatch(1, 2);
+      const semiOne = await playBracketMatch(1, 1, 'away-first-away-wins');
+      const semiTwo = await playBracketMatch(1, 2, 'home-first');
       // El resultado de la mesa tiene que cerrar los dos cruces y armar la final.
       await expect
         .poll(
@@ -163,7 +202,7 @@ test.describe('M10a — torneo real 2v2 con equipos', () => {
         )
         .toBe('READY');
 
-      const championTeamId = await playBracketMatch(2, 1);
+      const championTeamId = await playBracketMatch(2, 1, 'away-first-away-wins');
       // La final la jugaron los dos equipos que ganaron su semifinal: la llave avanza por
       // equipo, no por persona, y el campeón tiene que ser uno de los dos.
       expect(semiOne).not.toBe(semiTwo);

@@ -218,7 +218,7 @@
 | `POST`   | `/v1/tables/:id/join`        | Cookie `truco_access` | Reserva atómicamente (`SELECT ... FOR UPDATE`) un asiento libre en una mesa `PUBLIC`. Rechaza mesas `PRIVATE` con `403 FORBIDDEN`.                                                                                       |
 | `POST`   | `/v1/tables/join-by-code`    | Cookie `truco_access` | Ingresa por `code` de 6 caracteres (protegido con rate limit independiente por IP y por cuenta) o por `inviteToken` firmado con HMAC y expiración.                                                                       |
 | `POST`   | `/v1/tables/:id/invite`      | Cookie `truco_access` | Genera un enlace de invitación firmado (`table-invite-v1`) con expiración acotada al TTL de la mesa (solo integrantes mientras `status = 'WAITING'`).                                                                    |
-| `POST`   | `/v1/tables/:id/seat-ticket` | Cookie `truco_access` | Ticket WS con permiso de asiento (`playerRoomGrant`) para quien ocupa un asiento activo de la mesa; `404` para cualquier otra cuenta (ADR-042).                                                                          |
+| `POST`   | `/v1/tables/:id/seat-ticket` | Cookie `truco_access` | Ticket WS para sentarse en la mesa. `access` dice si lleva permiso de asiento (`SEAT_GRANT`) o si la mesa no lo pide (`OPEN_TABLE`, `PREVIOUS_SEAT`); `404` para cualquier otra cuenta (ADR-042, ISSUE-041).             |
 | `POST`   | `/v1/tables/:id/leave`       | Cookie `truco_access` | Abandona mesa en espera (`WAITING`). Si sale el dueño, transfiere la propiedad determinísticamente al integrante más antiguo o cierra la mesa si queda vacía.                                                            |
 | `DELETE` | `/v1/tables/:id`             | Cookie `truco_access` | Cierra la mesa y elimina la sala en `game-server` (exclusivo para el dueño y únicamente antes de que comience la partida).                                                                                               |
 
@@ -285,18 +285,31 @@ Respuesta:
 
 #### `POST /v1/tables/:id/seat-ticket` (`200 OK`)
 
-Ticket de WebSocket con permiso de asiento en la mesa (ADR-042). Es el mismo ticket de
-`POST /v1/auth/ws-ticket` (un solo uso, `60 s`, mismo límite por cuenta e IP) con
-`playerRoomGrant = :id`. Sólo se emite a quien ocupa un asiento activo de la mesa. Para cualquier
-otra cuenta responde **404** `TABLE_NOT_FOUND`, igual que una mesa inexistente. Las mesas privadas
-del game-server no sientan a nadie nuevo sin este permiso. La web lo pide en cada conexión y
-reconexión a `/mesa/:id`.
+Ticket de WebSocket para sentarse en la mesa (ADR-042). Es el mismo ticket de
+`POST /v1/auth/ws-ticket` (un solo uso, `60 s`) y cobra el mismo cupo por cuenta e IP. El cupo se
+cobra **antes** de leer la mesa: un 404 también lo consume, y un pedido que lo excede responde
+**429** `RATE_LIMITED` sin consultar la base (ISSUE-041).
+
+`access` dice qué confirmó la API (ISSUE-041):
+
+| `access`        | Cuándo                                                                                                           | Ticket                                                                                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SEAT_GRANT`    | La cuenta ocupa un asiento activo de la mesa en `table_seats`.                                                   | Con `playerRoomGrant = { roomId: :id, seat }`. El game-server sienta a la cuenta exactamente en `seat` (ISSUE-040).                                      |
+| `OPEN_TABLE`    | La mesa es `OPEN` (`tables.admission`) y la cuenta no tiene asiento activo.                                      | Sin permiso: la sala no lo pide.                                                                                                                         |
+| `PREVIOUS_SEAT` | La cuenta estuvo sentada y la API desactivó el asiento al terminar la partida; la sala sigue viva para revancha. | Sin permiso: el game-server la reconecta a su asiento por `existingSeat`. Si la sala ya no la tiene sentada, responde `NOT_FOUND` como a cualquier otro. |
+
+Para cualquier otra cuenta responde **404** `TABLE_NOT_FOUND`, con el mismo cuerpo que una mesa
+inexistente (ISSUE-037). La web lo pide en cada conexión y reconexión a `/mesa/:id` y conecta con el
+ticket que recibe. Nunca lo cambia por el de `POST /v1/auth/ws-ticket`. Reintenta sólo las fallas
+transitorias (red, plazo de 5 s o 5xx), hasta 4 intentos con esperas de 250, 500 y 1000 ms
+(`SEAT_TICKET_*` en `apps/web/src/lib/api-client.ts`). Un 4xx corta en el primer intento.
 
 ```json
 // Response
 {
   "ticket": "eyJ1c2VySWQiOiIwMTlhOGQyYy00ZjEwLTdiMTItOWEzMS0wOGM0MmIxOWUxMDEiLCJwbGF5ZXJSb29tR3...",
-  "expiresAt": 1794578460000
+  "expiresAt": 1794578460000,
+  "access": "SEAT_GRANT"
 }
 ```
 

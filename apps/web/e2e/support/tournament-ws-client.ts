@@ -106,12 +106,21 @@ export class TournamentWsPlayer {
     return this.transcriptEvents.some((event) => event.type === 'game.ended');
   }
 
+  wonAtTable(): boolean | null {
+    const ended = this.transcriptEvents.find((event) => event.type === 'game.ended');
+    if (!ended || !this.latestView) return null;
+    return ended.payload['winnerTeam'] === this.latestView.myTeam;
+  }
+
   disconnect(): void {
     this.socket?.disconnect();
   }
 
-  /** Juega hasta que la partida termina, usando las decisiones del bot del motor. */
-  async playToEnd(roomId: string, timeoutMs: number): Promise<void> {
+  async playToEnd(
+    roomId: string,
+    timeoutMs: number,
+    options: { readonly foldEveryHand?: boolean } = {},
+  ): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       if (this.ended()) return;
@@ -126,7 +135,11 @@ export class TournamentWsPlayer {
         continue;
       }
       const before = this.lastSeq;
-      this.applyBotDecision(roomId, view);
+      if (options.foldEveryHand && view.legalActions.some((a) => a.type === 'FOLD_HAND')) {
+        this.send('game.foldHand', { roomId });
+      } else {
+        this.applyBotDecision(roomId, view);
+      }
       const waitUntil = Date.now() + 2_000;
       while (Date.now() < waitUntil && this.lastSeq <= before && !this.ended()) await sleep(10);
     }

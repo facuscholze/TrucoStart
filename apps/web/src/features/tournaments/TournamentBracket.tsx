@@ -1,5 +1,5 @@
 import type { TournamentFormat, TournamentMatchView, TournamentTeamView } from '@truco/shared';
-import { describeMatch, groupBracket, roundLabel } from './tournament-bracket.js';
+import { describeMatch, groupBracket, roundLabel, winnerSide } from './tournament-bracket.js';
 
 /**
  * Cuadro de torneo (M10a).
@@ -104,6 +104,7 @@ function MatchCard({
       (match.homeTeamId !== null && myTeamIds.has(match.homeTeamId)) ||
       (match.awayTeamId !== null && myTeamIds.has(match.awayTeamId)));
   const finished = match.status === 'COMPLETED' || match.status === 'FORFEITED';
+  const winner = finished ? winnerSide(match) : null;
 
   return (
     <article
@@ -118,12 +119,12 @@ function MatchCard({
       <div className="flex flex-col gap-1">
         <Side
           nickname={match.homeNickname}
-          isWinner={finished && match.winnerUserId === match.homeUserId}
+          isWinner={winner === 'home'}
           isMe={match.homeUserId === currentUserId}
         />
         <Side
           nickname={match.awayNickname}
-          isWinner={finished && match.winnerUserId === match.awayUserId}
+          isWinner={winner === 'away'}
           isMe={match.awayUserId === currentUserId}
         />
       </div>

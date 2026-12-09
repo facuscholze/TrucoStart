@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SEATS_BY_MODE } from '../lobby/game-mode.js';
 import {
   constantTimeEqualBytes,
   decodeBase64Url,
@@ -8,6 +9,17 @@ import {
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
+
+const MAX_SEAT_INDEX = Math.max(...Object.values(SEATS_BY_MODE)) - 1;
+
+export const PlayerRoomGrantSchema = z
+  .object({
+    roomId: z.string().min(3).max(64),
+    seat: z.number().int().min(0).max(MAX_SEAT_INDEX),
+  })
+  .strict();
+
+export type PlayerRoomGrant = z.infer<typeof PlayerRoomGrantSchema>;
 
 /**
  * Ticket efímero de WebSocket.
@@ -30,11 +42,7 @@ export const WsAuthTicketClaimsSchema = z.object({
   spectatorPolicy: z
     .enum(['PUBLIC_TABLE', 'TOURNAMENT', 'LEAGUE', 'OWNER_PERMISSION', 'SIGNED_LINK'])
     .optional(),
-  /**
-   * Sala en la que la API comprobó que la cuenta tiene asiento (ADR-042). Una sala
-   * `GRANT_REQUIRED` sólo sienta a alguien nuevo con este permiso.
-   */
-  playerRoomGrant: z.string().min(3).max(64).optional(),
+  playerRoomGrant: PlayerRoomGrantSchema.optional(),
 });
 
 export type WsAuthTicketClaims = z.infer<typeof WsAuthTicketClaimsSchema>;

@@ -110,10 +110,6 @@ export class LobbyRepository {
     readonly now: Date;
     readonly expiresAt: Date;
     readonly participants: readonly InitialSeatParticipant[];
-    /**
-     * `false` en las mesas que sienta el sistema (matchmaking, torneo, liga): sin `joinCode` la
-     * mesa no admite a nadie por código ni por enlace (`joinTableAtomicallyTx`).
-     */
     readonly withJoinCode: boolean;
     readonly isPractice?: boolean;
     readonly isCompetitive?: boolean;

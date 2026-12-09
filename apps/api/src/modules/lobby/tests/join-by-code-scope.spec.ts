@@ -38,9 +38,7 @@ interface Account {
 
 interface SeatedTable {
   readonly tableId: string;
-  /** Quien sigue sentado y podría pasar el código o el enlace. */
   readonly stays: Account;
-  /** Quien sale con «Salir» y deja el asiento libre. */
   readonly leaves: Account;
 }
 
@@ -142,7 +140,6 @@ describe('ISSUE-049: nadie entra por código ni enlace a una mesa que sentó el 
     });
   }
 
-  /** Lo que hace la web al abrir `/mesa/:id`. `null` si la API no le da ticket. */
   async function trySit(account: Account, tableId: string): Promise<WsEnvelope | null> {
     const ticket = await apiApp.inject({
       method: 'POST',
@@ -185,7 +182,6 @@ describe('ISSUE-049: nadie entra por código ni enlace a una mesa que sentó el 
     });
     expect.soft(invite.statusCode, invite.body).toBe(409);
 
-    // Un enlace firmado antes de este cambio sigue vigente hasta su vencimiento.
     const exp = Date.now() + INVITE_TTL_MS;
     const stranger = await register('ajeno');
     const viaLink = await joinWithInvite(

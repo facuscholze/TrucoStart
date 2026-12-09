@@ -334,7 +334,6 @@ export class RoomManager {
     }
   }
 
-  /** Libera el asiento de una cuenta que salió de la mesa por la API. */
   async releaseSeat(roomId: string, userId: string): Promise<boolean> {
     const actor = await this.getOrRecoverRoom(roomId);
     if (!actor || actor === 'OWNED_ELSEWHERE') return false;

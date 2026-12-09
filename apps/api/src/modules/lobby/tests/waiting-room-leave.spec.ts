@@ -123,7 +123,6 @@ describe('ISSUE-046: «Salir» de la sala de espera libera el asiento en el game
     return joined.json<{ mySeat: number }>().mySeat;
   }
 
-  /** Lo que hace la web al abrir `/mesa/:id`: pide el ticket de asiento y manda `table.join`. */
   async function sit(account: Account, roomId: string): Promise<WsEnvelope> {
     const ticket = await apiApp.inject({
       method: 'POST',
@@ -151,7 +150,6 @@ describe('ISSUE-046: «Salir» de la sala de espera libera el asiento en el game
     expect(seated.type, JSON.stringify(seated.payload)).toBe('table.state');
     expect(seatOf(seated, leaver.userId)).toBe(leaverSeat);
 
-    // WaitingRoomScreen.handleLeave: sólo `POST /leave`, sin `table.leave`.
     const left = await apiApp.inject({
       method: 'POST',
       url: `/v1/tables/${table.roomId}/leave`,

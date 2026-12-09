@@ -17,7 +17,6 @@ export interface SpectatorAccessSpec {
 export interface GameRoomProvisioner {
   provisionRoom(spec: RoomProvisionSpec): Promise<void>;
   deleteRoom(roomId: string): Promise<void>;
-  /** Libera en la sala el asiento de una cuenta que ya salió de `table_seats`. */
   releaseSeat(roomId: string, userId: string): Promise<void>;
   /** Abre o cierra la ventana de espectadores de una sala. No falla si la sala no existe. */
   setSpectatorAccess(roomId: string, spec: SpectatorAccessSpec): Promise<void>;

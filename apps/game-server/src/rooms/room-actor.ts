@@ -690,11 +690,6 @@ export class RoomActor {
     return now;
   }
 
-  /**
-   * La API ya borró el asiento de `table_seats` (`POST /v1/tables/:id/leave`): se libera acá sin
-   * emitir `table.seatVacated`, que borraría la fila nueva si la cuenta volvió a entrar a la mesa.
-   * Una partida en curso no se toca.
-   */
   releaseSeat(userId: string): Promise<boolean> {
     return this.enqueue(async () => {
       const seatIdx = this.seats.findIndex((s) => s.userId === userId);

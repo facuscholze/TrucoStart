@@ -11,6 +11,12 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 - Una liga ya no se puede crear en `2v2`. La partida de liga enfrenta a dos personas y la sala de
   cuatro asientos quedaba esperando a dos jugadores que nunca llegaban (ISSUE-052, ADR-046).
 
+### Rendimiento
+
+- Índices parciales por `room_id` en `tournament_matches` y `league_matches` (migración `0017`).
+  Buscar el cruce de una sala al terminar una partida o al liberar un asiento ya no recorre la
+  tabla entera (ISSUE-045).
+
 ### API
 
 - `POST /v1/leagues` responde `400 VALIDATION_ERROR` a `mode: "2v2"`.

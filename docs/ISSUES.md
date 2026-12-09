@@ -858,13 +858,30 @@ node_modules missing`) apuntaba a la causa equivocada: la instalación estaba bi
 ### ISSUE-045: `tournament_matches.room_id` y `league_matches.room_id` no tienen índice
 
 - **Severidad:** Baja (rendimiento; sin medir).
-- **Estado:** Abierto (2026-12-07). Visto durante ISSUE-042, leyendo las migraciones `0011` y `0014`.
+- **Estado:** **Resuelto** (2026-12-09) en `fix/pre-m11a-2`. Visto durante ISSUE-042, leyendo las
+  migraciones `0011` y `0014`.
 - **Detalle:**
   - Cada `match.completed` busca el cruce por sala en las dos tablas (`findMatchByRoomId` de
     torneos y de ligas), y desde ISSUE-042 cada `table.seatVacated` también (`seatAssignedByCompetition`
-    en `match-persistence.service.ts`). Sin índice, cada búsqueda recorre la tabla entera.
+    en `match-persistence.service.ts`). Los espectadores la buscan con
+    `findTournamentMatchByRoomId` y `findLeagueMatchByRoomId` (`lobby.repository.ts`). Sin índice,
+    cada búsqueda recorre la tabla entera.
   - Hoy las tablas son chicas; el costo crece con la cantidad de cruces guardados.
-- **A revisar:** un índice parcial `WHERE room_id IS NOT NULL` en las dos tablas, con su migración.
+  - No hay otras columnas `room_id` en el esquema.
+- **Reproducción:** `apps/api/src/db/tests/room-id-indexes.spec.ts`, contra PostgreSQL. Antes del
+  arreglo no existían los índices y, con `enable_seqscan = off`, el plan de
+  `SELECT id FROM tournament_matches WHERE room_id = … LIMIT 1` seguía siendo una recorrida
+  secuencial; igual en `league_matches`. Error:
+  `expected 'Limit  (cost=10000000000.00..10000000…' to contain 'tournament_matches_room_idx'`.
+- **Resolución:** migración `0017_issue045_room_id_indexes` con `tournament_matches_room_idx` y
+  `league_matches_room_idx`, parciales `WHERE room_id IS NOT NULL` (un cruce sin sala nunca se
+  busca por sala), y los mismos índices en el esquema TypeScript. El `when` del journal
+  (1796839338028) es mayor que el de `0016`. `docs/plans/M11a.md` corre sus migraciones a `0018`–`0022`.
+  `CREATE INDEX` sin `CONCURRENTLY` bloquea las escrituras de cada tabla mientras se arma el índice;
+  con las tablas de hoy es un instante.
+- **Verificación:** `room-id-indexes.spec.ts` pasa (5 tests: el índice existe en las dos tablas, el
+  plan lo usa y la migración es posterior a todas las del journal). `db:migrate` de la API sobre
+  la base `truco_dev` local (16 migraciones aplicadas) aplicó la `0017` y dejó los dos índices. No se midió la mejora: las tablas de desarrollo son chicas.
 
 ---
 

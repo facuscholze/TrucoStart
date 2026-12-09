@@ -120,6 +120,13 @@
       "when": 1796672001816,
       "tag": "0016_issue041_table_admission",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796839338028,
+      "tag": "0017_issue045_room_id_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -1084,3 +1084,57 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
   libre en `WAITING` puede invitar a un amigo, que se sienta.
 - **A revisar:** test que lo reproduzca; si se confirma, que la invitación a amigos también exija
   una mesa con código (ISSUE-049).
+- **Revisión de `fix/pre-m11a`:** lo confirmó leyendo `social.service.ts:317` y
+  `lobby.repository.ts:566`; además `canInviteFriends` (`WaitingRoomScreen.tsx:123`) muestra el botón
+  en una mesa de matchmaking competitiva. Recomienda cerrarlo antes de M11a: excluir mesas con
+  `joinCode` nulo en los dos lugares y en la web.
+
+---
+
+### ISSUE-058: volver a entrar antes de que llegue la liberación deja al jugador afuera del game-server
+
+- **Severidad:** Baja (sólo con varias pestañas; recargar lo arregla).
+- **Estado:** Abierto (2026-12-09). Medido en la revisión independiente de `fix/pre-m11a` con un
+  probe del game-server en memoria (`reentry-race.probe.ts`).
+- **Detalle:** B sale con «Salir» y vuelve a hacer `table.join` desde otra pestaña antes de que
+  llegue `DELETE /internal/rooms/:roomId/seats/:userId`. La RPC libera el asiento nuevo
+  (`released: true`), la pestaña nueva no recibe nada y su `table.ready` responde `FORBIDDEN`. La
+  API conserva la fila nueva de `table_seats`.
+- **A revisar:** que la RPC lleve el asiento o el `joinedAt` borrado y el game-server libere sólo si
+  coincide.
+
+---
+
+### ISSUE-059: las RPC best-effort de la API al game-server fallan sin rastro
+
+- **Severidad:** Baja (observabilidad).
+- **Estado:** Abierto (2026-12-09). Visto en la revisión de `fix/pre-m11a`.
+- **Detalle:**
+  - `releaseSeat` y `deleteRoom` se llaman con `.catch(() => undefined)` en `lobby.service.ts`, sin
+    log ni plazo. Si `releaseSeat` falla, vuelve el síntoma de ISSUE-046 sin dejar rastro.
+  - Si el game-server ya arrancó la partida y la API todavía ve `WAITING`, `POST /leave` borra la
+    fila y responde 200, pero la RPC devuelve `released: false` y la API lo descarta: quien salió
+    sigue en la partida hasta abandonar por desconexión. Venía de antes.
+- **A revisar:** un logger en `LobbyService` para los fallos de las RPC y decidir qué hace la API con
+  `released: false`.
+
+---
+
+### ISSUE-060: una mesa de matchmaking 1v1 de la que sale uno no se puede completar
+
+- **Severidad:** Baja (UX).
+- **Estado:** Abierto (2026-12-09). Inferido en la revisión de `fix/pre-m11a`; no se reprodujo.
+- **Detalle:** desde ISSUE-049 las mesas de matchmaking no tienen código, así que si uno sale en
+  `WAITING` nadie puede ocupar su asiento salvo por la invitación a amigos (ISSUE-057, que no
+  debería permitirlo). Quien queda espera hasta el vencimiento o sale.
+- **A revisar:** cerrar la mesa y devolver al que queda a la cola cuando el otro sale.
+
+---
+
+### ISSUE-061: la tabla congelada del cierre de liga guarda el apodo del momento
+
+- **Severidad:** Baja (privacidad; hoy la API no expone esa tabla).
+- **Estado:** Abierto (2026-12-09). Visto en la revisión de `fix/pre-m11a`.
+- **Detalle:** desde ISSUE-054, `league_closures.standings` guarda el apodo. La anonimización de una
+  cuenta borrada y el cambio de apodo forzado por moderación no lo limpian.
+- **A revisar:** sumarlo a `docs/LEGAL_CHECKLIST.md` y decidir antes de exponer la tabla congelada.

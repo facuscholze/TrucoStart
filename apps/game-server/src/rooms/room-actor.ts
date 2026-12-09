@@ -690,7 +690,7 @@ export class RoomActor {
     return now;
   }
 
-  releaseSeat(userId: string): Promise<boolean> {
+  releaseSeatFreedByApi(userId: string): Promise<boolean> {
     return this.enqueue(async () => {
       const seatIdx = this.seats.findIndex((s) => s.userId === userId);
       if (seatIdx === -1 || this.status === 'IN_GAME') return false;

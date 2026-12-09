@@ -171,7 +171,7 @@ export async function tryHandleInternalProvisioningRoute(params: {
 
     const roomId = decodeURIComponent(seatMatch[1] ?? '');
     const userId = decodeURIComponent(seatMatch[2] ?? '');
-    const released = await roomManager.releaseSeat(roomId, userId);
+    const released = await roomManager.releaseSeatFreedByApi(roomId, userId);
     writeJson(res, 200, { released, roomId });
     return true;
   }

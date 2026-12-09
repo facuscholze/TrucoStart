@@ -340,7 +340,8 @@ ADR-033. Las estadísticas del perfil **sí** registran el modo (`byMode['3v3']`
 
 ## 14. Ligas por temporada con divisiones
 
-Una liga es una **temporada** de una **división** en un **modo**: `1v1` o `2v2`. El truco de 6
+Una liga es una **temporada** de una **división** en un **modo**. Por ahora sólo se crean ligas
+`1v1`: una partida de liga enfrenta a dos personas y no hay equipos de liga (ADR-046). El truco de 6
 queda afuera igual que en el ranking (ADR-033). Cada jugador tiene **una sola división por modo y
 temporada**: no puede estar en dos ligas de la misma división a la vez ni competir en dos divisiones
 del mismo modo en la misma temporada. La pantalla no tiene campo de precio porque la inscripción

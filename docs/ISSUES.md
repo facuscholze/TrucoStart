@@ -1000,11 +1000,21 @@ está ocupado»`.
 
 ### ISSUE-052: una liga 2v2 sienta a dos personas en una sala de cuatro
 
-- **Severidad:** Media si se confirma (la partida no arrancaría).
-- **Estado:** Abierto (2026-12-07). Inferido en la revisión del PR #21; no se reprodujo.
+- **Severidad:** Media (la partida no arranca).
+- **Estado:** **Resuelto** (2026-12-09) en `fix/pre-m11a-2`. Inferido en la revisión del PR #21 y
+  reproducido.
 - **Detalle:** `LeagueModeSchema` acepta `2v2`, pero la partida de liga sienta sólo a `home` y
-  `away`. La sala de cuatro asientos quedaría esperando a dos jugadores que nunca llegan.
-- **A revisar:** test de una liga 2v2; si se confirma, limitar las ligas a 1v1 o sentar equipos.
+  `away`. La sala de cuatro asientos queda esperando a dos jugadores que nunca llegan.
+- **Reproducción:** `apps/api/src/modules/leagues/tests/leagues.spec.ts`. Una liga `2v2` con dos
+  inscriptos, la primera jornada abierta y la sala aprovisionada: la mesa era `2v2` y tenía dos
+  filas en `table_seats` (`expected [ …, … ] to have a length of 4 but got 2`).
+- **Resolución (ADR-046):** las ligas se crean sólo en `1v1`. `CreateLeagueRequestSchema.mode` es
+  `LeagueCreatableModeSchema` (`z.literal('1v1')`) y `POST /v1/leagues` responde 400 a `2v2`. La
+  lectura sigue aceptando `2v2` para una liga creada antes; la base de desarrollo no tiene ninguna.
+  Sentar equipos queda para un ADR nuevo con equipos de liga.
+- **Verificación:** «una liga 2v2 no se puede crear: la partida de liga sienta a dos cuentas
+  (ISSUE-052)» en `leagues.spec.ts` (falló antes del arreglo con «expected function to throw an
+  error, but it didn't»); el archivo pasa entero (38 tests).
 
 ---
 

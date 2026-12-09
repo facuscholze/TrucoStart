@@ -5267,7 +5267,7 @@
           },
           "mode": {
             "type": "string",
-            "enum": ["1v1", "2v2"]
+            "const": "1v1"
           },
           "division": {
             "type": "string",

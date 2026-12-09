@@ -4,6 +4,17 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-09 (antes de M11a: ligas 1v1, resultados sin acreditar y salas indexadas)
+
+### Corregido
+
+- Una liga ya no se puede crear en `2v2`. La partida de liga enfrenta a dos personas y la sala de
+  cuatro asientos quedaba esperando a dos jugadores que nunca llegaban (ISSUE-052, ADR-046).
+
+### API
+
+- `POST /v1/leagues` responde `400 VALIDATION_ERROR` a `mode: "2v2"`.
+
 ## [Unreleased] — 2026-12-09 (antes de M11a: «Salir», ingreso por código y apodos de la liga)
 
 ### Corregido

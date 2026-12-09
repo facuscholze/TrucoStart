@@ -36,6 +36,7 @@ import { LeaguesRepository } from '../leagues.repository.js';
 import { LeaguesService } from '../leagues.service.js';
 import type { AuthenticatedPrincipal } from '../../auth/guards/session-auth.guard.js';
 import {
+  CreateLeagueRequestSchema,
   LeagueListQuerySchema,
   type CreateLeagueRequest,
   type LeagueDivision,
@@ -823,6 +824,12 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
     // ADR-035: la liga tiene su propia tabla y no entra al ranking competitivo.
     expect(table!.isCompetitive).toBe(false);
     expect(table!.isPractice).toBe(false);
+  });
+
+  it('una liga 2v2 no se puede crear: la partida de liga sienta a dos cuentas (ISSUE-052)', () => {
+    expect(() =>
+      parseWithZod(CreateLeagueRequestSchema, { ...createRequest(), mode: '2v2' }),
+    ).toThrow(expect.objectContaining({ status: 400 }) as Error);
   });
 
   it('el resultado de la sala cierra la partida de liga una sola vez', async () => {

@@ -809,3 +809,30 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
     torneos y ligas (rechazado: no distingue el matchmaking casual de una mesa por invitación, y la
     web seguiría mostrando un código que no sirve); una columna nueva con el origen de la mesa
     (no se hace: pide migración y `join_code` nulo ya expresa «no admite invitados»).
+
+## ADR-046: Las ligas se crean sólo en 1v1
+
+- **Fecha:** 2026-12-09
+- **Estado:** Aceptado
+- **Contexto:** `CreateLeagueRequestSchema` aceptaba `2v2` (`LeagueModeSchema` reusa
+  `CompetitiveModeSchema`), pero una partida de liga enfrenta a dos cuentas: `league_matches` tiene
+  `home_user_id` y `away_user_id` y la inscripción es por persona, sin equipos. Una liga 2v2 creaba
+  una sala de cuatro asientos y sentaba a dos; la partida no arrancaba nunca (ISSUE-052, reproducido
+  en `leagues.spec.ts`: dos asientos ocupados de cuatro). Los `ADR-034` y `ADR-035` no hablan de
+  equipos de liga.
+- **Decisión:**
+  1. `CreateLeagueRequestSchema.mode` es `LeagueCreatableModeSchema = z.literal('1v1')`.
+     `POST /v1/leagues` responde `400 VALIDATION_ERROR` a `2v2`. Ninguna pantalla crea ligas con
+     modo, así que la web y el panel no cambian.
+  2. La lectura (`LeagueModeSchema` en el resumen, el detalle y el filtro del listado) sigue
+     aceptando `2v2`, y el `CHECK` de `leagues.mode` no cambia: una liga 2v2 creada antes de este
+     cambio se puede listar y ver. La base de desarrollo no tiene ninguna (consulta de sólo lectura
+     del 2026-12-09: 2 ligas, las dos `1v1`).
+- **Alternativas consideradas:** sentar equipos (rechazado para esta etapa: pide equipos de liga
+  con inscripción, capitán, presencia, tabla y premios por equipo, como el `ADR-032` de torneos;
+  es una funcionalidad nueva, no un arreglo); angostar `LeagueModeSchema` y el `CHECK` a `1v1`
+  (rechazado: una base con una liga 2v2 vieja fallaría al migrar y su detalle respondería 500);
+  rechazar en `LeaguesService.create` (no hace falta: el controlador valida con el esquema y el tipo
+  `CreateLeagueRequest` ya no admite `2v2`).
+- **Consecuencias:** sumar ligas 2v2 exige ADR nuevo con el modelo de equipos. Una liga 2v2 que
+  exista en otra base sigue aprovisionando salas incompletas; hay que anularla a mano.

@@ -701,8 +701,9 @@ Los límites de creación por cuenta e IP son configurables; cada creación cons
 
 ## 11. Ligas por temporada — M10b (entrega 2)
 
-Una liga es una temporada de una división (`BRONCE`, `PLATA`, `ORO`, `PLATINO`) en un modo (`1v1`
-o `2v2`). Las partidas usan el aprovisionamiento de salas del lobby, son privadas, **no mueven el
+Una liga es una temporada de una división (`BRONCE`, `PLATA`, `ORO`, `PLATINO`) en un modo.
+`POST /v1/leagues` sólo acepta `1v1` y responde `400 VALIDATION_ERROR` a `2v2` (ADR-046); la lectura
+sigue aceptando `2v2` para una liga creada antes. Las partidas usan el aprovisionamiento de salas del lobby, son privadas, **no mueven el
 rating** (`isCompetitive = false`) y nunca son contra bots. La inscripción es gratuita: no hay
 cuerpo con precio en ningún contrato. Reglas completas en `docs/RULES.md` §14 y decisiones en los
 ADR-034 y ADR-035.

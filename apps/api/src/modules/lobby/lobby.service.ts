@@ -52,6 +52,7 @@ import { assignMatchmadeSeats, type MatchmadePlayer } from './matchmade-seats.js
 import { LobbyRealtimeGateway } from './lobby-realtime.gateway.js';
 import {
   type TableAggregate,
+  tableEntryAccess,
   toPublicTableSummary,
   toTableDetailResponse,
 } from './lobby-row-mapper.js';
@@ -145,7 +146,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
     readonly inviteToken: string;
     readonly inviteExpiresAt: string;
   } | null {
-    if (agg.row.joinCode === null) return null;
+    if (tableEntryAccess(agg.row).entry !== 'BY_CODE') return null;
     const nowMs = this.config.nowFn();
     const exp = Math.min(nowMs + this.config.inviteTtlMs, agg.row.expiresAt.getTime());
     const inviteToken = signTableInviteToken(
@@ -241,7 +242,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
           seat: 0,
         },
       ],
-      withJoinCode: true,
+      entry: 'BY_CODE',
       isPractice: Boolean(body.practice),
     });
 
@@ -332,7 +333,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       now,
       expiresAt,
       participants,
-      withJoinCode: false,
+      entry: 'SYSTEM_ASSIGNED',
       isCompetitive: input.competitive ?? false,
     });
 
@@ -723,8 +724,9 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       );
     }
 
+    const access = tableEntryAccess(aggregate.row);
     const invite = this.mintInviteForAggregate(aggregate);
-    if (!invite || !aggregate.row.joinCode) {
+    if (!invite || access.entry !== 'BY_CODE') {
       throw new DomainApiException(
         409,
         'INVALID_STATE',
@@ -734,7 +736,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
     }
     return TableInviteResponseSchema.parse({
       tableId: aggregate.row.id,
-      joinCode: aggregate.row.joinCode,
+      joinCode: access.joinCode,
       inviteToken: invite.inviteToken,
       invitePath: `/join?invite=${encodeURIComponent(invite.inviteToken)}`,
       expiresAt: invite.inviteExpiresAt,

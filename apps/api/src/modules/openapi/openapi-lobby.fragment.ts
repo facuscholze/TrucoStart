@@ -117,6 +117,7 @@ export const OPENAPI_LOBBY_SCHEMAS: Record<string, unknown> = {
       'occupiedSeats',
       'maxSeats',
       'seats',
+      'entry',
       'joinCode',
       'inviteToken',
       'inviteExpiresAt',
@@ -142,6 +143,12 @@ export const OPENAPI_LOBBY_SCHEMAS: Record<string, unknown> = {
       occupiedSeats: { type: 'integer', minimum: 0, maximum: 4 },
       maxSeats: { type: 'integer', enum: [2, 4, 6] },
       seats: { type: 'array', items: { $ref: '#/components/schemas/TableParticipantSeat' } },
+      entry: {
+        type: 'string',
+        enum: ['BY_CODE', 'SYSTEM_ASSIGNED'],
+        description:
+          'BY_CODE: mesa del lobby o desafío, con código, enlace e invitación a amigos. SYSTEM_ASSIGNED: matchmaking, torneo o liga; nadie elige rival (ISSUE-057).',
+      },
       joinCode: { type: ['string', 'null'] },
       inviteToken: { type: ['string', 'null'] },
       inviteExpiresAt: { type: ['string', 'null'], format: 'date-time' },

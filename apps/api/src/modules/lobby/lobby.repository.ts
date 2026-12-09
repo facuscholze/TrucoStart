@@ -6,6 +6,7 @@ import {
   type ListTablesQuery,
   type RoomAdmission,
   type RulesetCode,
+  type TableEntry,
   type TableVisibility,
   generateUuidV7,
 } from '@truco/shared';
@@ -28,7 +29,12 @@ import {
   usersTable,
 } from '../../db/schema/index.js';
 import { generateJoinCode } from './join-code.js';
-import { maxSeatsForMode, type TableAggregate, type TableRow } from './lobby-row-mapper.js';
+import {
+  maxSeatsForMode,
+  tableEntryAccess,
+  type TableAggregate,
+  type TableRow,
+} from './lobby-row-mapper.js';
 
 export interface InitialSeatParticipant {
   readonly userId: string;
@@ -110,7 +116,7 @@ export class LobbyRepository {
     readonly now: Date;
     readonly expiresAt: Date;
     readonly participants: readonly InitialSeatParticipant[];
-    readonly withJoinCode: boolean;
+    readonly entry: TableEntry;
     readonly isPractice?: boolean;
     readonly isCompetitive?: boolean;
   }): Promise<TableAggregate> {
@@ -135,7 +141,7 @@ export class LobbyRepository {
 
       let insertedRow: TableRow | null = null;
       for (let attempt = 0; attempt < 6; attempt++) {
-        const joinCode = input.withJoinCode ? generateJoinCode() : null;
+        const joinCode = input.entry === 'BY_CODE' ? generateJoinCode() : null;
         if (joinCode) {
           const existingCode = await tx
             .select({ id: tablesTable.id })
@@ -885,7 +891,7 @@ export class LobbyRepository {
         .for('update');
 
       const tableRow = locked[0];
-      if (!tableRow || tableRow.joinCode === null) {
+      if (!tableRow || tableEntryAccess(tableRow).entry !== 'BY_CODE') {
         throw new DomainApiException(404, 'NOT_FOUND', 'La mesa solicitada no existe.', {
           reason: 'TABLE_NOT_FOUND',
         });

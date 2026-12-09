@@ -803,7 +803,8 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
     `table.leave` antes de `POST /leave` (rechazado: deja la consistencia en manos del cliente, y
     una pestaña cerrada a mitad repite el problema).
   - **Las mesas que sienta el sistema no tienen código ni enlace (ISSUE-049):** matchmaking,
-    torneos y ligas crean la mesa con `join_code` nulo (`withJoinCode: false`). Sin código no se
+    torneos y ligas crean la mesa con `join_code` nulo (`entry: 'SYSTEM_ASSIGNED'` desde ISSUE-057;
+    antes `withJoinCode: false`). Sin código no se
     emite enlace, y `joinTableAtomicallyTx` responde a una mesa sin código el mismo 404 que a una
     inexistente. Alternativas: rechazar en el ingreso según `is_competitive` y los `room_id` de
     torneos y ligas (rechazado: no distingue el matchmaking casual de una mesa por invitación, y la

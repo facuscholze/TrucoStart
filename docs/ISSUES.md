@@ -1043,10 +1043,10 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
 
 ### ISSUE-055: las rutas internas de espectadores no llegan a su manejador
 
-- **Severidad:** Media si se confirma en la web (abrir o consultar la ventana de espectadores
-  contra un game-server real falla).
-- **Estado:** Abierto (2026-12-09). Visto durante ISSUE-046, leyendo `server.ts`, y reproducido con
-  un probe.
+- **Severidad:** Media (abrir o consultar la ventana de espectadores contra un game-server real
+  fallaba).
+- **Estado:** **Resuelto** (2026-12-09) en `fix/pre-m11a-2`. Visto durante ISSUE-046, leyendo
+  `server.ts`, y reproducido con un probe.
 - **Detalle:** `server.ts` prueba `tryHandleInternalProvisioningRoute` antes que
   `tryHandleInternalSpectatorRoute`. El primero atiende todo lo que empieza con `/internal/rooms`
   y responde 404 «Ruta interna inexistente» a lo que no reconoce, así que
@@ -1058,6 +1058,23 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
 - **A revisar:** el orden de los manejadores (o que el de aprovisionamiento devuelva `false` a lo
   que no es suyo), con un test por HTTP; y qué ven `spectator.controller.ts` y la web cuando la RPC
   falla.
+- **Reproducción:** `apps/api/src/modules/lobby/tests/http-provisioner-spectators.spec.ts` levanta el
+  game-server real en un puerto efímero y usa `HttpGameRoomProvisioner` de la API. Antes del
+  arreglo, «abre la ventana de espectadores y la consulta» y «la cierra» fallaban con «Fallo
+  actualizando espectadores en game-server (404): {"error":{"code":"NOT_FOUND","message":"Ruta
+  interna inexistente"}}».
+- **Resolución:** `tryHandleInternalProvisioningRoute` (`internal-provisioning-handler.ts`) atiende
+  sólo sus tres rutas (`POST /internal/rooms`, `DELETE /internal/rooms/:roomId` y
+  `DELETE /internal/rooms/:roomId/seats/:userId`) y devuelve `false` a las demás, así que
+  `/internal/rooms/:roomId/spectators` llega a su manejador. El `DELETE` de la sala exige un solo
+  segmento: antes tomaba cualquier `DELETE` bajo `/internal/rooms/`.
+- **Qué veía la API (inferido leyendo el código):** `SpectatorPolicyService.applyToGameServer` no
+  atrapa el error, así que pedir acceso, el ticket o cambiar la ventana respondía 500, y la
+  presencia mostraba 0 espectadores. Si el game-server está caído sigue siendo un 500, como las
+  demás RPC que no son best-effort.
+- **Verificación:** el mismo test pasa (3 tests, con `releaseSeat` y `deleteRoom` como control de
+  que las rutas del aprovisionamiento siguen respondiendo); la suite del game-server pasa (76
+  tests).
 
 ---
 

@@ -6,6 +6,12 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ## [Unreleased] — 2026-12-09 (antes de M11a: invitaciones a amigos y game-server)
 
+### Corregido
+
+- Abrir, cerrar o consultar la ventana de espectadores funciona contra un game-server real. Las RPC
+  `/internal/rooms/:roomId/spectators` respondían 404 porque el manejador del aprovisionamiento se
+  quedaba con toda ruta bajo `/internal/rooms` (ISSUE-055).
+
 ### Seguridad
 
 - Nadie invita a un amigo a una mesa de matchmaking, torneo o liga: la API rechaza la invitación,

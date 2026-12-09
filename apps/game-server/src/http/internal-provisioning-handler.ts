@@ -96,10 +96,6 @@ export async function tryHandleInternalProvisioningRoute(params: {
   const maxSkewMs = params.maxSkewMs ?? DEFAULT_INTERNAL_RPC_MAX_SKEW_MS;
   const url = req.url ?? '';
 
-  if (!url.startsWith('/internal/rooms')) {
-    return false;
-  }
-
   if (req.method === 'POST' && url === '/internal/rooms') {
     let rawBody: string;
     try {
@@ -176,8 +172,8 @@ export async function tryHandleInternalProvisioningRoute(params: {
     return true;
   }
 
-  const deletePrefix = '/internal/rooms/';
-  if (req.method === 'DELETE' && url.startsWith(deletePrefix)) {
+  const roomMatch = /^\/internal\/rooms\/([^/]+)$/.exec(url);
+  if (req.method === 'DELETE' && roomMatch) {
     const okAuth = await authenticateAntiReplayRpc({
       req,
       res,
@@ -191,12 +187,12 @@ export async function tryHandleInternalProvisioningRoute(params: {
     });
     if (!okAuth) return true;
 
-    const roomId = decodeURIComponent(url.slice(deletePrefix.length));
+    const roomId = decodeURIComponent(roomMatch[1] ?? '');
     await roomManager.closeProvisionedRoom(roomId);
     writeJson(res, 200, { deleted: true, roomId });
     return true;
   }
 
-  writeJson(res, 404, { error: { code: 'NOT_FOUND', message: 'Ruta interna inexistente' } });
-  return true;
+  // Las demás rutas de `/internal/rooms` (espectadores) tienen su propio manejador (ISSUE-055).
+  return false;
 }

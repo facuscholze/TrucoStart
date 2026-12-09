@@ -17,7 +17,6 @@ const STATUS_LABELS: Record<CompetitiveReviewStatus, string> = {
   RESOLVED: 'Resuelto',
 };
 
-/** Señales con nombre propio; las demás se muestran con su código. */
 const SIGNAL_LABELS: Readonly<Record<string, string>> = {
   UNCREDITED_RESULT: 'Resultado sin acreditar',
 };

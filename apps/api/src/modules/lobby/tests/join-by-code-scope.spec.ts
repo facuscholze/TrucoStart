@@ -170,7 +170,6 @@ describe('ISSUE-049 e ISSUE-057: nadie entra por código, enlace ni invitación 
     expect(accepted.statusCode, accepted.body).toBe(200);
   }
 
-  /** ISSUE-057: invitar a un amigo tampoco sienta a nadie en la mesa de una partida con rating. */
   async function expectFriendStaysOut({ tableId, stays }: SeatedTable): Promise<void> {
     const friend = await register('amigo');
     await befriend(stays, friend);
@@ -186,7 +185,6 @@ describe('ISSUE-049 e ISSUE-057: nadie entra por código, enlace ni invitación 
       .soft(created.json<{ error?: { details?: { reason?: string } } }>().error?.details?.reason)
       .toBe('TABLE_NOT_INVITABLE');
 
-    // Una invitación que quedó pendiente de antes del arreglo tampoco sirve para sentarse.
     const earlierFriend = await register('amigo');
     await befriend(stays, earlierFriend);
     const now = new Date();

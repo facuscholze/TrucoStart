@@ -917,7 +917,6 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
       new Set([match.homeUserId, match.awayUserId, stranger!.id]),
     );
 
-    // Una reentrega del mismo resultado no duplica el caso.
     expect(await service.completeByRoom(result)).toBe(false);
     expect(
       await db

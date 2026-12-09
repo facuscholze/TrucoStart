@@ -21,10 +21,6 @@ export interface TableAggregate {
   readonly activeSeats: readonly TableSeatRow[];
 }
 
-/**
- * Cómo se entra a la mesa, con el código sólo donde existe. La columna `join_code` es la única marca
- * persistida: `createTableWithSeatsTx` la llena sólo en las mesas `BY_CODE`.
- */
 export type TableEntryAccess =
   | { readonly entry: Extract<TableEntry, 'BY_CODE'>; readonly joinCode: string }
   | { readonly entry: Extract<TableEntry, 'SYSTEM_ASSIGNED'> };

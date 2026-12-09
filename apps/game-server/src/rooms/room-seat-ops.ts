@@ -131,7 +131,6 @@ export function evaluateSeatJoin(
     seats[existingSeat] = {
       ...current,
       connected: true,
-      // Un ticket viejo que se usa después de uno nuevo no vuelve el asiento a la fila anterior.
       ...(grant?.seat === existingSeat
         ? { apiJoinedAtMs: Math.max(grant.joinedAtMs, current.apiJoinedAtMs ?? 0) }
         : {}),

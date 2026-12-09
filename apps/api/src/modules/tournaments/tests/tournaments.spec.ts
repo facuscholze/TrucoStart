@@ -693,7 +693,6 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
     expect(next.match?.roomId).toBe(ready[0]!.roomId);
     expect(next.tournament?.id).toBe(tournament.id);
     expect(next.match?.deadlineAt).not.toBeNull();
-    // Cada cruce dice su modo: la web no lo deduce de los ids nulos.
     expect(next.match?.mode).toBe('1v1');
   }, 120_000);
 
@@ -801,7 +800,6 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
         )
     )[0]!;
     expect(final.homeUserId ?? final.awayUserId).toBe(semi.homeUserId);
-    // Ni la reentrega ni la sala ajena son un resultado sin acreditar.
     expect(logger.warn).not.toHaveBeenCalledWith(
       expect.anything(),
       'competition_result_uncredited',

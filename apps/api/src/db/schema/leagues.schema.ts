@@ -284,7 +284,6 @@ export const leagueMatchesTable = pgTable(
     index('league_matches_home_idx').on(t.homeUserId, t.status),
     index('league_matches_away_idx').on(t.awayUserId, t.status),
     index('league_matches_deadline_idx').on(t.status, t.deadlineAt),
-    // Cada resultado y cada asiento liberado buscan la partida por sala (ISSUE-045).
     index('league_matches_room_idx')
       .on(t.roomId)
       .where(sql`${t.roomId} IS NOT NULL`),

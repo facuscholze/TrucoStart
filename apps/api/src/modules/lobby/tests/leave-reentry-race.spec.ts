@@ -15,7 +15,6 @@ import { BotSeatClient, sleep } from './bot-seat-client.js';
 
 const SHARED_SECRET = 'issue-058-leave-reentry-race-secret-32!!';
 
-/** Retiene la próxima liberación de asiento, como una RPC que tarda en llegar al game-server. */
 class DelayedReleaseProvisioner extends HttpGameRoomProvisioner {
   private held: { readonly reached: () => void; readonly gate: Promise<void> } | null = null;
 
@@ -129,7 +128,6 @@ describe('ISSUE-058: volver a entrar antes de que llegue la liberación del asie
     return joined.json<{ mySeat: number }>().mySeat;
   }
 
-  /** Abre una pestaña: ticket de asiento de la API y `table.join` en el game-server. */
   async function openTab(account: Account, roomId: string): Promise<BotSeatClient> {
     const ticket = await apiApp.inject({
       method: 'POST',
@@ -174,7 +172,6 @@ describe('ISSUE-058: volver a entrar antes de que llegue la liberación del asie
     await joinByCode(player, table.joinCode);
     await openTab(player, table.roomId);
 
-    // «Salir» en la primera pestaña; la RPC al game-server queda en vuelo.
     const held = provisioner.holdNextRelease();
     const leaving = apiApp.inject({
       method: 'POST',
@@ -183,7 +180,6 @@ describe('ISSUE-058: volver a entrar antes de que llegue la liberación del asie
     });
     await held.reached;
 
-    // Otra pestaña vuelve a entrar con el código antes de que la RPC llegue.
     const seatAgain = await joinByCode(player, table.joinCode);
     const secondTab = await openTab(player, table.roomId);
 

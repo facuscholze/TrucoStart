@@ -690,7 +690,6 @@ export class RoomActor {
     return now;
   }
 
-  /** La API borró la fila de `table_seats` con ese `joined_at`; una entrada posterior queda. */
   releaseSeatFreedByApi(userId: string, joinedAtMs: number): Promise<boolean> {
     return this.enqueue(async () => {
       const seatIdx = this.seats.findIndex((s) => s.userId === userId);

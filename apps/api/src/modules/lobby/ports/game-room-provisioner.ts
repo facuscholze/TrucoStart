@@ -18,7 +18,6 @@ export interface SpectatorAccessSpec {
 export interface GameRoomProvisioner {
   provisionRoom(spec: RoomProvisionSpec): Promise<void>;
   deleteRoom(roomId: string): Promise<void>;
-  /** Libera el asiento que respaldaba la fila de `table_seats` con ese `joined_at` (ISSUE-058). */
   releaseSeat(roomId: string, userId: string, joinedAtMs: number): Promise<void>;
   /** Abre o cierra la ventana de espectadores de una sala. No falla si la sala no existe. */
   setSpectatorAccess(roomId: string, spec: SpectatorAccessSpec): Promise<void>;

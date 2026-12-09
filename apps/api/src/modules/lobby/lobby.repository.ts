@@ -47,7 +47,6 @@ export type LeaveTableOutcome =
       readonly kind: 'LEFT';
       readonly aggregate: TableAggregate;
       readonly newOwnerNickname: string;
-      /** `joined_at` de la fila borrada: el game-server libera sólo ese asiento (ISSUE-058). */
       readonly leftJoinedAtMs: number;
     }
   | { readonly kind: 'CLOSED'; readonly tableId: string; readonly visibility: TableVisibility };

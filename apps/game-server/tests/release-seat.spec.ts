@@ -149,7 +149,6 @@ describe('ISSUE-046: DELETE /internal/rooms/:roomId/seats/:userId', () => {
     const roomId = await provision();
     await sit(roomId, 0);
     const firstTab = await sit(roomId, 1, { grantJoinedAtMs: 1_000 });
-    // Otra pestaña entra con el permiso de la fila nueva antes de que llegue la RPC de la vieja.
     const secondTab = await sit(roomId, 1, { userId: firstTab.userId, grantJoinedAtMs: 2_000 });
 
     const stale = await releaseSeat(roomId, firstTab.userId, {

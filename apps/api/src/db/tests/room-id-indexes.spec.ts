@@ -10,11 +10,6 @@ import {
 
 const ROOM_ID_MIGRATION_TAG = '0017_issue045_room_id_indexes';
 
-/**
- * Las búsquedas de un cruce por sala: `findMatchByRoomId` de torneos y de ligas en cada
- * `match.completed`, `seatAssignedByCompetition` en cada `table.seatVacated` y
- * `findTournamentMatchByRoomId` / `findLeagueMatchByRoomId` de espectadores.
- */
 const ROOM_ID_LOOKUPS = [
   { table: 'tournament_matches', index: 'tournament_matches_room_idx' },
   { table: 'league_matches', index: 'league_matches_room_idx' },

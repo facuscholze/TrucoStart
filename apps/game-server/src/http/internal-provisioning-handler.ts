@@ -217,6 +217,5 @@ export async function tryHandleInternalProvisioningRoute(params: {
     return true;
   }
 
-  // Las demás rutas de `/internal/rooms` (espectadores) tienen su propio manejador (ISSUE-055).
   return false;
 }

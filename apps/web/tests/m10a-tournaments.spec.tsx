@@ -152,9 +152,7 @@ describe('agrupado del cuadro', () => {
       });
     expect(winnerSide(teamMatch({ winnerTeamId: 'team-away' }))).toBe('away');
     expect(winnerSide(teamMatch({ winnerTeamId: 'team-home' }))).toBe('home');
-    // Un 2v2 sin ganador no cae en las cuentas aunque llegue alguna.
     expect(winnerSide(teamMatch({ winnerTeamId: null, winnerUserId: USER_ID }))).toBeNull();
-    // Pase libre: el lado vacío no tiene equipo y el cruce sigue siendo 2v2.
     expect(
       winnerSide(teamMatch({ homeTeamId: null, homeNickname: null, winnerTeamId: 'team-away' })),
     ).toBe('away');

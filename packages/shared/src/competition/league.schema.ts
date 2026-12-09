@@ -9,7 +9,6 @@ import { CompetitiveModeSchema } from '../lobby/game-mode.js';
  * - Una liga **nunca** tiene inscripción con costo: no existe campo de precio, entrada ni pago.
  * - Los premios son cosméticos o monedas virtuales por el libro mayor existente
  *   (`VIRTUAL_COIN`, sin valor económico, sin transferencias entre jugadores).
- * - Sólo se crean ligas `1v1` (ADR-046). El truco de 6 es social por el ADR-033 y no tiene ligas.
  */
 
 /**
@@ -20,13 +19,6 @@ import { CompetitiveModeSchema } from '../lobby/game-mode.js';
 export const LeagueModeSchema = CompetitiveModeSchema;
 export type LeagueMode = z.infer<typeof LeagueModeSchema>;
 
-/**
- * Modos con los que se puede **crear** una liga: sólo `1v1` (ADR-046, ISSUE-052).
- *
- * Una partida de liga enfrenta a dos cuentas (`homeUserId` y `awayUserId`), así que una sala 2v2
- * quedaba con dos de sus cuatro asientos vacíos y no arrancaba. La lectura sigue aceptando `2v2`
- * (`LeagueModeSchema`) para no romper el detalle de una liga creada antes del cambio.
- */
 export const LeagueCreatableModeSchema = z.literal('1v1');
 
 /** Divisiones: de la más baja a la más alta. La escalera es lo que hace posibles ascensos. */

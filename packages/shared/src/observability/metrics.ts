@@ -102,6 +102,12 @@ export const API_METRIC_DEFINITIONS: readonly MetricDefinition[] = Object.freeze
     type: 'counter',
     labelNames: ['client', 'kind'],
   },
+  {
+    name: 'truco_competition_results_uncredited_total',
+    help: 'Partidas de torneo o liga terminadas cuyo resultado no se pudo acreditar al cruce.',
+    type: 'counter',
+    labelNames: ['competition', 'reason'],
+  },
 ]);
 
 export const GAME_SERVER_METRIC_DEFINITIONS: readonly MetricDefinition[] = Object.freeze([

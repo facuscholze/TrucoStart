@@ -11,6 +11,13 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 - Una liga ya no se puede crear en `2v2`. La partida de liga enfrenta a dos personas y la sala de
   cuatro asientos quedaba esperando a dos jugadores que nunca llegaban (ISSUE-052, ADR-046).
 
+### Observabilidad
+
+- Una partida de torneo o de liga que termina y no se puede acreditar al cruce deja el log
+  `competition_result_uncredited`, la métrica `truco_competition_results_uncredited_total` y un
+  caso «Resultado sin acreditar» en la cola de integridad competitiva del panel. Alerta
+  `TrucoResultadoSinAcreditar` (ISSUE-050, ADR-047).
+
 ### Rendimiento
 
 - Índices parciales por `room_id` en `tournament_matches` y `league_matches` (migración `0017`).

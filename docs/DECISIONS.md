@@ -836,3 +836,37 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
   `CreateLeagueRequest` ya no admite `2v2`).
 - **Consecuencias:** sumar ligas 2v2 exige ADR nuevo con el modelo de equipos. Una liga 2v2 que
   exista en otra base sigue aprovisionando salas incompletas; hay que anularla a mano.
+
+## ADR-047: Un resultado de torneo o liga sin acreditar abre un caso en la cola de integridad
+
+- **Fecha:** 2026-12-09
+- **Estado:** Aceptado
+- **Contexto:** si las cuentas ganadoras de una partida no señalan a un solo lado del cruce (ninguno
+  o los dos), `completeByRoom` de torneos y de ligas devolvía `false` sin log, métrica ni registro, y
+  el vencimiento definía el cruce por ausencia (ISSUE-050). La liga además descartaba en silencio un
+  resultado sin el marcador de un lado. Es la señal de un desfasaje entre los asientos de la sala y
+  los lados del cruce, el problema que ISSUE-040 corrigió, y alguien tiene que verlo antes del
+  vencimiento.
+- **Decisión:**
+  1. `UncreditedResultReporter` (`apps/api/src/modules/competition-signals/`) deja tres rastros:
+     log `competition_result_uncredited` (warn, con cruce, sala, partida, cuentas ganadoras y de
+     cada lado), métrica `truco_competition_results_uncredited_total{competition,reason}` y un
+     caso en `competitive_review_cases` con la señal `UNCREDITED_RESULT`, severidad `HIGH`, las
+     cuentas de los dos lados más las ganadoras y la partida real en `match_ids`.
+  2. El caso es idempotente por `fingerprint` (`uncredited:<competencia>:<cruce>:<partida>`). Si la
+     base falla, el log y la métrica ya quedaron y el error se registra aparte.
+  3. Sólo lo llaman los dos `completeByRoom`, en los casos `NO_SINGLE_SIDE` y, en ligas,
+     `MISSING_SCORE`. Una sala que no es del módulo y una reentrega de un resultado ya acreditado no
+     son incidentes.
+  4. El panel muestra la señal como «Resultado sin acreditar»; la evidencia dice qué revisar. La
+     alerta `TrucoResultadoSinAcreditar` mira la métrica.
+- **Alternativas consideradas:** una tabla nueva de incidentes de competencia con su pantalla
+  (rechazado: la cola de integridad ya tiene estado, toma, resolución con nota, auditoría y
+  bloqueo optimista, y una persona la revisa a diario; otra tabla duplicaba todo eso);
+  `audit_logs` (rechazado: registra acciones de personas del panel, no tiene estado ni resolución);
+  sólo log y métrica (rechazado: el pedido exige algo visible en el panel); reportar desde
+  `match-persistence.service.ts` (rechazado: el puente sólo sabe si alguien se hizo cargo de la
+  sala, no por qué, y confundiría una sala ajena con un desfasaje).
+- **Consecuencias:** la cola de integridad deja de ser sólo de colusión; el texto de la tarjeta
+  aclara que las señales no son sanciones y este caso tampoco lo es. Resolver el caso no define el
+  cruce: en torneos se usa «Resolver incidencia»; en ligas todavía no hay herramienta (ISSUE-062).

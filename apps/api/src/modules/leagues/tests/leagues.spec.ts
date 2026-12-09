@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { asc, eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createAdaptiveTestDatabase,
   type AppDatabase,
@@ -8,6 +8,7 @@ import {
 } from '../../../db/database.provider.js';
 import {
   auditLogsTable,
+  competitiveReviewCasesTable,
   cosmeticCatalogTable,
   leagueClosuresTable,
   leagueMatchesTable,
@@ -27,6 +28,7 @@ import {
 import { parseWithZod } from '../../../common/zod-validation.js';
 import { InMemoryRateLimitStore } from '../../../common/rate-limit/in-memory-rate-limit-store.js';
 import { AuditRepository } from '../../audit/audit.repository.js';
+import { UncreditedResultReporter } from '../../competition-signals/uncredited-result.reporter.js';
 import { buildLobbyRuntimeConfigFromEnv } from '../../lobby/lobby.config.js';
 import { LobbyRepository } from '../../lobby/lobby.repository.js';
 import { MatchCompletionBridge } from '../../lobby/ports/match-completion-bridge.js';
@@ -38,6 +40,7 @@ import type { AuthenticatedPrincipal } from '../../auth/guards/session-auth.guar
 import {
   CreateLeagueRequestSchema,
   LeagueListQuerySchema,
+  MetricsRegistry,
   type CreateLeagueRequest,
   type LeagueDivision,
   generateUuidV7,
@@ -93,6 +96,8 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
   let repository: LeaguesRepository;
   let clockMs = START.getTime();
   let provisioner: InMemoryGameRoomProvisioner;
+  const metrics = new MetricsRegistry();
+  const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
   beforeAll(async () => {
     dbHandle = await createAdaptiveTestDatabase();
@@ -122,6 +127,7 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
       new AuditRepository(db),
       { emitSocialNotification: () => undefined } as never,
       new MatchCompletionBridge(),
+      new UncreditedResultReporter(db, metrics, logger),
     );
     service.onApplicationBootstrap();
   });
@@ -866,6 +872,85 @@ describe('M10b ligas: ciclo completo sobre PostgreSQL (PGlite)', () => {
     expect(after?.status).toBe('COMPLETED');
     expect(after?.winnerUserId).toBe(match.homeUserId);
     void users;
+  });
+
+  it('un resultado que no señala a un solo lado deja log, métrica y caso en el panel (ISSUE-050)', async () => {
+    const { leagueId } = await setUpLeague({ players: 2 });
+    await atFirstRound(leagueId);
+    await service.runMaintenance();
+    await service.runMaintenance();
+    const match = await firstMatch(leagueId);
+    const [stranger] = await seedUsers(1);
+    const realMatchId = generateUuidV7();
+    const result = {
+      roomId: match.roomId!,
+      matchId: realMatchId,
+      winnerUserIds: [stranger!.id],
+      teamScoreByUserId: new Map([[stranger!.id, 30]]),
+      endedAt: new Date(clockMs),
+    };
+
+    expect(await service.completeByRoom(result)).toBe(false);
+    expect((await repository.findMatchById(match.id))?.status).toBe('READY');
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        competition: 'LEAGUE',
+        competitionMatchId: match.id,
+        reason: 'NO_SINGLE_SIDE',
+        roomId: match.roomId,
+        matchId: realMatchId,
+      }),
+      'competition_result_uncredited',
+    );
+    expect(metrics.render()).toContain(
+      'truco_competition_results_uncredited_total{competition="LEAGUE",reason="NO_SINGLE_SIDE"} 1',
+    );
+    const cases = await db
+      .select()
+      .from(competitiveReviewCasesTable)
+      .where(sql`${realMatchId}::uuid = ANY(${competitiveReviewCasesTable.matchIds})`);
+    expect(cases).toHaveLength(1);
+    expect(cases[0]!.signals).toEqual(['UNCREDITED_RESULT']);
+    expect(cases[0]!.status).toBe('OPEN');
+    expect(new Set(cases[0]!.userIds)).toEqual(
+      new Set([match.homeUserId, match.awayUserId, stranger!.id]),
+    );
+
+    // Una reentrega del mismo resultado no duplica el caso.
+    expect(await service.completeByRoom(result)).toBe(false);
+    expect(
+      await db
+        .select()
+        .from(competitiveReviewCasesTable)
+        .where(sql`${realMatchId}::uuid = ANY(${competitiveReviewCasesTable.matchIds})`),
+    ).toHaveLength(1);
+  });
+
+  it('una sala ajena o un resultado ya acreditado no abren casos (ISSUE-050)', async () => {
+    const { leagueId } = await setUpLeague({ players: 2 });
+    await atFirstRound(leagueId);
+    await service.runMaintenance();
+    await service.runMaintenance();
+    const match = await firstMatch(leagueId);
+    logger.warn.mockClear();
+    const credited = {
+      roomId: match.roomId!,
+      matchId: generateUuidV7(),
+      winnerUserIds: [match.homeUserId],
+      teamScoreByUserId: new Map([
+        [match.homeUserId, 30],
+        [match.awayUserId, 12],
+      ]),
+      endedAt: new Date(clockMs),
+    };
+    expect(await service.completeByRoom(credited)).toBe(true);
+    expect(await service.completeByRoom(credited)).toBe(false);
+    expect(await service.completeByRoom({ ...credited, roomId: generateUuidV7() })).toBe(false);
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.anything(),
+      'competition_result_uncredited',
+    );
   });
 
   // ---------------------------------------------------------- notificación

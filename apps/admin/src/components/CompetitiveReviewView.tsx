@@ -17,6 +17,11 @@ const STATUS_LABELS: Record<CompetitiveReviewStatus, string> = {
   RESOLVED: 'Resuelto',
 };
 
+/** Señales con nombre propio; las demás se muestran con su código. */
+const SIGNAL_LABELS: Readonly<Record<string, string>> = {
+  UNCREDITED_RESULT: 'Resultado sin acreditar',
+};
+
 const SEVERITY_TONE = {
   LOW: 'neutral',
   MEDIUM: 'gold',
@@ -112,7 +117,7 @@ export function CompetitiveReviewView({
                     <div className="mt-2 flex flex-wrap gap-2">
                       {item.signals.map((signal) => (
                         <StatusPill key={signal} tone="gold">
-                          {signal.replaceAll('_', ' ').toLowerCase()}
+                          {SIGNAL_LABELS[signal] ?? signal.replaceAll('_', ' ').toLowerCase()}
                         </StatusPill>
                       ))}
                     </div>

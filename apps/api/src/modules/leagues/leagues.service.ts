@@ -36,6 +36,7 @@ import {
   walletTransactionsTable,
 } from '../../db/schema/index.js';
 import { AuditRepository } from '../audit/audit.repository.js';
+import { UncreditedResultReporter } from '../competition-signals/uncredited-result.reporter.js';
 import type { AuthenticatedPrincipal } from '../auth/guards/session-auth.guard.js';
 import {
   LOBBY_RUNTIME_CONFIG,
@@ -111,6 +112,7 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
     @Inject(AuditRepository) private readonly auditRepository: AuditRepository,
     @Inject(LobbyRealtimeGateway) private readonly realtime: LobbyRealtimeGateway,
     @Inject(MatchCompletionBridge) private readonly matchCompletion: MatchCompletionBridge,
+    @Inject(UncreditedResultReporter) private readonly uncredited: UncreditedResultReporter,
   ) {
     // El puente de fin de partida lo ocupa este servicio al arrancar, igual que torneos: es la
     // única vía por la que una partida real cierra su cruce de liga.
@@ -1128,10 +1130,22 @@ export class LeaguesService implements OnApplicationBootstrap, OnApplicationShut
     }
     const homeWon = input.winnerUserIds.includes(match.homeUserId);
     const awayWon = input.winnerUserIds.includes(match.awayUserId);
-    if (homeWon === awayWon) return false;
     const homeScore = input.teamScoreByUserId.get(match.homeUserId);
     const awayScore = input.teamScoreByUserId.get(match.awayUserId);
-    if (homeScore === undefined || awayScore === undefined) return false;
+    if (homeWon === awayWon || homeScore === undefined || awayScore === undefined) {
+      await this.uncredited.report({
+        competition: 'LEAGUE',
+        competitionId: match.leagueId,
+        competitionMatchId: match.id,
+        reason: homeWon === awayWon ? 'NO_SINGLE_SIDE' : 'MISSING_SCORE',
+        roomId: input.roomId,
+        matchId: input.matchId,
+        winnerUserIds: input.winnerUserIds,
+        homeUserIds: [match.homeUserId],
+        awayUserIds: [match.awayUserId],
+      });
+      return false;
+    }
     return await this.markMatchPlayed({
       matchId: match.id,
       winnerUserId: homeWon ? match.homeUserId : match.awayUserId,

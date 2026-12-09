@@ -989,12 +989,35 @@ está ocupado»`.
 ### ISSUE-050: un resultado que no se puede acreditar no deja rastro
 
 - **Severidad:** Baja (observabilidad).
-- **Estado:** Abierto (2026-12-07). Visto en la revisión del PR #21.
+- **Estado:** **Resuelto** (2026-12-09) en `fix/pre-m11a-2`. Visto en la revisión del PR #21.
 - **Detalle:** si las cuentas ganadoras no señalan a un solo lado del cruce, `completeByRoom` de
   torneos y ligas devuelve `false` sin log ni auditoría, y el vencimiento cierra el cruce como
   ausencia doble. En una reentrega del evento, `handleMatchCompleted` no vuelve a llamar al puente
-  porque `tableId` queda en `null` (`match-persistence.service.ts`).
-- **A revisar:** log y métrica cuando no se acredita, para detectar un desfasaje de asientos.
+  porque `tableId` queda en `null` (`match-persistence.service.ts`). La liga además descartaba sin
+  rastro un resultado sin el marcador de un lado.
+- **Reproducción:**
+  - `apps/api/src/modules/leagues/tests/leagues.spec.ts`, «un resultado que no señala a un solo
+    lado deja log, métrica y caso en el panel (ISSUE-050)»: gana una cuenta ajena al cruce.
+  - `apps/api/src/modules/tournaments/tests/tournaments.spec.ts`, «un resultado que señala a los
+    dos lados deja log, métrica y caso en el panel (ISSUE-050)»: ganan las dos cuentas del cruce.
+  - `apps/admin/tests/admin.spec.tsx`, «muestra un resultado sin acreditar con su motivo y qué
+    hacer (ISSUE-050)».
+  - Antes del arreglo, los dos de la API fallaban sin ningún log:
+    `expected "vi.fn()" to be called with arguments: [ ObjectContaining{…}, …(1) ]`.
+  - Y el del panel, sin la etiqueta:
+    `expected '<div class="space-y-4"><section class…' to contain 'Resultado sin acreditar'`.
+- **Resolución (ADR-047):** `UncreditedResultReporter` deja el log `competition_result_uncredited`,
+  la métrica `truco_competition_results_uncredited_total{competition,reason}` y un caso
+  `UNCREDITED_RESULT` (severidad `HIGH`, idempotente por cruce y partida) en la cola de integridad
+  competitiva que el panel ya muestra. Lo llaman los dos `completeByRoom` en `NO_SINGLE_SIDE` y, en
+  ligas, `MISSING_SCORE`. El panel muestra la señal como «Resultado sin acreditar». Alerta
+  `TrucoResultadoSinAcreditar` y runbook en `docs/RUNBOOKS.md` §5. La reentrega sin `tableId` no
+  cambia: el primer intento ya dejó el rastro.
+- **Verificación:** los tres tests pasan. «una sala ajena o un resultado ya acreditado no abren
+  casos (ISSUE-050)» (ligas) y el test del cierre de cruce por sala de torneos comprueban que ni la
+  reentrega ni una sala ajena dejan el log. Los módulos `leagues`, `tournaments`,
+  `competition-signals`, `observability`, `admin` y `ratings` de la API pasan (175 tests).
+- **Queda abierto:** una partida de liga sin acreditar no se puede definir a mano (ISSUE-062).
 
 ---
 
@@ -1176,3 +1199,22 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
 - **Detalle:** desde ISSUE-054, `league_closures.standings` guarda el apodo. La anonimización de una
   cuenta borrada y el cambio de apodo forzado por moderación no lo limpian.
 - **A revisar:** sumarlo a `docs/LEGAL_CHECKLIST.md` y decidir antes de exponer la tabla congelada.
+
+---
+
+### ISSUE-062: una partida de liga sin acreditar no se puede definir a mano
+
+- **Severidad:** Baja (hoy sólo la deja ver ISSUE-050; el vencimiento la cierra igual).
+- **Estado:** Abierto (2026-12-09). Visto durante ISSUE-050, leyendo `admin-leagues.controller.ts`
+  y `leagues.service.ts`.
+- **Detalle:**
+  - El panel de ligas sólo arranca la liga, cierra la jornada y cierra la temporada. No hay un
+    equivalente de `POST /v1/admin/tournaments/:id/resolve-incident` para fijar el ganador de una
+    partida.
+  - Cerrar la jornada a mano define lo pendiente como `DOUBLE_NO_SHOW`, y
+    `forfeitExpiredMatchesInRound` saltea las partidas `IN_PROGRESS`, así que una partida que se
+    jugó y no se acreditó queda sin ganador aunque el caso `UNCREDITED_RESULT` diga quién ganó.
+  - En torneos el formulario «Resolver incidencia» del panel sólo aparece con el cruce `READY`
+    (`TournamentsView.tsx`), aunque la API también acepta `IN_PROGRESS`.
+- **A revisar:** una acción del panel para definir una partida de liga con motivo y auditoría, y
+  mostrar el formulario de torneos también con el cruce `IN_PROGRESS`.

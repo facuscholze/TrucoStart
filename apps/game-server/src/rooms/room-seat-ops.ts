@@ -117,6 +117,10 @@ function grantFor(claims: WsAuthTicketClaims, roomId: string): PlayerRoomGrant |
   return claims.playerRoomGrant?.roomId === roomId ? claims.playerRoomGrant : null;
 }
 
+function newestJoinedAtMs(granted: number, held: number | undefined): number {
+  return Math.max(granted, held ?? 0);
+}
+
 export function evaluateSeatJoin(
   seats: PersistedSeatBinding[],
   status: TableStatus,
@@ -132,7 +136,7 @@ export function evaluateSeatJoin(
       ...current,
       connected: true,
       ...(grant?.seat === existingSeat
-        ? { apiJoinedAtMs: Math.max(grant.joinedAtMs, current.apiJoinedAtMs ?? 0) }
+        ? { apiJoinedAtMs: newestJoinedAtMs(grant.joinedAtMs, current.apiJoinedAtMs) }
         : {}),
     };
     return { ok: true, seatIdx: existingSeat, alreadySeated: true };

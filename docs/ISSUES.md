@@ -1344,3 +1344,17 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
   filas se liberaron. La API ya no tiene la fila.
 - **A revisar:** que el game-server rechace un permiso con `joinedAtMs` menor o igual al de la
   última liberación de esa cuenta en la sala.
+
+---
+
+### ISSUE-066: el audit responsive no llega a la mesa de práctica en Windows local
+
+- **Severidad:** Baja (sólo local; el job «Playwright (a11y 360/1200 + responsive)» del CI pasa).
+- **Estado:** Abierto (2026-12-09). Visto en la pasada final de `fix/pre-m11a-2`.
+- **Detalle:** `e2e/responsive-layout-audit.spec.ts`, «barre overflow horizontal…», espera 45 s
+  `waitForURL(/\/mesa\/.*practice=1/)` después de «Jugar contra la máquina» y vence. Falla igual en
+  `b0b2a29` (base de la rama) en un worktree aparte, así que no viene de esta tanda. El
+  `WebServer` registra `write ECONNABORTED` durante la corrida. El resto de la suite web (16 tests,
+  incluida la práctica de `m6-practice.spec.ts`) y la del panel pasan en la misma máquina.
+- **A revisar:** qué responde la creación de la mesa de práctica para el invitado en ese momento del
+  audit (traza de Playwright) y si depende del entorno local.

@@ -1225,6 +1225,10 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
   - Despliegue: API y game-server tienen que salir juntos. Un ticket con permiso firmado por la API
     anterior no trae `joinedAtMs` y el game-server lo rechaza hasta que vence (60 s); la RPC de la
     API anterior recibe 400 y se descarta como cualquier fallo de `releaseSeat` (ISSUE-059).
+    Al revés es peor: con la API nueva y el game-server anterior, el esquema estricto de
+    `playerRoomGrant` rechaza la clave `joinedAtMs` y ningún ticket con permiso sienta hasta que sale
+    el game-server; la RPC de liberación recibe 401 (la firma cubre un cuerpo que el game-server
+    anterior no lee) y la API la descarta.
 - **Verificación:** el mismo test pasa. `apps/game-server/tests/release-seat.spec.ts` suma tres
   casos sobre la RPC (fila posterior: no libera y la pestaña nueva marca listo; fila anterior: libera;
   sin `joinedAtMs`: 400 sin tocar el asiento) y pasa con `room-admission.spec.ts` (19 tests). Las
@@ -1298,3 +1302,45 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
   `BY_CODE` sólo porque tiene código.
 - **A revisar:** que el desafío cree la mesa con `createTableWithSeatsTx` y `entry: 'BY_CODE'`
   dentro de su transacción.
+
+---
+
+### ISSUE-063: la liberación vieja saca a quien volvió a entrar en otro asiento
+
+- **Severidad:** Baja (dos pestañas y un cambio de asiento dentro de la ventana de la RPC).
+- **Estado:** Abierto (2026-12-09). Visto en la revisión independiente de `fix/pre-m11a-2`, leyendo
+  el código; no se reprodujo.
+- **Detalle:** la defensa de ISSUE-058 sólo sube `apiJoinedAtMs` cuando el reingreso cae en el
+  mismo asiento (`room-seat-ops.ts`, rama `grant?.seat === existingSeat`). En un 2v2, si la cuenta
+  sale del asiento 1 y vuelve desde otra pestaña con `preferredSeat=2` (o porque otra cuenta ya
+  ocupó el 1) antes de que llegue la liberación, el game-server responde `alreadySeated` en el
+  asiento 1 con el `apiJoinedAtMs` viejo, y la liberación vieja lo vacía. La API la conserva
+  sentada en el 2. El desfasaje de asiento en `alreadySeated` venía de antes.
+- **A revisar:** con `grant.seat !== existingSeat`, mover el asiento al del permiso o subir igual
+  `apiJoinedAtMs`.
+
+---
+
+### ISSUE-064: la alerta de resultados sin acreditar no salta con el primero
+
+- **Severidad:** Baja (observabilidad; el log y el caso del panel se escriben igual).
+- **Estado:** Abierto (2026-12-09). Visto en la revisión independiente de `fix/pre-m11a-2`.
+- **Detalle:** `MetricsRegistry` (`packages/shared/src/observability/metrics.ts`) sólo expone un
+  contador después del primer incremento, así que cada serie
+  `truco_competition_results_uncredited_total{competition,reason}` aparece directamente en 1 e
+  `increase(...[1h])` de `TrucoResultadoSinAcreditar` lee 0. Después de cada reinicio de la API el
+  primer resultado sin acreditar de cada combinación no dispara la alerta. `truco_jobs_failed_total`
+  tiene el mismo patrón.
+- **A revisar:** inicializar en 0 las series conocidas al construir el reporter (y las de jobs).
+
+---
+
+### ISSUE-065: un ticket con permiso anterior vuelve a sentar después de la liberación
+
+- **Severidad:** Baja (venía de antes; dura lo que el ticket, 60 s).
+- **Estado:** Abierto (2026-12-09). Visto en la revisión independiente de `fix/pre-m11a-2`.
+- **Detalle:** una pestaña que todavía tiene un ticket `SEAT_GRANT` de la fila borrada puede volver a
+  sentarse en el game-server después de que la liberación tuvo éxito: el game-server no guarda qué
+  filas se liberaron. La API ya no tiene la fila.
+- **A revisar:** que el game-server rechace un permiso con `joinedAtMs` menor o igual al de la
+  última liberación de esa cuenta en la sala.

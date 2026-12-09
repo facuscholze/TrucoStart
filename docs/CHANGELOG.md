@@ -4,6 +4,20 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-09 (antes de M11a: invitaciones a amigos y game-server)
+
+### Seguridad
+
+- Nadie invita a un amigo a una mesa de matchmaking, torneo o liga: la API rechaza la invitación,
+  una pendiente de antes se cancela al aceptarla y la sala de espera no ofrece «Invitar amigos a
+  esta mesa» (ISSUE-057).
+
+### API
+
+- El detalle de la mesa trae `entry` (`BY_CODE` | `SYSTEM_ASSIGNED`).
+  `POST /v1/social/table-invitations` responde `409 INVALID_STATE` (`TABLE_NOT_INVITABLE`) en una
+  mesa `SYSTEM_ASSIGNED`.
+
 ## [Unreleased] — 2026-12-09 (antes de M11a: «Salir», ingreso por código y apodos de la liga)
 
 ### Corregido

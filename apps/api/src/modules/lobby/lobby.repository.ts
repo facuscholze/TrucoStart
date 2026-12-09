@@ -568,6 +568,13 @@ export class LobbyRepository {
       if (!tableRow || tableRow.isPractice) {
         throw new DomainApiException(404, 'NOT_FOUND', 'La mesa ya no está disponible.');
       }
+      if (tableEntryAccess(tableRow).entry !== 'BY_CODE') {
+        await tx
+          .update(socialInvitationsTable)
+          .set({ status: 'CANCELLED', updatedAt: input.now })
+          .where(eq(socialInvitationsTable.id, invitation.id));
+        return { kind: 'CANCELLED' };
+      }
       if (tableRow.status === 'WAITING' && tableRow.expiresAt.getTime() <= input.now.getTime()) {
         await tx
           .update(tablesTable)

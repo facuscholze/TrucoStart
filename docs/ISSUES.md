@@ -1077,8 +1077,10 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
 
 ### ISSUE-057: las invitaciones a amigos no excluyen mesas de matchmaking, torneo y liga
 
-- **Severidad:** Media si se confirma (mismo efecto que ISSUE-049).
-- **Estado:** Abierto (2026-12-09). Inferido leyendo el código durante ISSUE-049; no se reprodujo.
+- **Severidad:** Media (mismo efecto que ISSUE-049: alguien elige a su rival en una partida con
+  rating).
+- **Estado:** **Resuelto** (2026-12-09) en `fix/pre-m11a-2`. Inferido leyendo el código durante
+  ISSUE-049 y reproducido.
 - **Detalle:** `SocialService.createTableInvitation` y `acceptSocialTableInvitationTx` sólo
   excluyen la práctica. Quien está sentado en una mesa de matchmaking, torneo o liga con un asiento
   libre en `WAITING` puede invitar a un amigo, que se sienta.
@@ -1088,6 +1090,31 @@ participant.userId`. El cierre de temporada guarda esa misma tabla en `league_cl
   `lobby.repository.ts:566`; además `canInviteFriends` (`WaitingRoomScreen.tsx:123`) muestra el botón
   en una mesa de matchmaking competitiva. Recomienda cerrarlo antes de M11a: excluir mesas con
   `joinCode` nulo en los dos lugares y en la web.
+- **Reproducción:** `apps/api/src/modules/lobby/tests/join-by-code-scope.spec.ts` (`expectFriendStaysOut`,
+  en matchmaking competitivo, matchmaking casual, cruce de torneo y partida de liga), con la API y
+  el game-server reales. Quien sigue sentado se hace amigo de otra cuenta y la invita. Antes del
+  arreglo, en los cuatro casos:
+  - `POST /v1/social/table-invitations` respondía `201` («expected 201 to be 409»).
+  - Una invitación pendiente de antes respondía `200` al aceptarla («expected 200 to be 404») y el
+    game-server sentaba al amigo: `table.state` con el amigo en el asiento 1.
+  - En la web, `apps/web/tests/table-leave-and-reload.spec.tsx`, «no la ofrece en una mesa que sentó
+    el sistema, aunque tenga un asiento libre», mostraba «Invitar amigos a esta mesa»
+    («expected <h2 …(1)></h2> to be null»).
+- **Resolución:** el detalle de la mesa dice cómo se llega a sus asientos en `entry`
+  (`TableEntrySchema` en `@truco/shared`): `BY_CODE` para las mesas del lobby y los desafíos,
+  `SYSTEM_ASSIGNED` para matchmaking, torneos y ligas. `createTableWithSeatsTx` recibe `entry` en
+  lugar de `withJoinCode`, y `tableEntryAccess` (`lobby-row-mapper.ts`) lo lee de la fila, con el
+  código sólo en la variante `BY_CODE`. De `entry` salen el código, el enlace y ahora la invitación
+  a amigos:
+  - `SocialService.createTableInvitation` responde `409 INVALID_STATE` (`TABLE_NOT_INVITABLE`), como
+    `POST /v1/tables/:id/invite`.
+  - `acceptSocialTableInvitationTx` cancela la invitación pendiente y la aceptación responde `404`
+    («La invitación ya no está disponible»).
+  - `canInviteFriends` (`WaitingRoomScreen.tsx`) exige `entry === 'BY_CODE'`.
+- **Verificación:** `join-by-code-scope.spec.ts` pasa (5 tests, con una mesa del lobby de control
+  que sigue aceptando la invitación a un amigo); `table-leave-and-reload.spec.tsx` pasa (7 tests);
+  las suites de `lobby`, `social`, `openapi`, `matchmaking` y la paridad de `openapi.v1.json` pasan
+  (83 tests).
 
 ---
 

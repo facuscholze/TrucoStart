@@ -269,6 +269,9 @@ export const tournamentMatchesTable = pgTable(
     index('tournament_matches_deadline_idx').on(t.status, t.deadlineAt),
     index('tournament_matches_home_team_idx').on(t.homeTeamId),
     index('tournament_matches_away_team_idx').on(t.awayTeamId),
+    index('tournament_matches_room_idx')
+      .on(t.roomId)
+      .where(sql`${t.roomId} IS NOT NULL`),
   ],
 );
 

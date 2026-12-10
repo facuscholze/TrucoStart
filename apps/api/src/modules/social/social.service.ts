@@ -53,7 +53,7 @@ import type { AuthenticatedPrincipal } from '../auth/guards/session-auth.guard.j
 import { LobbyRepository } from '../lobby/lobby.repository.js';
 import { LobbyRealtimeGateway } from '../lobby/lobby-realtime.gateway.js';
 import { LobbyService } from '../lobby/lobby.service.js';
-import { maxSeatsForMode } from '../lobby/lobby-row-mapper.js';
+import { maxSeatsForMode, tableEntryAccess } from '../lobby/lobby-row-mapper.js';
 import { resolveRuleSetByCode } from '../lobby/lobby.config.js';
 import { USER_PRESENCE_STORE, type UserPresenceStore } from './presence-store.interface.js';
 import type { SocialNotificationDispatch } from './social.repository.js';
@@ -333,6 +333,13 @@ export class SocialService implements OnApplicationBootstrap {
         409,
         'INVALID_STATE',
         'Solo se puede invitar antes de iniciar la partida.',
+      );
+    if (tableEntryAccess(aggregate.row).entry !== 'BY_CODE')
+      throw new DomainApiException(
+        409,
+        'INVALID_STATE',
+        'Esta mesa la armó el sistema y no admite invitaciones.',
+        { reason: 'TABLE_NOT_INVITABLE' },
       );
     if (aggregate.activeSeats.some((seat) => seat.userId === input.recipientUserId)) {
       throw new DomainApiException(409, 'CONFLICT', 'Ese jugador ya está sentado en la mesa.');

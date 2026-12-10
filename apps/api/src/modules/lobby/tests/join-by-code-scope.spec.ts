@@ -5,7 +5,7 @@ import {
   type GameServerInstance,
   InMemoryMatchLifecycleBus,
 } from '@truco/game-server';
-import { signTableInviteToken, type WsEnvelope } from '@truco/shared';
+import { generateUuidV7, signTableInviteToken, type WsEnvelope } from '@truco/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp } from '../../../bootstrap.js';
@@ -17,6 +17,7 @@ import {
 import {
   leagueMatchesTable,
   leagueRoundsTable,
+  socialInvitationsTable,
   tournamentMatchesTable,
 } from '../../../db/schema/index.js';
 import { buildCookieHeader, extractAuthCookies } from '../../auth/tests/test-cookie-jar.js';
@@ -42,7 +43,7 @@ interface SeatedTable {
   readonly leaves: Account;
 }
 
-describe('ISSUE-049: nadie entra por código ni enlace a una mesa que sentó el sistema', () => {
+describe('ISSUE-049 e ISSUE-057: nadie entra por código, enlace ni invitación de amigo a una mesa que sentó el sistema', () => {
   let dbHandle: DatabaseConnectionHandle;
   let apiApp: NestFastifyApplication;
   let gameServer: GameServerInstance;
@@ -153,6 +154,65 @@ describe('ISSUE-049: nadie entra por código ni enlace a una mesa que sentó el 
     return client.join(tableId);
   }
 
+  async function befriend(a: Account, b: Account): Promise<void> {
+    const request = await apiApp.inject({
+      method: 'POST',
+      url: '/v1/social/friend-requests',
+      headers: { cookie: a.cookie },
+      payload: { targetUserId: b.principal.userId },
+    });
+    expect(request.statusCode, request.body).toBe(201);
+    const accepted = await apiApp.inject({
+      method: 'POST',
+      url: `/v1/social/friend-requests/${request.json<{ requestId: string }>().requestId}/accept`,
+      headers: { cookie: b.cookie },
+    });
+    expect(accepted.statusCode, accepted.body).toBe(200);
+  }
+
+  async function expectFriendStaysOut({ tableId, stays }: SeatedTable): Promise<void> {
+    const friend = await register('amigo');
+    await befriend(stays, friend);
+
+    const created = await apiApp.inject({
+      method: 'POST',
+      url: '/v1/social/table-invitations',
+      headers: { cookie: stays.cookie },
+      payload: { recipientUserId: friend.principal.userId, tableId },
+    });
+    expect.soft(created.statusCode, created.body).toBe(409);
+    expect
+      .soft(created.json<{ error?: { details?: { reason?: string } } }>().error?.details?.reason)
+      .toBe('TABLE_NOT_INVITABLE');
+
+    const earlierFriend = await register('amigo');
+    await befriend(stays, earlierFriend);
+    const now = new Date();
+    const invitationId = generateUuidV7();
+    await dbHandle.db.insert(socialInvitationsTable).values({
+      id: invitationId,
+      kind: 'TABLE',
+      status: 'PENDING',
+      senderId: stays.principal.userId,
+      recipientId: earlierFriend.principal.userId,
+      tableId,
+      expiresAt: new Date(now.getTime() + INVITE_TTL_MS),
+      createdAt: now,
+      updatedAt: now,
+    });
+    const accepted = await apiApp.inject({
+      method: 'POST',
+      url: `/v1/social/invitations/${invitationId}/accept`,
+      headers: { cookie: earlierFriend.cookie },
+    });
+    expect.soft(accepted.statusCode, accepted.body).toBe(404);
+
+    const seated = await trySit(earlierFriend, tableId);
+    expect(seated?.type ?? 'sin permiso de asiento', JSON.stringify(seated?.payload)).toBe(
+      'sin permiso de asiento',
+    );
+  }
+
   async function leaveWithSalir({ tableId, leaves }: SeatedTable): Promise<void> {
     const left = await apiApp.inject({
       method: 'POST',
@@ -172,7 +232,12 @@ describe('ISSUE-049: nadie entra por código ni enlace a una mesa que sentó el 
       headers: { cookie: table.stays.cookie },
     });
     expect(detail.statusCode, detail.body).toBe(200);
-    const shared = detail.json<{ joinCode: string | null; inviteToken: string | null }>();
+    const shared = detail.json<{
+      entry: string;
+      joinCode: string | null;
+      inviteToken: string | null;
+    }>();
+    expect.soft(shared.entry).toBe('SYSTEM_ASSIGNED');
     expect.soft(shared.joinCode, 'quien juega no tiene código para pasar').toBeNull();
     expect.soft(shared.inviteToken, 'quien juega no tiene enlace para pasar').toBeNull();
     const invite = await apiApp.inject({
@@ -201,6 +266,8 @@ describe('ISSUE-049: nadie entra por código ni enlace a una mesa que sentó el 
     expect(seated?.type ?? 'sin permiso de asiento', JSON.stringify(seated?.payload)).toBe(
       'sin permiso de asiento',
     );
+
+    await expectFriendStaysOut(table);
   }
 
   async function matchmadeTable(competitive: boolean): Promise<SeatedTable> {
@@ -217,6 +284,37 @@ describe('ISSUE-049: nadie entra por código ni enlace a una mesa que sentó el 
     });
     return { tableId: aggregate.row.id, stays, leaves };
   }
+
+  it('una mesa del lobby sí se comparte por código y por invitación a un amigo', async () => {
+    const host = await register('anfitrion');
+    const created = await apiApp.inject({
+      method: 'POST',
+      url: '/v1/tables',
+      headers: { cookie: host.cookie },
+      payload: { mode: '1v1', visibility: 'PRIVATE', targetScore: 15, flor: false },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const table = created.json<{ id: string; entry: string; joinCode: string | null }>();
+    expect(table.entry).toBe('BY_CODE');
+    expect(table.joinCode).toHaveLength(6);
+
+    const friend = await register('amigo');
+    await befriend(host, friend);
+    const invitation = await apiApp.inject({
+      method: 'POST',
+      url: '/v1/social/table-invitations',
+      headers: { cookie: host.cookie },
+      payload: { recipientUserId: friend.principal.userId, tableId: table.id },
+    });
+    expect(invitation.statusCode, invitation.body).toBe(201);
+    const accepted = await apiApp.inject({
+      method: 'POST',
+      url: `/v1/social/invitations/${invitation.json<{ invitationId: string }>().invitationId}/accept`,
+      headers: { cookie: friend.cookie },
+    });
+    expect(accepted.statusCode, accepted.body).toBe(200);
+    expect(accepted.json<{ table: { mySeat: number | null } }>().table.mySeat).toBe(1);
+  }, 60_000);
 
   it('matchmaking competitivo', async () => {
     await expectStrangerStaysOut(await matchmadeTable(true));

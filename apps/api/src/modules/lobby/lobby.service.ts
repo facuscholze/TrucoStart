@@ -52,13 +52,18 @@ import { assignMatchmadeSeats, type MatchmadePlayer } from './matchmade-seats.js
 import { LobbyRealtimeGateway } from './lobby-realtime.gateway.js';
 import {
   type TableAggregate,
+  tableEntryAccess,
   toPublicTableSummary,
   toTableDetailResponse,
 } from './lobby-row-mapper.js';
 import { GAME_ROOM_PROVISIONER, type GameRoomProvisioner } from './ports/game-room-provisioner.js';
 
 export type SeatTicketDecision =
-  | { readonly access: Extract<SeatTicketAccess, 'SEAT_GRANT'>; readonly seat: number }
+  | {
+      readonly access: Extract<SeatTicketAccess, 'SEAT_GRANT'>;
+      readonly seat: number;
+      readonly joinedAtMs: number;
+    }
   | { readonly access: Exclude<SeatTicketAccess, 'SEAT_GRANT'> };
 
 @Injectable()
@@ -145,7 +150,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
     readonly inviteToken: string;
     readonly inviteExpiresAt: string;
   } | null {
-    if (agg.row.joinCode === null) return null;
+    if (tableEntryAccess(agg.row).entry !== 'BY_CODE') return null;
     const nowMs = this.config.nowFn();
     const exp = Math.min(nowMs + this.config.inviteTtlMs, agg.row.expiresAt.getTime());
     const inviteToken = signTableInviteToken(
@@ -241,7 +246,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
           seat: 0,
         },
       ],
-      withJoinCode: true,
+      entry: 'BY_CODE',
       isPractice: Boolean(body.practice),
     });
 
@@ -332,7 +337,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       now,
       expiresAt,
       participants,
-      withJoinCode: false,
+      entry: 'SYSTEM_ASSIGNED',
       isCompetitive: input.competitive ?? false,
     });
 
@@ -532,7 +537,11 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
   ): Promise<SeatTicketDecision> {
     const facts = await this.lobbyRepository.findSeatTicketFacts(tableId, principal.userId);
     if (facts?.seat && facts.seat.isActive) {
-      return { access: 'SEAT_GRANT', seat: facts.seat.seat };
+      return {
+        access: 'SEAT_GRANT',
+        seat: facts.seat.seat,
+        joinedAtMs: facts.seat.joinedAt.getTime(),
+      };
     }
     if (facts?.admission === 'OPEN') return { access: 'OPEN_TABLE' };
     if (facts?.seat) return { access: 'PREVIOUS_SEAT' };
@@ -723,8 +732,9 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       );
     }
 
+    const access = tableEntryAccess(aggregate.row);
     const invite = this.mintInviteForAggregate(aggregate);
-    if (!invite || !aggregate.row.joinCode) {
+    if (!invite || access.entry !== 'BY_CODE') {
       throw new DomainApiException(
         409,
         'INVALID_STATE',
@@ -734,7 +744,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
     }
     return TableInviteResponseSchema.parse({
       tableId: aggregate.row.id,
-      joinCode: aggregate.row.joinCode,
+      joinCode: access.joinCode,
       inviteToken: invite.inviteToken,
       invitePath: `/join?invite=${encodeURIComponent(invite.inviteToken)}`,
       expiresAt: invite.inviteExpiresAt,
@@ -764,7 +774,9 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       });
     }
 
-    await this.provisioner.releaseSeat(tableId, principal.userId).catch(() => undefined);
+    await this.provisioner
+      .releaseSeat(tableId, principal.userId, outcome.leftJoinedAtMs)
+      .catch(() => undefined);
     this.realtimeGateway.broadcastTableUpsert(
       outcome.aggregate.row.visibility as TableVisibility,
       toPublicTableSummary(outcome.aggregate),

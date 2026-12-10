@@ -5,6 +5,7 @@ import { ADMIN_ROLE_PERMISSIONS, type AdminRole } from '@truco/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AuditView } from '../src/components/AuditView.js';
+import { CompetitiveReviewView } from '../src/components/CompetitiveReviewView.js';
 import { DashboardView } from '../src/components/DashboardView.js';
 import { LoginView } from '../src/components/LoginView.js';
 import { ReportDetailView } from '../src/components/ReportDetailView.js';
@@ -367,6 +368,55 @@ describe('@truco/admin · datos demo fuera de producción', () => {
       timeout: 180_000,
     });
   }, 200_000);
+});
+
+describe('@truco/admin · integridad competitiva', () => {
+  it('muestra un resultado sin acreditar con su motivo y qué hacer (ISSUE-050)', () => {
+    const html = renderToStaticMarkup(
+      <CompetitiveReviewView
+        data={{
+          items: [
+            {
+              id: '019a7e40-0000-7000-8000-00000000d001',
+              status: 'OPEN',
+              severity: 'HIGH',
+              signals: ['UNCREDITED_RESULT'],
+              users: [
+                {
+                  id: '019a7e40-0000-7000-8000-0000000000a1',
+                  nickname: 'TanaDelSur',
+                  accountCreatedAt: '2026-11-01T12:00:00.000Z',
+                },
+              ],
+              matchIds: ['019a7e40-0000-7000-8000-00000000e001'],
+              evidence: {
+                competition: 'LEAGUE',
+                reason: 'NO_SINGLE_SIDE',
+                note: 'La partida terminó pero el resultado no se acreditó al cruce.',
+              },
+              createdAt: '2026-12-09T12:00:00.000Z',
+              updatedAt: '2026-12-09T12:00:00.000Z',
+              claimedByNickname: null,
+              resolvedByNickname: null,
+              resolutionNote: null,
+              version: 0,
+            },
+          ],
+          nextCursor: null,
+        }}
+        status="OPEN"
+        currentAdminNickname="Moderadora"
+        busy={false}
+        onFilterChange={() => undefined}
+        onClaim={() => undefined}
+        onResolve={() => undefined}
+        onLoadMore={() => undefined}
+      />,
+    );
+    expect(html).toContain('Resultado sin acreditar');
+    expect(html).toContain('TanaDelSur');
+    expect(html).toContain('el resultado no se acreditó al cruce');
+  });
 });
 
 describe('@truco/admin · torneos M10a', () => {

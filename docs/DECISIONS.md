@@ -802,10 +802,80 @@ Este documento registra las decisiones arquitectónicas y tecnológicas del proy
     abandona la partida en curso y avisa al socket con el motivo de una sanción); que la web mande
     `table.leave` antes de `POST /leave` (rechazado: deja la consistencia en manos del cliente, y
     una pestaña cerrada a mitad repite el problema).
+  - **La liberación nombra la fila que se borró (ISSUE-058):** `playerRoomGrant` lleva el
+    `joined_at` de la fila de `table_seats` (`joinedAtMs`), el game-server lo guarda en el asiento y
+    `DELETE /internal/rooms/:roomId/seats/:userId` lleva en el cuerpo el `joinedAtMs` de la fila
+    borrada. Si el asiento lo respalda una fila posterior, la RPC no lo vacía (`released: false`).
+    Un asiento sin `joinedAtMs` (entrada sin permiso, bots o snapshots anteriores) se libera como
+    antes. Alternativas: mandar sólo el asiento (rechazado: en 1v1 quien vuelve recibe el mismo
+    asiento); que el game-server compare la hora de su último `table.join` (rechazado: relojes de
+    dos procesos, y una pestaña vieja que se reconecta también entra después).
   - **Las mesas que sienta el sistema no tienen código ni enlace (ISSUE-049):** matchmaking,
-    torneos y ligas crean la mesa con `join_code` nulo (`withJoinCode: false`). Sin código no se
+    torneos y ligas crean la mesa con `join_code` nulo (`entry: 'SYSTEM_ASSIGNED'` desde ISSUE-057;
+    antes `withJoinCode: false`). Sin código no se
     emite enlace, y `joinTableAtomicallyTx` responde a una mesa sin código el mismo 404 que a una
     inexistente. Alternativas: rechazar en el ingreso según `is_competitive` y los `room_id` de
     torneos y ligas (rechazado: no distingue el matchmaking casual de una mesa por invitación, y la
     web seguiría mostrando un código que no sirve); una columna nueva con el origen de la mesa
     (no se hace: pide migración y `join_code` nulo ya expresa «no admite invitados»).
+
+## ADR-046: Las ligas se crean sólo en 1v1
+
+- **Fecha:** 2026-12-09
+- **Estado:** Aceptado
+- **Contexto:** `CreateLeagueRequestSchema` aceptaba `2v2` (`LeagueModeSchema` reusa
+  `CompetitiveModeSchema`), pero una partida de liga enfrenta a dos cuentas: `league_matches` tiene
+  `home_user_id` y `away_user_id` y la inscripción es por persona, sin equipos. Una liga 2v2 creaba
+  una sala de cuatro asientos y sentaba a dos; la partida no arrancaba nunca (ISSUE-052, reproducido
+  en `leagues.spec.ts`: dos asientos ocupados de cuatro). Los `ADR-034` y `ADR-035` no hablan de
+  equipos de liga.
+- **Decisión:**
+  1. `CreateLeagueRequestSchema.mode` es `LeagueCreatableModeSchema = z.literal('1v1')`.
+     `POST /v1/leagues` responde `400 VALIDATION_ERROR` a `2v2`. Ninguna pantalla crea ligas con
+     modo, así que la web y el panel no cambian.
+  2. La lectura (`LeagueModeSchema` en el resumen, el detalle y el filtro del listado) sigue
+     aceptando `2v2`, y el `CHECK` de `leagues.mode` no cambia: una liga 2v2 creada antes de este
+     cambio se puede listar y ver. La base de desarrollo no tiene ninguna (consulta de sólo lectura
+     del 2026-12-09: 2 ligas, las dos `1v1`).
+- **Alternativas consideradas:** sentar equipos (rechazado para esta etapa: pide equipos de liga
+  con inscripción, capitán, presencia, tabla y premios por equipo, como el `ADR-032` de torneos;
+  es una funcionalidad nueva, no un arreglo); angostar `LeagueModeSchema` y el `CHECK` a `1v1`
+  (rechazado: una base con una liga 2v2 vieja fallaría al migrar y su detalle respondería 500);
+  rechazar en `LeaguesService.create` (no hace falta: el controlador valida con el esquema y el tipo
+  `CreateLeagueRequest` ya no admite `2v2`).
+- **Consecuencias:** sumar ligas 2v2 exige ADR nuevo con el modelo de equipos. Una liga 2v2 que
+  exista en otra base sigue aprovisionando salas incompletas; hay que anularla a mano.
+
+## ADR-047: Un resultado de torneo o liga sin acreditar abre un caso en la cola de integridad
+
+- **Fecha:** 2026-12-09
+- **Estado:** Aceptado
+- **Contexto:** si las cuentas ganadoras de una partida no señalan a un solo lado del cruce (ninguno
+  o los dos), `completeByRoom` de torneos y de ligas devolvía `false` sin log, métrica ni registro, y
+  el vencimiento definía el cruce por ausencia (ISSUE-050). La liga además descartaba en silencio un
+  resultado sin el marcador de un lado. Es la señal de un desfasaje entre los asientos de la sala y
+  los lados del cruce, el problema que ISSUE-040 corrigió, y alguien tiene que verlo antes del
+  vencimiento.
+- **Decisión:**
+  1. `UncreditedResultReporter` (`apps/api/src/modules/competition-signals/`) deja tres rastros:
+     log `competition_result_uncredited` (warn, con cruce, sala, partida, cuentas ganadoras y de
+     cada lado), métrica `truco_competition_results_uncredited_total{competition,reason}` y un
+     caso en `competitive_review_cases` con la señal `UNCREDITED_RESULT`, severidad `HIGH`, las
+     cuentas de los dos lados más las ganadoras y la partida real en `match_ids`.
+  2. El caso es idempotente por `fingerprint` (`uncredited:<competencia>:<cruce>:<partida>`). Si la
+     base falla, el log y la métrica ya quedaron y el error se registra aparte.
+  3. Sólo lo llaman los dos `completeByRoom`, en los casos `NO_SINGLE_SIDE` y, en ligas,
+     `MISSING_SCORE`. Una sala que no es del módulo y una reentrega de un resultado ya acreditado no
+     son incidentes.
+  4. El panel muestra la señal como «Resultado sin acreditar»; la evidencia dice qué revisar. La
+     alerta `TrucoResultadoSinAcreditar` mira la métrica.
+- **Alternativas consideradas:** una tabla nueva de incidentes de competencia con su pantalla
+  (rechazado: la cola de integridad ya tiene estado, toma, resolución con nota, auditoría y
+  bloqueo optimista, y una persona la revisa a diario; otra tabla duplicaba todo eso);
+  `audit_logs` (rechazado: registra acciones de personas del panel, no tiene estado ni resolución);
+  sólo log y métrica (rechazado: el pedido exige algo visible en el panel); reportar desde
+  `match-persistence.service.ts` (rechazado: el puente sólo sabe si alguien se hizo cargo de la
+  sala, no por qué, y confundiría una sala ajena con un desfasaje).
+- **Consecuencias:** la cola de integridad deja de ser sólo de colusión; el texto de la tarjeta
+  aclara que las señales no son sanciones y este caso tampoco lo es. Resolver el caso no define el
+  cruce: en torneos se usa «Resolver incidencia»; en ligas todavía no hay herramienta (ISSUE-062).

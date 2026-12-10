@@ -18,7 +18,7 @@
     }
     ```
   - Si falta el token, la firma no coincide o `exp <= now`, el handshake se rechaza con `Error("UNAUTHORIZED")` antes de abrir la sesión WS.
-  - Campo opcional `playerRoomGrant` (ADR-042): `{ roomId, seat }`, la sala y el asiento que la cuenta ocupa en `table_seats`. Lo firma sólo `POST /v1/tables/:id/seat-ticket`, cuando responde `access: "SEAT_GRANT"`. El ticket común de `POST /v1/auth/ws-ticket` no lo trae, ni el de `seat-ticket` con `access: "OPEN_TABLE"` o `"PREVIOUS_SEAT"` (ISSUE-041).
+  - Campo opcional `playerRoomGrant` (ADR-042): `{ roomId, seat, joinedAtMs }`, la sala y el asiento que la cuenta ocupa en `table_seats` y el `joined_at` de esa fila. El game-server guarda `joinedAtMs` en el asiento: una liberación de la API para una fila anterior no lo vacía (ISSUE-058). Lo firma sólo `POST /v1/tables/:id/seat-ticket`, cuando responde `access: "SEAT_GRANT"`. El ticket común de `POST /v1/auth/ws-ticket` no lo trae, ni el de `seat-ticket` con `access: "OPEN_TABLE"` o `"PREVIOUS_SEAT"` (ISSUE-041).
 
 ---
 

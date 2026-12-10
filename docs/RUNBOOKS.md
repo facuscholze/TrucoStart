@@ -58,21 +58,22 @@ curl -H 'x-correlation-id: debug-0001' http://localhost:3001/v1/health
 
 `GET /v1/metrics` (API) expone:
 
-| Métrica                                                        | Tipo          | Qué mide                                      |
-| -------------------------------------------------------------- | ------------- | --------------------------------------------- |
-| `truco_http_requests_total{method,route,status}`               | counter       | Requests por ruta declarada y estado          |
-| `truco_http_request_duration_seconds`                          | histogram     | Latencia HTTP                                 |
-| `truco_http_errors_total{error_code}`                          | counter       | Errores por código                            |
-| `truco_active_matches`                                         | gauge         | Partidas sin terminar                         |
-| `truco_open_reports`                                           | gauge         | Reportes `OPEN`/`IN_REVIEW`                   |
-| `truco_admin_sessions_active`                                  | gauge         | Sesiones del panel vigentes                   |
-| `truco_jobs_pending{queue}` / `truco_jobs_failed_total{queue}` | gauge/counter | Cola BullMQ `match-lifecycle`                 |
-| `truco_ws_connections`                                         | gauge         | Conexiones WS (desde el game-server)          |
-| `truco_rooms_by_status{status}`                                | gauge         | Salas por estado (desde el game-server)       |
-| `truco_ws_reconnections_total`                                 | counter       | Reconexiones aceptadas                        |
-| `truco_ws_errors_total`                                        | counter       | Errores de WebSocket                          |
-| `truco_action_duration_seconds{action}`                        | histogram     | Latencia de acciones de juego                 |
-| `truco_redis_errors_total{client,kind}`                        | counter       | Errores de Redis (API y game-server) por tipo |
+| Métrica                                                          | Tipo          | Qué mide                                         |
+| ---------------------------------------------------------------- | ------------- | ------------------------------------------------ |
+| `truco_http_requests_total{method,route,status}`                 | counter       | Requests por ruta declarada y estado             |
+| `truco_http_request_duration_seconds`                            | histogram     | Latencia HTTP                                    |
+| `truco_http_errors_total{error_code}`                            | counter       | Errores por código                               |
+| `truco_active_matches`                                           | gauge         | Partidas sin terminar                            |
+| `truco_open_reports`                                             | gauge         | Reportes `OPEN`/`IN_REVIEW`                      |
+| `truco_admin_sessions_active`                                    | gauge         | Sesiones del panel vigentes                      |
+| `truco_jobs_pending{queue}` / `truco_jobs_failed_total{queue}`   | gauge/counter | Cola BullMQ `match-lifecycle`                    |
+| `truco_ws_connections`                                           | gauge         | Conexiones WS (desde el game-server)             |
+| `truco_rooms_by_status{status}`                                  | gauge         | Salas por estado (desde el game-server)          |
+| `truco_ws_reconnections_total`                                   | counter       | Reconexiones aceptadas                           |
+| `truco_ws_errors_total`                                          | counter       | Errores de WebSocket                             |
+| `truco_action_duration_seconds{action}`                          | histogram     | Latencia de acciones de juego                    |
+| `truco_redis_errors_total{client,kind}`                          | counter       | Errores de Redis (API y game-server) por tipo    |
+| `truco_competition_results_uncredited_total{competition,reason}` | counter       | Partidas de torneo o liga sin acreditar al cruce |
 
 - `kind` separa `connection` (caída o corte de Redis: `ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`,
   conexión cerrada, reintentos agotados) de `other` (por ejemplo un bloqueo de job vencido en
@@ -100,13 +101,14 @@ El dashboard se importa con el datasource `Prometheus` (variable `DS_PROMETHEUS`
 
 ### 2.3 SLO y alertas
 
-| SLO                    | Objetivo          | Alerta                      |
-| ---------------------- | ----------------- | --------------------------- |
-| Disponibilidad API     | 99,5 % mensual    | `TrucoApiSinMetricas` (2 m) |
-| Errores 5xx            | < 2 % en 10 m     | `TrucoErrores5xxAltos`      |
-| p95 latencia de acción | < 150 ms          | `TrucoLatenciaAccionAlta`   |
-| Jobs fallidos          | 0 en 10 m         | `TrucoJobsFallidos`         |
-| Salas vivas            | < 500 por proceso | `TrucoSalasSinDrenar`       |
+| SLO                    | Objetivo               | Alerta                       |
+| ---------------------- | ---------------------- | ---------------------------- |
+| Disponibilidad API     | 99,5 % mensual         | `TrucoApiSinMetricas` (2 m)  |
+| Errores 5xx            | < 2 % en 10 m          | `TrucoErrores5xxAltos`       |
+| p95 latencia de acción | < 150 ms               | `TrucoLatenciaAccionAlta`    |
+| Jobs fallidos          | 0 en 10 m              | `TrucoJobsFallidos`          |
+| Salas vivas            | < 500 por proceso      | `TrucoSalasSinDrenar`        |
+| Resultados acreditados | 0 sin acreditar en 1 h | `TrucoResultadoSinAcreditar` |
 
 ### 2.4 Trazas y errores (OTel / Sentry)
 
@@ -227,6 +229,20 @@ TARGET_DATABASE_URL=postgresql://truco:clave@db:5432/truco_restore \
 1. `truco_rooms_by_status` sostenido y sin conexiones: revisar `IDLE_ROOM_TTL_MS` /
    `IDLE_ROOM_SWEEP_MS`.
 2. El barrido destruye salas sin conexiones tras el TTL y emite `room.expired` a la API.
+
+### Resultado sin acreditar
+
+Una partida de torneo o de liga terminó y las cuentas ganadoras no señalan a un solo lado del
+cruce, o a la liga le faltó el marcador de un lado (ISSUE-050). El cruce sigue pendiente y, si nadie
+interviene, el vencimiento lo cierra por ausencia.
+
+1. Log `competition_result_uncredited` con el cruce, la sala, la partida, las cuentas ganadoras y
+   las de cada lado; `truco_competition_results_uncredited_total{competition,reason}` sube.
+2. En el panel, «Integridad competitiva» tiene un caso `Resultado sin acreditar` (severidad `HIGH`)
+   con la misma evidencia.
+3. Revisar quién ocupó cada asiento de la sala (`table_seats`) contra los lados del cruce y definir
+   el cruce a mano antes del vencimiento: en torneos, `POST /v1/admin/tournaments/:id/resolve-incident`
+   («Resolver incidencia» del panel). Una partida de liga no se puede definir a mano (ISSUE-062).
 
 ---
 

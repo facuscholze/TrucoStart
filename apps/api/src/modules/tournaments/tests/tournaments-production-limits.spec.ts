@@ -1,4 +1,4 @@
-import { generateUuidV7 } from '@truco/shared';
+import { MetricsRegistry, generateUuidV7 } from '@truco/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createAdaptiveTestDatabase,
@@ -7,6 +7,7 @@ import {
 } from '../../../db/database.provider.js';
 import { profilesTable, usersTable, walletAccountsTable } from '../../../db/schema/index.js';
 import { AuditRepository } from '../../audit/audit.repository.js';
+import { UncreditedResultReporter } from '../../competition-signals/uncredited-result.reporter.js';
 import { InMemoryRateLimitStore } from '../../../common/rate-limit/in-memory-rate-limit-store.js';
 import type { AuthenticatedPrincipal } from '../../auth/guards/session-auth.guard.js';
 import { buildLobbyRuntimeConfigFromEnv } from '../../lobby/lobby.config.js';
@@ -16,6 +17,8 @@ import { InMemoryGameRoomProvisioner } from '../../lobby/ports/game-room-provisi
 import { buildTournamentsRuntimeConfig } from '../tournaments.config.js';
 import { TournamentsRepository } from '../tournaments.repository.js';
 import { TournamentsService } from '../tournaments.service.js';
+
+const NOOP_LOGGER = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
 /**
  * Topes anti-abuso **de torneos**, ejercitados con sus **valores de producción**.
@@ -87,6 +90,7 @@ describe('torneos: topes anti-abuso con los valores de producción', () => {
       new AuditRepository(db),
       { emitSocialNotification: () => undefined } as never,
       new MatchCompletionBridge(),
+      new UncreditedResultReporter(db, new MetricsRegistry(), NOOP_LOGGER),
     );
     service.onApplicationBootstrap();
   });

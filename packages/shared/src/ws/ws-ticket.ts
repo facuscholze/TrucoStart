@@ -16,6 +16,8 @@ export const PlayerRoomGrantSchema = z
   .object({
     roomId: z.string().min(3).max(64),
     seat: z.number().int().min(0).max(MAX_SEAT_INDEX),
+    /** `joined_at` de la fila de `table_seats` que respalda el permiso (ISSUE-058). */
+    joinedAtMs: z.number().int().nonnegative(),
   })
   .strict();
 

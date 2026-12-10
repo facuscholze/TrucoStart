@@ -11,6 +11,7 @@ import {
   seedEntrants,
   seedOrderForBracket,
   singleEliminationMatchCount,
+  TournamentMatchViewSchema,
   TournamentPrizeSchema,
 } from '../src/index.js';
 
@@ -195,5 +196,34 @@ describe('premios · sólo simbólicos', () => {
       cashPrize: 5000,
     });
     expect(withMoney.success).toBe(false);
+  });
+});
+
+describe('cruce del cuadro · contrato', () => {
+  const view = {
+    id: '019a7e40-0000-7000-8000-000000000a01',
+    round: 1,
+    slot: 1,
+    bracket: 'WINNERS',
+    status: 'COMPLETED',
+    homeNickname: 'Los Pibes',
+    awayNickname: 'La Banda',
+    homeUserId: null,
+    awayUserId: null,
+    winnerUserId: null,
+    homeTeamId: '019a7e40-0000-7000-8000-000000000b01',
+    awayTeamId: '019a7e40-0000-7000-8000-000000000b02',
+    winnerTeamId: '019a7e40-0000-7000-8000-000000000b02',
+    roomId: null,
+    deadlineAt: null,
+    forfeitReason: null,
+    startedAt: null,
+    completedAt: null,
+  };
+
+  it('cada cruce dice si es 1v1 o 2v2', () => {
+    expect(TournamentMatchViewSchema.safeParse({ ...view, mode: '2v2' }).success).toBe(true);
+    expect(TournamentMatchViewSchema.safeParse(view).success).toBe(false);
+    expect(TournamentMatchViewSchema.safeParse({ ...view, mode: '3v3' }).success).toBe(false);
   });
 });

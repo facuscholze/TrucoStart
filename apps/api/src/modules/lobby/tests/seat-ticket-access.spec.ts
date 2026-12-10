@@ -185,7 +185,15 @@ describe('ISSUE-041: seat-ticket confirma cuándo la mesa no pide permiso de asi
     const { tableId, guest } = await createPrivateTableWithGuest();
     const body = await seatTicket(guest, tableId);
     expect(body.access).toBe('SEAT_GRANT');
-    expect(grantOf(body.ticket)).toEqual({ roomId: tableId, seat: 1 });
+    const [row] = await dbHandle.db
+      .select({ joinedAt: tableSeatsTable.joinedAt })
+      .from(tableSeatsTable)
+      .where(and(eq(tableSeatsTable.tableId, tableId), eq(tableSeatsTable.seat, 1)));
+    expect(grantOf(body.ticket)).toEqual({
+      roomId: tableId,
+      seat: 1,
+      joinedAtMs: row!.joinedAt.getTime(),
+    });
   }, 60_000);
 
   it('una cuenta ajena recibe el mismo 404 por una mesa privada que por una inexistente', async () => {

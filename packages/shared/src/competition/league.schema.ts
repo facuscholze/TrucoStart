@@ -9,7 +9,6 @@ import { CompetitiveModeSchema } from '../lobby/game-mode.js';
  * - Una liga **nunca** tiene inscripción con costo: no existe campo de precio, entrada ni pago.
  * - Los premios son cosméticos o monedas virtuales por el libro mayor existente
  *   (`VIRTUAL_COIN`, sin valor económico, sin transferencias entre jugadores).
- * - Sólo `1v1` y `2v2`. El truco de 6 es social por el ADR-033 y no tiene ligas.
  */
 
 /**
@@ -19,6 +18,8 @@ import { CompetitiveModeSchema } from '../lobby/game-mode.js';
  */
 export const LeagueModeSchema = CompetitiveModeSchema;
 export type LeagueMode = z.infer<typeof LeagueModeSchema>;
+
+export const LeagueCreatableModeSchema = z.literal('1v1');
 
 /** Divisiones: de la más baja a la más alta. La escalera es lo que hace posibles ascensos. */
 export const LEAGUE_DIVISIONS = ['BRONCE', 'PLATA', 'ORO', 'PLATINO'] as const;
@@ -250,7 +251,7 @@ export type LeagueSeason = z.infer<typeof LeagueSeasonSchema>;
 export const CreateLeagueRequestSchema = z
   .object({
     name: z.string().trim().min(3).max(60),
-    mode: LeagueModeSchema,
+    mode: LeagueCreatableModeSchema,
     /** División de la liga: cada división es una liga aparte con su tabla. */
     division: LeagueDivisionSchema,
     season: LeagueSeasonSchema,

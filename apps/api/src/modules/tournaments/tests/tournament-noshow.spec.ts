@@ -1,4 +1,4 @@
-import { generateUuidV7 } from '@truco/shared';
+import { MetricsRegistry, generateUuidV7 } from '@truco/shared';
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -18,6 +18,7 @@ import {
 } from '../../../db/schema/index.js';
 import { InMemoryRateLimitStore } from '../../../common/rate-limit/in-memory-rate-limit-store.js';
 import { AuditRepository } from '../../audit/audit.repository.js';
+import { UncreditedResultReporter } from '../../competition-signals/uncredited-result.reporter.js';
 import { buildLobbyRuntimeConfigFromEnv } from '../../lobby/lobby.config.js';
 import { LobbyRepository } from '../../lobby/lobby.repository.js';
 import { MatchCompletionBridge } from '../../lobby/ports/match-completion-bridge.js';
@@ -25,6 +26,8 @@ import { InMemoryGameRoomProvisioner } from '../../lobby/ports/game-room-provisi
 import { buildTournamentsRuntimeConfig } from '../tournaments.config.js';
 import { TournamentsRepository } from '../tournaments.repository.js';
 import { TournamentsService } from '../tournaments.service.js';
+
+const NOOP_LOGGER = { info: () => undefined, warn: () => undefined, error: () => undefined };
 import type { AuthenticatedPrincipal } from '../../auth/guards/session-auth.guard.js';
 
 /**
@@ -81,6 +84,7 @@ describe('M10a check-in vencido y no-show: barrido con reloj controlado', () => 
       new AuditRepository(db),
       { emitSocialNotification: () => undefined } as never,
       new MatchCompletionBridge(),
+      new UncreditedResultReporter(db, new MetricsRegistry(), NOOP_LOGGER),
     );
     service.onApplicationBootstrap();
 

@@ -4,6 +4,7 @@ import { AdminAuthService } from '../admin/admin-auth.service.js';
 import { AdminRepository } from '../admin/admin.repository.js';
 import { PasswordHasher } from '../auth/security/password-hasher.js';
 import { AuditModule } from '../audit/audit.module.js';
+import { UncreditedResultReporter } from '../competition-signals/uncredited-result.reporter.js';
 import { LobbyModule } from '../lobby/lobby.module.js';
 import { AdminLeaguesController } from './admin-leagues.controller.js';
 import { LeaguesController } from './leagues.controller.js';
@@ -42,6 +43,7 @@ export class LeaguesModule {
         AdminRepository,
         PasswordHasher,
         AdminAuthService,
+        UncreditedResultReporter,
         LeaguesRepository,
         LeaguesService,
       ],

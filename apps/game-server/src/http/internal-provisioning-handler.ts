@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   DEFAULT_INTERNAL_RPC_MAX_SKEW_MS,
   RoomProvisionSpecSchema,
+  SeatReleaseRequestSchema,
   verifyInternalRpcSignatureAndWindow,
 } from '@truco/shared';
 import type { RoomManager } from '../rooms/room-manager.js';
@@ -96,10 +97,6 @@ export async function tryHandleInternalProvisioningRoute(params: {
   const maxSkewMs = params.maxSkewMs ?? DEFAULT_INTERNAL_RPC_MAX_SKEW_MS;
   const url = req.url ?? '';
 
-  if (!url.startsWith('/internal/rooms')) {
-    return false;
-  }
-
   if (req.method === 'POST' && url === '/internal/rooms') {
     let rawBody: string;
     try {
@@ -156,12 +153,21 @@ export async function tryHandleInternalProvisioningRoute(params: {
 
   const seatMatch = /^\/internal\/rooms\/([^/]+)\/seats\/([^/]+)$/.exec(url);
   if (req.method === 'DELETE' && seatMatch) {
+    let rawBody: string;
+    try {
+      rawBody = await readRequestBody(req);
+    } catch {
+      writeJson(res, 413, {
+        error: { code: 'VALIDATION_ERROR', message: 'Payload demasiado grande' },
+      });
+      return true;
+    }
     const okAuth = await authenticateAntiReplayRpc({
       req,
       res,
       method: 'DELETE',
       path: url,
-      rawBody: '',
+      rawBody,
       internalSecret,
       store,
       nowFn,
@@ -169,15 +175,29 @@ export async function tryHandleInternalProvisioningRoute(params: {
     });
     if (!okAuth) return true;
 
+    let body: ReturnType<typeof SeatReleaseRequestSchema.safeParse>;
+    try {
+      body = SeatReleaseRequestSchema.safeParse(JSON.parse(rawBody));
+    } catch {
+      writeJson(res, 400, { error: { code: 'VALIDATION_ERROR', message: 'JSON malformado' } });
+      return true;
+    }
+    if (!body.success) {
+      writeJson(res, 400, {
+        error: { code: 'VALIDATION_ERROR', message: 'Falta el joinedAtMs del asiento liberado' },
+      });
+      return true;
+    }
+
     const roomId = decodeURIComponent(seatMatch[1] ?? '');
     const userId = decodeURIComponent(seatMatch[2] ?? '');
-    const released = await roomManager.releaseSeatFreedByApi(roomId, userId);
+    const released = await roomManager.releaseSeatFreedByApi(roomId, userId, body.data.joinedAtMs);
     writeJson(res, 200, { released, roomId });
     return true;
   }
 
-  const deletePrefix = '/internal/rooms/';
-  if (req.method === 'DELETE' && url.startsWith(deletePrefix)) {
+  const roomMatch = /^\/internal\/rooms\/([^/]+)$/.exec(url);
+  if (req.method === 'DELETE' && roomMatch) {
     const okAuth = await authenticateAntiReplayRpc({
       req,
       res,
@@ -191,12 +211,11 @@ export async function tryHandleInternalProvisioningRoute(params: {
     });
     if (!okAuth) return true;
 
-    const roomId = decodeURIComponent(url.slice(deletePrefix.length));
+    const roomId = decodeURIComponent(roomMatch[1] ?? '');
     await roomManager.closeProvisionedRoom(roomId);
     writeJson(res, 200, { deleted: true, roomId });
     return true;
   }
 
-  writeJson(res, 404, { error: { code: 'NOT_FOUND', message: 'Ruta interna inexistente' } });
-  return true;
+  return false;
 }

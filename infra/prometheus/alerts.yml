@@ -52,3 +52,11 @@ groups:
         annotations:
           summary: 'Demasiadas salas vivas: posible fuga de salas'
           runbook: 'docs/RUNBOOKS.md#salas-colgadas'
+
+      - alert: TrucoResultadoSinAcreditar
+        expr: increase(truco_competition_results_uncredited_total[1h]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Una partida de torneo o liga terminó sin acreditarse al cruce'
+          runbook: 'docs/RUNBOOKS.md#resultado-sin-acreditar'

@@ -21,6 +21,7 @@ export interface PersistedSeatBinding {
   readonly graceDeadline: number | null;
   /** `true` si el asiento lo ocupa un bot del servidor (mesas de práctica). */
   readonly isBot: boolean;
+  readonly apiJoinedAtMs?: number;
 }
 
 export type EventAudience =

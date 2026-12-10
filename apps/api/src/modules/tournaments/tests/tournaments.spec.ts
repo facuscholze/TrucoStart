@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { buildTournamentTopology, simulateTournament, generateUuidV7 } from '@truco/shared';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  MetricsRegistry,
+  buildTournamentTopology,
+  simulateTournament,
+  generateUuidV7,
+} from '@truco/shared';
 import {
   createAdaptiveTestDatabase,
   type AppDatabase,
@@ -9,6 +14,7 @@ import {
 } from '../../../db/database.provider.js';
 import {
   auditLogsTable,
+  competitiveReviewCasesTable,
   matchesTable,
   profilesTable,
   ratingProfilesTable,
@@ -25,6 +31,7 @@ import {
   walletTransactionsTable,
 } from '../../../db/schema/index.js';
 import { AuditRepository } from '../../audit/audit.repository.js';
+import { UncreditedResultReporter } from '../../competition-signals/uncredited-result.reporter.js';
 import { InMemoryRateLimitStore } from '../../../common/rate-limit/in-memory-rate-limit-store.js';
 import { buildLobbyRuntimeConfigFromEnv } from '../../lobby/lobby.config.js';
 import { LobbyRepository } from '../../lobby/lobby.repository.js';
@@ -54,6 +61,8 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
   let realtimeEvents: Array<{ userId: string; type: string }> = [];
   let provisioner: InMemoryGameRoomProvisioner;
   let matchCompletion: MatchCompletionBridge;
+  const metrics = new MetricsRegistry();
+  const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
   beforeAll(async () => {
     dbHandle = await createAdaptiveTestDatabase();
@@ -88,6 +97,7 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
         },
       } as never,
       matchCompletion,
+      new UncreditedResultReporter(db, metrics, logger),
     );
     // El puente lo ocupa el propio servicio al arrancar, igual que en Nest.
     service.onApplicationBootstrap();
@@ -683,6 +693,7 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
     expect(next.match?.roomId).toBe(ready[0]!.roomId);
     expect(next.tournament?.id).toBe(tournament.id);
     expect(next.match?.deadlineAt).not.toBeNull();
+    expect(next.match?.mode).toBe('1v1');
   }, 120_000);
 
   it('con pases libres la llave sigue avanzando: la final se abre sola', async () => {
@@ -789,6 +800,67 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
         )
     )[0]!;
     expect(final.homeUserId ?? final.awayUserId).toBe(semi.homeUserId);
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.anything(),
+      'competition_result_uncredited',
+    );
+  }, 120_000);
+
+  it('un resultado que señala a los dos lados deja log, métrica y caso en el panel (ISSUE-050)', async () => {
+    const organizer = (await seedUsers(1))[0]!;
+    const players = await seedUsers(4, (index) => 1800 - index * 50);
+    const tournament = await service.create(
+      organizer.principal,
+      { ...createInput, capacity: 4, registrationMinutes: 5, checkInMinutes: 5 },
+      { ip: '10.0.0.42' },
+    );
+    for (const player of players) {
+      await service.register(player.principal, tournament.id);
+      await service.checkIn(player.principal, tournament.id);
+    }
+    at(41);
+    expect(await service.startTournament(tournament.id, new Date(clockMs))).toBe(true);
+    const [semi] = await db
+      .select()
+      .from(tournamentMatchesTable)
+      .where(
+        and(
+          eq(tournamentMatchesTable.tournamentId, tournament.id),
+          eq(tournamentMatchesTable.round, 1),
+          eq(tournamentMatchesTable.slot, 1),
+        ),
+      );
+    const gameMatchId = await seedGameMatch(tournament.id, semi!.id);
+
+    expect(
+      await service.completeByRoom({
+        roomId: semi!.roomId!,
+        matchId: gameMatchId,
+        winnerUserIds: [semi!.homeUserId!, semi!.awayUserId!],
+        endedAt: new Date(clockMs),
+      }),
+    ).toBe(false);
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        competition: 'TOURNAMENT',
+        competitionId: tournament.id,
+        competitionMatchId: semi!.id,
+        reason: 'NO_SINGLE_SIDE',
+        matchId: gameMatchId,
+      }),
+      'competition_result_uncredited',
+    );
+    expect(metrics.render()).toContain(
+      'truco_competition_results_uncredited_total{competition="TOURNAMENT",reason="NO_SINGLE_SIDE"} 1',
+    );
+    const [incident] = await db
+      .select()
+      .from(competitiveReviewCasesTable)
+      .where(sql`${gameMatchId}::uuid = ANY(${competitiveReviewCasesTable.matchIds})`);
+    expect(incident?.signals).toEqual(['UNCREDITED_RESULT']);
+    expect(incident?.matchIds).toEqual([gameMatchId]);
+    expect(new Set(incident?.userIds)).toEqual(new Set([semi!.homeUserId, semi!.awayUserId]));
   }, 120_000);
 
   /**
@@ -855,6 +927,9 @@ describe('M10a torneos: ciclo completo sobre PostgreSQL (PGlite)', () => {
     expect(next.match!.roomId).toBeTruthy();
     const detail2v2 = await service.detail(players[0]!.id, tournament.id);
     expect(detail2v2.myNextMatch).not.toBeNull();
+    expect(detail2v2.matches.map((match) => match.mode)).toEqual(
+      detail2v2.matches.map(() => '2v2'),
+    );
 
     // Cada cruce listo tiene su mesa con 4 asientos intercalados por equipo.
     const ready = firstRound.filter((match) => match.roomId !== null);

@@ -7,6 +7,7 @@ import {
   type PublicLobbyTableSummary,
   type RulesetCode,
   type TableDetailResponse,
+  type TableEntry,
   type TableParticipantSeat,
   type TableVisibility,
 } from '@truco/shared';
@@ -18,6 +19,16 @@ export type TableSeatRow = typeof tableSeatsTable.$inferSelect;
 export interface TableAggregate {
   readonly row: TableRow;
   readonly activeSeats: readonly TableSeatRow[];
+}
+
+export type TableEntryAccess =
+  | { readonly entry: Extract<TableEntry, 'BY_CODE'>; readonly joinCode: string }
+  | { readonly entry: Extract<TableEntry, 'SYSTEM_ASSIGNED'> };
+
+export function tableEntryAccess(row: TableRow): TableEntryAccess {
+  return row.joinCode === null
+    ? { entry: 'SYSTEM_ASSIGNED' }
+    : { entry: 'BY_CODE', joinCode: row.joinCode };
 }
 
 /** Asientos por modo, resueltos en `@truco/shared` para no repetir la tabla en cada capa. */
@@ -72,6 +83,7 @@ export function toTableDetailResponse(
 ): TableDetailResponse {
   const maxSeats = maxSeatsForMode(agg.row.mode);
   const bySeat = new Map(agg.activeSeats.map((s) => [s.seat, s]));
+  const access = tableEntryAccess(agg.row);
   const seats: TableParticipantSeat[] = [];
   let mySeat: number | null = null;
 
@@ -106,7 +118,8 @@ export function toTableDetailResponse(
     occupiedSeats: agg.activeSeats.length,
     maxSeats,
     seats,
-    joinCode: options.includeJoinCredentials ? agg.row.joinCode : null,
+    entry: access.entry,
+    joinCode: options.includeJoinCredentials && access.entry === 'BY_CODE' ? access.joinCode : null,
     inviteToken: options.includeJoinCredentials ? (options.inviteToken ?? null) : null,
     inviteExpiresAt: options.includeJoinCredentials ? (options.inviteExpiresAt ?? null) : null,
     isPractice: agg.row.isPractice,

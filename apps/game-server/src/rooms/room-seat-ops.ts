@@ -4,6 +4,7 @@ import {
   teamForSeat,
   type ErrorCode,
   type GameMode,
+  type PlayerRoomGrant,
   type PracticeConfig,
   type RoomAdmission,
   type RulesetCode,
@@ -108,12 +109,16 @@ export function canClaimSeat(input: {
   return (
     seats.some((s) => s.userId === claims.userId && !s.isBot) ||
     input.admission === 'OPEN' ||
-    grantedSeat(claims, input.roomId) !== null
+    grantFor(claims, input.roomId) !== null
   );
 }
 
-function grantedSeat(claims: WsAuthTicketClaims, roomId: string): number | null {
-  return claims.playerRoomGrant?.roomId === roomId ? claims.playerRoomGrant.seat : null;
+function grantFor(claims: WsAuthTicketClaims, roomId: string): PlayerRoomGrant | null {
+  return claims.playerRoomGrant?.roomId === roomId ? claims.playerRoomGrant : null;
+}
+
+function newestJoinedAtMs(granted: number, held: number | undefined): number {
+  return Math.max(granted, held ?? 0);
 }
 
 export function evaluateSeatJoin(
@@ -123,9 +128,17 @@ export function evaluateSeatJoin(
   roomId: string,
   preferredSeat?: number,
 ): JoinSeatOutcome {
+  const grant = grantFor(claims, roomId);
   const existingSeat = seats.findIndex((s) => s.userId === claims.userId && !s.isBot);
   if (existingSeat !== -1) {
-    seats[existingSeat] = { ...seats[existingSeat]!, connected: true };
+    const current = seats[existingSeat]!;
+    seats[existingSeat] = {
+      ...current,
+      connected: true,
+      ...(grant?.seat === existingSeat
+        ? { apiJoinedAtMs: newestJoinedAtMs(grant.joinedAtMs, current.apiJoinedAtMs) }
+        : {}),
+    };
     return { ok: true, seatIdx: existingSeat, alreadySeated: true };
   }
 
@@ -133,7 +146,7 @@ export function evaluateSeatJoin(
     return { ok: false, code: 'ROOM_FULL', message: 'La partida ya está en curso' };
   }
 
-  const granted = grantedSeat(claims, roomId);
+  const granted = grant?.seat ?? null;
   if (granted !== null) {
     if (preferredSeat !== undefined && preferredSeat !== granted) {
       return {
@@ -168,6 +181,7 @@ export function evaluateSeatJoin(
     connected: true,
     disconnectedAt: null,
     graceDeadline: null,
+    ...(grant ? { apiJoinedAtMs: grant.joinedAtMs } : {}),
   };
   return { ok: true, seatIdx: targetSeat, alreadySeated: false };
 }

@@ -4,6 +4,59 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-09 (antes de M11a: ligas 1v1, resultados sin acreditar y salas indexadas)
+
+### Corregido
+
+- Una liga ya no se puede crear en `2v2`. La partida de liga enfrenta a dos personas y la sala de
+  cuatro asientos quedaba esperando a dos jugadores que nunca llegaban (ISSUE-052, ADR-046).
+
+### Observabilidad
+
+- Una partida de torneo o de liga que termina y no se puede acreditar al cruce deja el log
+  `competition_result_uncredited`, la métrica `truco_competition_results_uncredited_total` y un
+  caso «Resultado sin acreditar» en la cola de integridad competitiva del panel. Alerta
+  `TrucoResultadoSinAcreditar` (ISSUE-050, ADR-047).
+
+### Rendimiento
+
+- Índices parciales por `room_id` en `tournament_matches` y `league_matches` (migración `0017`).
+  Buscar el cruce de una sala al terminar una partida o al liberar un asiento ya no recorre la
+  tabla entera (ISSUE-045).
+
+### API
+
+- `POST /v1/leagues` responde `400 VALIDATION_ERROR` a `mode: "2v2"`.
+- Cada cruce de `GET /v1/tournaments/:id` y de «mi próxima partida» trae `mode` (`1v1` o `2v2`).
+  El cuadro de la web lo usa para saber si el ganador es un equipo o una cuenta, en lugar de
+  deducirlo de los ids nulos.
+
+## [Unreleased] — 2026-12-09 (antes de M11a: invitaciones a amigos y game-server)
+
+### Corregido
+
+- Quien sale con «Salir» y vuelve a entrar desde otra pestaña antes de que la liberación llegue al
+  game-server sigue sentado. Antes la liberación vieja lo sacaba y su `table.ready` respondía
+  `FORBIDDEN` hasta recargar (ISSUE-058).
+- Abrir, cerrar o consultar la ventana de espectadores funciona contra un game-server real. Las RPC
+  `/internal/rooms/:roomId/spectators` respondían 404 porque el manejador del aprovisionamiento se
+  quedaba con toda ruta bajo `/internal/rooms` (ISSUE-055).
+
+### Seguridad
+
+- Nadie invita a un amigo a una mesa de matchmaking, torneo o liga: la API rechaza la invitación,
+  una pendiente de antes se cancela al aceptarla y la sala de espera no ofrece «Invitar amigos a
+  esta mesa» (ISSUE-057).
+
+### API
+
+- El detalle de la mesa trae `entry` (`BY_CODE` | `SYSTEM_ASSIGNED`).
+  `POST /v1/social/table-invitations` responde `409 INVALID_STATE` (`TABLE_NOT_INVITABLE`) en una
+  mesa `SYSTEM_ASSIGNED`.
+- `playerRoomGrant` del ticket de asiento trae `joinedAtMs`, y la RPC interna
+  `DELETE /internal/rooms/:roomId/seats/:userId` exige `{ "joinedAtMs" }` en el cuerpo firmado
+  (ISSUE-058). API y game-server se despliegan juntos.
+
 ## [Unreleased] — 2026-12-09 (antes de M11a: «Salir», ingreso por código y apodos de la liga)
 
 ### Corregido

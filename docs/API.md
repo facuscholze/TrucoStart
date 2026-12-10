@@ -208,9 +208,12 @@
 
 ## 4. Lobby y Mesas (`/v1/tables`) — Módulo M4
 
-`apps/api` es la única fuente de verdad de las mesas en PostgreSQL (`tables` + `table_seats`) y aprovisiona de forma síncrona cada sala en `apps/game-server` vía RPC interno firmado con HMAC-SHA256 (`POST /internal/rooms` y `DELETE /internal/rooms/:id`, documentado en `ADR-017`; `DELETE /internal/rooms/:roomId/seats/:userId` libera el asiento de quien sale con `POST /v1/tables/:id/leave`, ISSUE-046).
+`apps/api` es la única fuente de verdad de las mesas en PostgreSQL (`tables` + `table_seats`) y aprovisiona de forma síncrona cada sala en `apps/game-server` vía RPC interno firmado con HMAC-SHA256 (`POST /internal/rooms` y `DELETE /internal/rooms/:id`, documentado en `ADR-017`; `DELETE /internal/rooms/:roomId/seats/:userId` libera el asiento de quien sale con `POST /v1/tables/:id/leave`, ISSUE-046). Esa RPC lleva en el cuerpo firmado `{ "joinedAtMs": <número> }`, el `joined_at` de la fila de `table_seats` que la API borró; el game-server no libera el asiento si lo respalda una fila posterior, la de quien volvió a entrar antes de que llegara la RPC (ISSUE-058).
 
-Sólo las mesas de `POST /v1/tables` tienen `joinCode` y enlace de invitación. Las que sienta el sistema (matchmaking, torneo y liga) no los tienen: su detalle devuelve `joinCode` e `inviteToken` en `null`, `POST /v1/tables/:id/invite` responde `409 INVALID_STATE` (`TABLE_NOT_INVITABLE`) y un `inviteToken` de una de ellas recibe el mismo `404` que una mesa inexistente (ISSUE-049).
+El detalle de una mesa dice cómo se llega a sus asientos en `entry`:
+
+- `BY_CODE`: las mesas de `POST /v1/tables` y los desafíos entre amigos. Tienen `joinCode`, enlace de invitación e invitación a amigos.
+- `SYSTEM_ASSIGNED`: las que sienta el sistema (matchmaking, torneo y liga). Nadie elige rival: el detalle devuelve `joinCode` e `inviteToken` en `null`, `POST /v1/tables/:id/invite` y `POST /v1/social/table-invitations` responden `409 INVALID_STATE` (`TABLE_NOT_INVITABLE`), un `inviteToken` de una de ellas recibe el mismo `404` que una mesa inexistente (ISSUE-049) y aceptar una invitación a amigos que ya estaba pendiente la cancela y responde `404` (ISSUE-057).
 
 | Método   | Ruta                         | Auth                  | Descripción                                                                                                                                                                                                                    |
 | -------- | ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -269,6 +272,7 @@ Respuesta:
     },
     { "seat": 1, "team": 1, "occupied": false, "nickname": null, "isOwner": false, "isSelf": false }
   ],
+  "entry": "BY_CODE",
   "joinCode": "K7M4P9",
   "inviteToken": "eyJ0YWJsZUlkIjoiMDE5YThkODAtMjEwMC03YTEwLThiMjAtMTEyMjMzNDQ1NTY2IiwiZXhwIjoxNzYzMDUwOTAwMDAwfQ.abc123...",
   "inviteExpiresAt": "2026-11-13T16:25:00.000Z",
@@ -294,11 +298,11 @@ cobra **antes** de leer la mesa: un 404 también lo consume, y un pedido que lo 
 
 `access` dice qué confirmó la API (ISSUE-041):
 
-| `access`        | Cuándo                                                                                                           | Ticket                                                                                                                                                   |
-| --------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SEAT_GRANT`    | La cuenta ocupa un asiento activo de la mesa en `table_seats`.                                                   | Con `playerRoomGrant = { roomId: :id, seat }`. El game-server sienta a la cuenta exactamente en `seat` (ISSUE-040).                                      |
-| `OPEN_TABLE`    | La mesa es `OPEN` (`tables.admission`) y la cuenta no tiene asiento activo.                                      | Sin permiso: la sala no lo pide.                                                                                                                         |
-| `PREVIOUS_SEAT` | La cuenta estuvo sentada y la API desactivó el asiento al terminar la partida; la sala sigue viva para revancha. | Sin permiso: el game-server la reconecta a su asiento por `existingSeat`. Si la sala ya no la tiene sentada, responde `NOT_FOUND` como a cualquier otro. |
+| `access`        | Cuándo                                                                                                           | Ticket                                                                                                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SEAT_GRANT`    | La cuenta ocupa un asiento activo de la mesa en `table_seats`.                                                   | Con `playerRoomGrant = { roomId: :id, seat, joinedAtMs }`. El game-server sienta a la cuenta exactamente en `seat` (ISSUE-040) y guarda `joinedAtMs` (ISSUE-058). |
+| `OPEN_TABLE`    | La mesa es `OPEN` (`tables.admission`) y la cuenta no tiene asiento activo.                                      | Sin permiso: la sala no lo pide.                                                                                                                                  |
+| `PREVIOUS_SEAT` | La cuenta estuvo sentada y la API desactivó el asiento al terminar la partida; la sala sigue viva para revancha. | Sin permiso: el game-server la reconecta a su asiento por `existingSeat`. Si la sala ya no la tiene sentada, responde `NOT_FOUND` como a cualquier otro.          |
 
 Para cualquier otra cuenta responde **404** `TABLE_NOT_FOUND`, con el mismo cuerpo que una mesa
 inexistente (ISSUE-037). La web lo pide en cada conexión y reconexión a `/mesa/:id` y conecta con el
@@ -354,23 +358,23 @@ Todas las rutas de `/v1/social/*` requieren cookie de sesión `truco_access` y u
 
 ### Grafo social e invitaciones
 
-| Método            | Ruta                                                  | Descripción y garantías                                                                                                                                                                 |
-| ----------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`             | `/v1/social/search?nickname=<prefijo>`                | Busca apodos activos; no enumera al propio usuario, jugadores bloqueados ni cuentas con sanción activa.                                                                                 |
-| `GET`             | `/v1/social/friends`                                  | Lista amistades aceptadas y presencia que el amigo permite mostrar.                                                                                                                     |
-| `GET` / `POST`    | `/v1/social/friend-requests`                          | Lista solicitudes entrantes/salientes o crea `{ "targetUserId": "<uuid>" }`. Solicitudes cruzadas se resuelven como una amistad aceptada y las aceptaciones repetidas son idempotentes. |
-| `POST`            | `/v1/social/friend-requests/:requestId/accept`        | Sólo el destinatario puede aceptar.                                                                                                                                                     |
-| `POST`            | `/v1/social/friend-requests/:requestId/decline`       | Sólo el destinatario puede rechazar.                                                                                                                                                    |
-| `POST`            | `/v1/social/friend-requests/:requestId/cancel`        | Sólo quien inició puede cancelar.                                                                                                                                                       |
-| `DELETE`          | `/v1/social/friends/:userId`                          | Quita la amistad y cancela invitaciones sociales pendientes entre ambas cuentas.                                                                                                        |
-| `GET`             | `/v1/social/blocks`                                   | Lista los bloqueos propios.                                                                                                                                                             |
-| `POST` / `DELETE` | `/v1/social/blocks/:userId`                           | Bloquea/desbloquea; un bloqueo también quita la amistad, cancela invitaciones pendientes y limpia presencia visible para ambas cuentas.                                                 |
-| `POST`            | `/v1/social/table-invitations`                        | Crea una invitación dirigida a una amistad para una mesa propia/en espera. Body: `{ "recipientUserId": "<uuid>", "tableId": "<uuid>" }`.                                                |
-| `POST`            | `/v1/social/challenges`                               | Desafío directo 1v1 a una amistad. Body: `{ "recipientUserId": "<uuid>", "mode": "1v1", "rulesetCode": "ar-standard-v1" }`.                                                             |
-| `GET`             | `/v1/social/invitations?direction=INCOMING\|OUTGOING` | Lista invitaciones pendientes por dirección. La omisión de `direction` equivale a `INCOMING`.                                                                                           |
-| `POST`            | `/v1/social/invitations/:invitationId/accept`         | Acepta una invitación/desafío una sola vez y crea/abre la mesa. Se vuelve a validar amistad, bloqueo, sanción y expiración en servidor.                                                 |
-| `POST`            | `/v1/social/invitations/:invitationId/decline`        | Rechaza una invitación recibida.                                                                                                                                                        |
-| `POST`            | `/v1/social/invitations/:invitationId/cancel`         | Cancela una invitación propia pendiente.                                                                                                                                                |
+| Método            | Ruta                                                  | Descripción y garantías                                                                                                                                                                                                                     |
+| ----------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`             | `/v1/social/search?nickname=<prefijo>`                | Busca apodos activos; no enumera al propio usuario, jugadores bloqueados ni cuentas con sanción activa.                                                                                                                                     |
+| `GET`             | `/v1/social/friends`                                  | Lista amistades aceptadas y presencia que el amigo permite mostrar.                                                                                                                                                                         |
+| `GET` / `POST`    | `/v1/social/friend-requests`                          | Lista solicitudes entrantes/salientes o crea `{ "targetUserId": "<uuid>" }`. Solicitudes cruzadas se resuelven como una amistad aceptada y las aceptaciones repetidas son idempotentes.                                                     |
+| `POST`            | `/v1/social/friend-requests/:requestId/accept`        | Sólo el destinatario puede aceptar.                                                                                                                                                                                                         |
+| `POST`            | `/v1/social/friend-requests/:requestId/decline`       | Sólo el destinatario puede rechazar.                                                                                                                                                                                                        |
+| `POST`            | `/v1/social/friend-requests/:requestId/cancel`        | Sólo quien inició puede cancelar.                                                                                                                                                                                                           |
+| `DELETE`          | `/v1/social/friends/:userId`                          | Quita la amistad y cancela invitaciones sociales pendientes entre ambas cuentas.                                                                                                                                                            |
+| `GET`             | `/v1/social/blocks`                                   | Lista los bloqueos propios.                                                                                                                                                                                                                 |
+| `POST` / `DELETE` | `/v1/social/blocks/:userId`                           | Bloquea/desbloquea; un bloqueo también quita la amistad, cancela invitaciones pendientes y limpia presencia visible para ambas cuentas.                                                                                                     |
+| `POST`            | `/v1/social/table-invitations`                        | Crea una invitación dirigida a una amistad para una mesa `BY_CODE` en espera donde estás sentado; en una `SYSTEM_ASSIGNED` responde `409` (`TABLE_NOT_INVITABLE`, ISSUE-057). Body: `{ "recipientUserId": "<uuid>", "tableId": "<uuid>" }`. |
+| `POST`            | `/v1/social/challenges`                               | Desafío directo 1v1 a una amistad. Body: `{ "recipientUserId": "<uuid>", "mode": "1v1", "rulesetCode": "ar-standard-v1" }`.                                                                                                                 |
+| `GET`             | `/v1/social/invitations?direction=INCOMING\|OUTGOING` | Lista invitaciones pendientes por dirección. La omisión de `direction` equivale a `INCOMING`.                                                                                                                                               |
+| `POST`            | `/v1/social/invitations/:invitationId/accept`         | Acepta una invitación/desafío una sola vez y crea/abre la mesa. Se vuelve a validar amistad, bloqueo, sanción y expiración en servidor.                                                                                                     |
+| `POST`            | `/v1/social/invitations/:invitationId/decline`        | Rechaza una invitación recibida.                                                                                                                                                                                                            |
+| `POST`            | `/v1/social/invitations/:invitationId/cancel`         | Cancela una invitación propia pendiente.                                                                                                                                                                                                    |
 
 Un bloqueo prevalece sobre visibilidad pública, solicitudes, invitaciones, desafíos y aceptación. Las respuestas `404` para pares bloqueados evitan confirmar la existencia de una relación. Las cuentas sancionadas no aparecen en búsqueda y no pueden enviar solicitudes ni invitaciones.
 
@@ -463,7 +467,7 @@ Estos endpoints usan la cookie separada `truco_admin_access` (2FA obligatorio) y
 | `POST` | `/v1/admin/competitive-reviews/:caseId/claim`                 | `{ "expectedVersion": 0 }`                                                                | Toma el caso atómicamente y devuelve `status`/`version`; conflicto 409 si cambió o lo tomó otra persona. |
 | `POST` | `/v1/admin/competitive-reviews/:caseId/resolve`               | `{ "expectedVersion": 1, "resolutionNote": "Se revisó la evidencia…" }`                   | Registra la decisión humana y auditoría; sólo quien tomó el caso puede resolverlo. No aplica sanciones.  |
 
-Las señales actuales son `REPEATED_OPPONENTS`, `SHORT_MATCH`, `COORDINATED_ABANDONS` y `NEW_ACCOUNT_FEEDING`. Un caso resuelto se reabre ante evidencia nueva del mismo patrón; el cambio de versión invalida vistas administrativas obsoletas. Toda señal queda asociada a partidas y evidencia concreta para revisión humana. Las sanciones sólo pueden aplicarse por el flujo de moderación existente, mediante una acción humana separada y auditada.
+Las señales actuales son `REPEATED_OPPONENTS`, `SHORT_MATCH`, `COORDINATED_ABANDONS` y `NEW_ACCOUNT_FEEDING`. `UNCREDITED_RESULT` (severidad `HIGH`) no es un indicio de colusión: es una partida de torneo o de liga que terminó y no se pudo acreditar al cruce (ISSUE-050, ADR-047); su evidencia trae `competition`, `competitionId`, `competitionMatchId`, `reason` (`NO_SINGLE_SIDE` o `MISSING_SCORE`), `roomId`, `matchId`, las cuentas ganadoras y las de cada lado. Un caso resuelto se reabre ante evidencia nueva del mismo patrón; el cambio de versión invalida vistas administrativas obsoletas. Toda señal queda asociada a partidas y evidencia concreta para revisión humana. Las sanciones sólo pueden aplicarse por el flujo de moderación existente, mediante una acción humana separada y auditada.
 
 El esquema OpenAPI 3.1 vivo/versionado describe estos endpoints y la cookie administrativa.
 
@@ -619,7 +623,9 @@ Todas requieren `truco_access`.
 ### Torneos por equipos (2v2)
 
 En un torneo `mode: "2v2"` el inscripto es el **equipo**: el cupo cuenta equipos y cada lado del
-cuadro es un equipo (`homeTeamId` / `awayTeamId`; los `*UserId` del cruce quedan `null`).
+cuadro es un equipo (`homeTeamId` / `awayTeamId`; los `*UserId` del cruce quedan `null`). Cada
+cruce trae `mode` (`"1v1"` o `"2v2"`, el del torneo): dice qué ids comparar para saber el ganador,
+sin deducirlo de cuáles llegan nulos.
 
 `POST /v1/tournaments/:id/teams` con `{ "name": "Los Pibes", "teammateUserIds": ["<uuid>"] }`
 inscribe a las dos personas juntas y responde `201 { "teamId": "...", "participants": 2 }`.
@@ -701,8 +707,9 @@ Los límites de creación por cuenta e IP son configurables; cada creación cons
 
 ## 11. Ligas por temporada — M10b (entrega 2)
 
-Una liga es una temporada de una división (`BRONCE`, `PLATA`, `ORO`, `PLATINO`) en un modo (`1v1`
-o `2v2`). Las partidas usan el aprovisionamiento de salas del lobby, son privadas, **no mueven el
+Una liga es una temporada de una división (`BRONCE`, `PLATA`, `ORO`, `PLATINO`) en un modo.
+`POST /v1/leagues` sólo acepta `1v1` y responde `400 VALIDATION_ERROR` a `2v2` (ADR-046); la lectura
+sigue aceptando `2v2` para una liga creada antes. Las partidas usan el aprovisionamiento de salas del lobby, son privadas, **no mueven el
 rating** (`isCompetitive = false`) y nunca son contra bots. La inscripción es gratuita: no hay
 cuerpo con precio en ningún contrato. Reglas completas en `docs/RULES.md` §14 y decisiones en los
 ADR-034 y ADR-035.

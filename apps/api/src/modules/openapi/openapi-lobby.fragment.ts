@@ -117,6 +117,7 @@ export const OPENAPI_LOBBY_SCHEMAS: Record<string, unknown> = {
       'occupiedSeats',
       'maxSeats',
       'seats',
+      'entry',
       'joinCode',
       'inviteToken',
       'inviteExpiresAt',
@@ -142,6 +143,12 @@ export const OPENAPI_LOBBY_SCHEMAS: Record<string, unknown> = {
       occupiedSeats: { type: 'integer', minimum: 0, maximum: 4 },
       maxSeats: { type: 'integer', enum: [2, 4, 6] },
       seats: { type: 'array', items: { $ref: '#/components/schemas/TableParticipantSeat' } },
+      entry: {
+        type: 'string',
+        enum: ['BY_CODE', 'SYSTEM_ASSIGNED'],
+        description:
+          'BY_CODE: mesa del lobby o desafío, con código, enlace e invitación a amigos. SYSTEM_ASSIGNED: matchmaking, torneo o liga; nadie elige rival (ISSUE-057).',
+      },
       joinCode: { type: ['string', 'null'] },
       inviteToken: { type: ['string', 'null'] },
       inviteExpiresAt: { type: ['string', 'null'], format: 'date-time' },
@@ -372,7 +379,8 @@ export const OPENAPI_LOBBY_PATHS: Record<string, unknown> = {
       description:
         'Mismo ticket que /auth/ws-ticket y mismo cupo, cobrado antes de leer la mesa. `access` ' +
         'dice qué confirmó la API: `SEAT_GRANT` (asiento activo en table_seats; el ticket lleva ' +
-        '`playerRoomGrant` con la mesa y el asiento, y el game-server sienta exactamente ahí), ' +
+        '`playerRoomGrant` con la mesa, el asiento y el `joinedAtMs` de la fila, y el ' +
+        'game-server sienta exactamente ahí), ' +
         '`OPEN_TABLE` (mesa OPEN sin asiento; el ticket no lleva permiso porque la sala no lo ' +
         'pide) o `PREVIOUS_SEAT` (el asiento se desactivó al terminar la partida; el ticket no ' +
         'lleva permiso y el game-server reconecta a la cuenta en su asiento si la sala sigue ' +

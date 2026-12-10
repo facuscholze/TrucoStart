@@ -39,6 +39,7 @@ import {
 } from '../../db/schema/index.js';
 import type { AdminPrincipal } from '../admin/admin-auth.service.js';
 import { AuditRepository } from '../audit/audit.repository.js';
+import { UncreditedResultReporter } from '../competition-signals/uncredited-result.reporter.js';
 import type { AuthenticatedPrincipal } from '../auth/guards/session-auth.guard.js';
 import {
   LOBBY_RUNTIME_CONFIG,
@@ -110,6 +111,7 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
     // Puente del lobby: el lobby no importa este módulo, así que se anota acá el cierre
     // de cruces. Es una interfaz, no una dependencia de módulo: no hay ciclo.
     @Inject(MatchCompletionBridge) private readonly matchCompletion: MatchCompletionBridge,
+    @Inject(UncreditedResultReporter) private readonly uncredited: UncreditedResultReporter,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -421,7 +423,9 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
     const myTeamIds = new Set(
       teamMembers.filter((member) => member.userId === viewerUserId).map((member) => member.teamId),
     );
-    const matchViews = matches.map((match) => this.toMatchView(match, nicknames, teamNames));
+    const matchViews = matches.map((match) =>
+      this.toMatchView(match, row.mode, nicknames, teamNames),
+    );
     const now = this.now();
     const summary = await this.toSummary(row, viewerUserId, { participants, prizes });
 
@@ -472,6 +476,7 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
 
   private toMatchView(
     match: TournamentMatchRow,
+    mode: TournamentMode,
     nicknames: ReadonlyMap<string, string>,
     teamNames?: ReadonlyMap<string, string>,
   ): TournamentMatchView {
@@ -487,6 +492,7 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
       slot: match.slot,
       bracket: match.bracket,
       status: match.status,
+      mode,
       homeNickname: sideName(match.homeUserId, match.homeTeamId),
       awayNickname: sideName(match.awayUserId, match.awayTeamId),
       homeUserId: match.homeUserId,
@@ -526,6 +532,7 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
       return {
         match: this.toMatchView(
           pending,
+          tournament.mode,
           nicknames,
           new Map(teams.map((team) => [team.id, team.name])),
         ),
@@ -1388,7 +1395,7 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
       now: input.now,
       expiresAt: new Date(input.now.getTime() + this.lobbyConfig.tableTtlMs),
       participants: seats,
-      withJoinCode: false,
+      entry: 'SYSTEM_ASSIGNED',
       isCompetitive: false,
     });
 
@@ -1756,14 +1763,31 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
 
     const won = (userIds: readonly string[]) =>
       userIds.some((userId) => input.winnerUserIds.includes(userId));
+    const reportNoSingleSide = (homeUserIds: readonly string[], awayUserIds: readonly string[]) =>
+      this.uncredited.report({
+        competition: 'TOURNAMENT',
+        competitionId: tournament.id,
+        competitionMatchId: match.id,
+        reason: 'NO_SINGLE_SIDE',
+        roomId: input.roomId,
+        matchId: input.matchId,
+        winnerUserIds: input.winnerUserIds,
+        homeUserIds,
+        awayUserIds,
+      });
 
     if (tournament.mode === '2v2') {
       const members = await this.repository.listTeamMembers(tournament.id);
       const membersOf = (teamId: string | null) =>
         members.filter((member) => member.teamId === teamId).map((member) => member.userId);
-      const homeWon = won(membersOf(match.homeTeamId));
-      const awayWon = won(membersOf(match.awayTeamId));
-      if (homeWon === awayWon) return false;
+      const homeMembers = membersOf(match.homeTeamId);
+      const awayMembers = membersOf(match.awayTeamId);
+      const homeWon = won(homeMembers);
+      const awayWon = won(awayMembers);
+      if (homeWon === awayWon) {
+        await reportNoSingleSide(homeMembers, awayMembers);
+        return false;
+      }
       const winnerTeamId = homeWon ? match.homeTeamId : match.awayTeamId;
       if (!winnerTeamId) return false;
       return this.completeTeamMatch({
@@ -1776,7 +1800,13 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
 
     const homeWon = match.homeUserId !== null && won([match.homeUserId]);
     const awayWon = match.awayUserId !== null && won([match.awayUserId]);
-    if (homeWon === awayWon) return false;
+    if (homeWon === awayWon) {
+      await reportNoSingleSide(
+        match.homeUserId === null ? [] : [match.homeUserId],
+        match.awayUserId === null ? [] : [match.awayUserId],
+      );
+      return false;
+    }
     const winnerUserId = homeWon ? match.homeUserId : match.awayUserId;
     if (!winnerUserId) return false;
     return this.completeMatchByGame({

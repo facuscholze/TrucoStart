@@ -74,11 +74,15 @@ function seat(index: number, userId: string | null): RoomSeatInfo {
 }
 
 /** La API devuelve un objeto nuevo en cada pedido, igual que un `fetch` real. */
-function detail(occupiedSeats: number): TableDetailResponse {
+function detail(
+  occupiedSeats: number,
+  entry: TableDetailResponse['entry'] = 'BY_CODE',
+): TableDetailResponse {
   return {
     id: TABLE_ID,
     roomId: TABLE_ID,
-    joinCode: 'ABC234',
+    entry,
+    joinCode: entry === 'BY_CODE' ? 'ABC234' : null,
     mode: '1v1',
     status: 'WAITING',
     visibility: 'PRIVATE',
@@ -158,6 +162,30 @@ describe('sala de espera · recarga del detalle', () => {
     await settle();
 
     expect(api.getTableDetail.mock.calls.length).toBe(before + 1);
+  });
+});
+
+describe('sala de espera · invitar amigos (ISSUE-057)', () => {
+  const inviteHeading = () =>
+    screen.queryByRole('heading', { name: messagesEsAr.social.tableInviteFriendsHeading });
+
+  it('la ofrece en una mesa del lobby con un asiento libre', async () => {
+    live.seats = [seat(0, ME), seat(1, null)];
+    api.getTableDetail.mockImplementation(async () => detail(1, 'BY_CODE'));
+    render(waitingRoom());
+    await settle();
+
+    expect(inviteHeading()).not.toBeNull();
+  });
+
+  it('no la ofrece en una mesa que sentó el sistema, aunque tenga un asiento libre', async () => {
+    live.seats = [seat(0, ME), seat(1, null)];
+    api.getTableDetail.mockImplementation(async () => detail(1, 'SYSTEM_ASSIGNED'));
+    render(waitingRoom());
+    await settle();
+
+    expect(screen.getByText(messagesEsAr.waitingRoom.title)).toBeDefined();
+    expect(inviteHeading()).toBeNull();
   });
 });
 

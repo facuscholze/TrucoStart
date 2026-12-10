@@ -154,6 +154,28 @@ export async function tryHandleInternalProvisioningRoute(params: {
     return true;
   }
 
+  const seatMatch = /^\/internal\/rooms\/([^/]+)\/seats\/([^/]+)$/.exec(url);
+  if (req.method === 'DELETE' && seatMatch) {
+    const okAuth = await authenticateAntiReplayRpc({
+      req,
+      res,
+      method: 'DELETE',
+      path: url,
+      rawBody: '',
+      internalSecret,
+      store,
+      nowFn,
+      maxSkewMs,
+    });
+    if (!okAuth) return true;
+
+    const roomId = decodeURIComponent(seatMatch[1] ?? '');
+    const userId = decodeURIComponent(seatMatch[2] ?? '');
+    const released = await roomManager.releaseSeatFreedByApi(roomId, userId);
+    writeJson(res, 200, { released, roomId });
+    return true;
+  }
+
   const deletePrefix = '/internal/rooms/';
   if (req.method === 'DELETE' && url.startsWith(deletePrefix)) {
     const okAuth = await authenticateAntiReplayRpc({

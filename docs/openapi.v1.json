@@ -10526,6 +10526,7 @@
       "post": {
         "tags": ["Lobby"],
         "summary": "Unirse a una mesa mediante código corto de 6 caracteres (rate-limited por IP y cuenta) o inviteToken firmado",
+        "description": "Las mesas que sienta el sistema (matchmaking, torneo y liga) no tienen código ni enlace (ISSUE-049): un inviteToken de una de ellas recibe el mismo 404 que una mesa inexistente.",
         "security": [
           {
             "accessCookie": []
@@ -10563,7 +10564,7 @@
             }
           },
           "404": {
-            "description": "Código inexistente",
+            "description": "Código inexistente, o mesa inexistente o sin código",
             "content": {
               "application/json": {
                 "schema": {
@@ -10795,6 +10796,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "La partida ya comenzó (TABLE_ALREADY_STARTED) o la mesa la sentó el sistema y no admite invitaciones (TABLE_NOT_INVITABLE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -10858,6 +10869,7 @@
       "post": {
         "tags": ["Lobby"],
         "summary": "Abandonar mesa en espera (transfiere propiedad determinísticamente o cierra si vacía)",
+        "description": "Si la mesa sigue abierta, la API también libera el asiento en el game-server (DELETE /internal/rooms/:roomId/seats/:userId, ISSUE-046).",
         "security": [
           {
             "accessCookie": []

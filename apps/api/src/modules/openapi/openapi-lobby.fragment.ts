@@ -291,12 +291,15 @@ export const OPENAPI_LOBBY_PATHS: Record<string, unknown> = {
       tags: ['Lobby'],
       summary:
         'Unirse a una mesa mediante código corto de 6 caracteres (rate-limited por IP y cuenta) o inviteToken firmado',
+      description:
+        'Las mesas que sienta el sistema (matchmaking, torneo y liga) no tienen código ni enlace ' +
+        '(ISSUE-049): un inviteToken de una de ellas recibe el mismo 404 que una mesa inexistente.',
       security: [{ accessCookie: [] }],
       requestBody: JSON_BODY('#/components/schemas/JoinByCodeRequest'),
       responses: {
         200: JSON_RES('Ingreso confirmado', '#/components/schemas/TableDetailResponse'),
         400: ERR_RES('Token de invitación inválido o expirado'),
-        404: ERR_RES('Código inexistente'),
+        404: ERR_RES('Código inexistente, o mesa inexistente o sin código'),
         409: ERR_RES('Mesa llena, iniciada o usuario ya en otra mesa'),
         429: ERR_RES('Límite de intentos excedido'),
       },
@@ -356,6 +359,9 @@ export const OPENAPI_LOBBY_PATHS: Record<string, unknown> = {
       responses: {
         201: JSON_RES('Invitación firmada', '#/components/schemas/TableInviteResponse'),
         403: ERR_RES('No integra la mesa'),
+        409: ERR_RES(
+          'La partida ya comenzó (TABLE_ALREADY_STARTED) o la mesa la sentó el sistema y no admite invitaciones (TABLE_NOT_INVITABLE)',
+        ),
       },
     },
   },
@@ -387,6 +393,9 @@ export const OPENAPI_LOBBY_PATHS: Record<string, unknown> = {
       tags: ['Lobby'],
       summary:
         'Abandonar mesa en espera (transfiere propiedad determinísticamente o cierra si vacía)',
+      description:
+        'Si la mesa sigue abierta, la API también libera el asiento en el game-server ' +
+        '(DELETE /internal/rooms/:roomId/seats/:userId, ISSUE-046).',
       security: [{ accessCookie: [] }],
       parameters: [
         { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },

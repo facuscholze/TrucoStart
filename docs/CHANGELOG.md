@@ -4,6 +4,27 @@ Todos los cambios notables de este proyecto se documentan por módulo siguiendo 
 
 ---
 
+## [Unreleased] — 2026-12-09 (antes de M11a: «Salir», ingreso por código y apodos de la liga)
+
+### Corregido
+
+- «Salir» de la sala de espera libera también el asiento en el `game-server`. Antes el siguiente
+  que entraba recibía `CONFLICT` en ese asiento y quien salió no podía sentarse en otra mesa hasta
+  que la primera vencía (ISSUE-046).
+- La tabla de la liga y la tabla congelada del cierre muestran el apodo de cada jugador en lugar
+  del id de la cuenta (ISSUE-054).
+
+### Seguridad
+
+- Las mesas de matchmaking, torneo y liga no tienen código ni enlace de invitación. Una cuenta
+  ajena ya no puede ocupar un asiento libre de esas mesas con el código o el enlace que le pasó
+  alguien sentado; un enlace anterior recibe el mismo 404 que una mesa inexistente (ISSUE-049).
+
+### API
+
+- `POST /v1/tables/:id/invite` responde `409 INVALID_STATE` (`TABLE_NOT_INVITABLE`) en una mesa
+  sin código. RPC interna nueva `DELETE /internal/rooms/:roomId/seats/:userId`.
+
 ## [Unreleased] — 2026-12-07 (asiento y marcador de los cruces de torneo y liga)
 
 ### Corregido

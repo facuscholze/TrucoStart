@@ -144,7 +144,8 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
   private mintInviteForAggregate(agg: TableAggregate): {
     readonly inviteToken: string;
     readonly inviteExpiresAt: string;
-  } {
+  } | null {
+    if (agg.row.joinCode === null) return null;
     const nowMs = this.config.nowFn();
     const exp = Math.min(nowMs + this.config.inviteTtlMs, agg.row.expiresAt.getTime());
     const inviteToken = signTableInviteToken(
@@ -240,6 +241,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
           seat: 0,
         },
       ],
+      withJoinCode: true,
       isPractice: Boolean(body.practice),
     });
 
@@ -292,8 +294,8 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       toTableDetailResponse(aggregate, {
         viewerUserId: principal.userId,
         includeJoinCredentials: true,
-        inviteToken: invite.inviteToken,
-        inviteExpiresAt: invite.inviteExpiresAt,
+        inviteToken: invite?.inviteToken ?? null,
+        inviteExpiresAt: invite?.inviteExpiresAt ?? null,
       }),
     );
   }
@@ -330,6 +332,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       now,
       expiresAt,
       participants,
+      withJoinCode: false,
       isCompetitive: input.competitive ?? false,
     });
 
@@ -384,8 +387,8 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       toTableDetailResponse(aggregate, {
         viewerUserId: principal.userId,
         includeJoinCredentials: true,
-        inviteToken: invite.inviteToken,
-        inviteExpiresAt: invite.inviteExpiresAt,
+        inviteToken: invite?.inviteToken ?? null,
+        inviteExpiresAt: invite?.inviteExpiresAt ?? null,
       }),
     );
   }
@@ -463,8 +466,8 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       toTableDetailResponse(aggregate, {
         viewerUserId: input.principal.userId,
         includeJoinCredentials: true,
-        inviteToken: invite.inviteToken,
-        inviteExpiresAt: invite.inviteExpiresAt,
+        inviteToken: invite?.inviteToken ?? null,
+        inviteExpiresAt: invite?.inviteExpiresAt ?? null,
       }),
     );
   }
@@ -567,8 +570,8 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       toTableDetailResponse(aggregate, {
         viewerUserId: principal.userId,
         includeJoinCredentials: true,
-        inviteToken: invite.inviteToken,
-        inviteExpiresAt: invite.inviteExpiresAt,
+        inviteToken: invite?.inviteToken ?? null,
+        inviteExpiresAt: invite?.inviteExpiresAt ?? null,
       }),
     );
   }
@@ -614,8 +617,8 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
         toTableDetailResponse(aggregate, {
           viewerUserId: principal.userId,
           includeJoinCredentials: true,
-          inviteToken: invite.inviteToken,
-          inviteExpiresAt: invite.inviteExpiresAt,
+          inviteToken: invite?.inviteToken ?? null,
+          inviteExpiresAt: invite?.inviteExpiresAt ?? null,
         }),
       );
     }
@@ -683,8 +686,8 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       toTableDetailResponse(aggregate, {
         viewerUserId: principal.userId,
         includeJoinCredentials: true,
-        inviteToken: invite.inviteToken,
-        inviteExpiresAt: invite.inviteExpiresAt,
+        inviteToken: invite?.inviteToken ?? null,
+        inviteExpiresAt: invite?.inviteExpiresAt ?? null,
       }),
     );
   }
@@ -721,9 +724,17 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
     }
 
     const invite = this.mintInviteForAggregate(aggregate);
+    if (!invite || !aggregate.row.joinCode) {
+      throw new DomainApiException(
+        409,
+        'INVALID_STATE',
+        'Esta mesa la armó el sistema y no admite invitaciones.',
+        { reason: 'TABLE_NOT_INVITABLE' },
+      );
+    }
     return TableInviteResponseSchema.parse({
       tableId: aggregate.row.id,
-      joinCode: aggregate.row.joinCode ?? '',
+      joinCode: aggregate.row.joinCode,
       inviteToken: invite.inviteToken,
       invitePath: `/join?invite=${encodeURIComponent(invite.inviteToken)}`,
       expiresAt: invite.inviteExpiresAt,
@@ -753,6 +764,7 @@ export class LobbyService implements OnApplicationBootstrap, OnApplicationShutdo
       });
     }
 
+    await this.provisioner.releaseSeat(tableId, principal.userId).catch(() => undefined);
     this.realtimeGateway.broadcastTableUpsert(
       outcome.aggregate.row.visibility as TableVisibility,
       toPublicTableSummary(outcome.aggregate),

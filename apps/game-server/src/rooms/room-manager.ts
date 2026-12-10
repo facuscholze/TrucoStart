@@ -334,6 +334,12 @@ export class RoomManager {
     }
   }
 
+  async releaseSeatFreedByApi(roomId: string, userId: string): Promise<boolean> {
+    const actor = await this.getOrRecoverRoom(roomId);
+    if (!actor || actor === 'OWNED_ELSEWHERE') return false;
+    return actor.releaseSeatFreedByApi(userId);
+  }
+
   /**
    * Expulsa a un jugador de todas las salas de este game-server.
    * Devuelve cuántas salas y sockets se vieron afectados (para auditar/loguear).

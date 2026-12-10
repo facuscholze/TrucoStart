@@ -1388,6 +1388,7 @@ export class TournamentsService implements OnApplicationBootstrap, OnApplication
       now: input.now,
       expiresAt: new Date(input.now.getTime() + this.lobbyConfig.tableTtlMs),
       participants: seats,
+      withJoinCode: false,
       isCompetitive: false,
     });
 
